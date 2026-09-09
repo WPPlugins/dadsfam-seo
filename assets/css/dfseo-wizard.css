@@ -1,0 +1,87 @@
+/**
+ * DadsFam SEO — setup wizard.
+ *
+ * A standalone full-page screen, so it carries its own stylesheet rather than
+ * loading the whole admin bundle.
+ */
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; padding: 0; background: #f0f4f8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a2332; }
+#wpadminbar { display: none !important; }
+
+/* ── Layout ── */
+.wz-body   { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 40px 20px 60px; }
+.wz-card   { background: #fff; border-radius: 16px; box-shadow: 0 8px 32px rgba(26,79,160,.12); width: 100%; max-width: 640px; overflow: hidden; }
+
+/* ── Header ── */
+.wz-header { background: linear-gradient(135deg, #1a4fa0, #123a78); padding: 28px 36px 22px; }
+.wz-header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.wz-logo   { display: flex; align-items: center; gap: 10px; }
+.wz-logo-icon { font-size: 28px; }
+.wz-logo-text { font-size: 18px; font-weight: 800; color: #fff; }
+.wz-skip   { font-size: 12px; color: rgba(255,255,255,.6); text-decoration: none; cursor: pointer; background: none; border: none; padding: 0; }
+.wz-skip:hover { color: #fff; }
+
+/* ── Progress ── */
+.wz-progress      { display: flex; gap: 6px; }
+.wz-progress-step { height: 4px; flex: 1; border-radius: 2px; background: rgba(255,255,255,.25); transition: background .3s; }
+.wz-progress-step.done   { background: #f59e0b; }
+.wz-progress-step.active { background: #fff; }
+
+/* ── Body ── */
+.wz-body-inner { padding: 36px; }
+.wz-step       { display: none; }
+.wz-step.active { display: block; }
+
+.wz-step-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #6b7a8d; margin-bottom: 6px; }
+.wz-step-title { font-size: 22px; font-weight: 800; color: #1a2332; margin: 0 0 6px; }
+.wz-step-desc  { font-size: 14px; color: #6b7a8d; line-height: 1.6; margin: 0 0 28px; }
+
+/* ── Fields ── */
+.wz-field      { margin-bottom: 20px; }
+.wz-label      { display: block; font-size: 13px; font-weight: 700; color: #374151; margin-bottom: 6px; }
+.wz-sublabel   { font-size: 12px; color: #9ca3af; font-weight: 400; margin-left: 4px; }
+.wz-input,
+.wz-textarea,
+.wz-select     { display: block; width: 100%; padding: 10px 14px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 14px; color: #111827; background: #fff; transition: border-color .15s, box-shadow .15s; }
+.wz-input:focus, .wz-textarea:focus, .wz-select:focus { border-color: #1a4fa0; box-shadow: 0 0 0 3px rgba(26,79,160,.12); outline: none; }
+.wz-textarea   { resize: vertical; min-height: 80px; }
+.wz-hint       { font-size: 12px; color: #9ca3af; margin-top: 5px; line-height: 1.5; }
+.wz-optional   { color: #9ca3af; font-weight: 400; font-size: 11px; margin-left: 4px; }
+
+/* Social grid */
+.wz-social-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 500px) { .wz-social-grid { grid-template-columns: 1fr; } }
+
+/* ── Tip box ── */
+.wz-tip  { display: flex; gap: 12px; background: #eff6ff; border-left: 4px solid #1a4fa0; border-radius: 0 8px 8px 0; padding: 14px 16px; margin: 20px 0; font-size: 13px; line-height: 1.6; color: #1a2332; }
+.wz-tip-icon { font-size: 20px; flex-shrink: 0; line-height: 1.4; }
+
+/* ── Checklist (done screen) ── */
+.wz-checklist { list-style: none; padding: 0; margin: 0 0 24px; }
+.wz-checklist li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+.wz-checklist li:last-child { border-bottom: none; }
+.wz-check-icon { font-size: 16px; }
+
+/* ── Footer buttons ── */
+.wz-footer     { display: flex; align-items: center; justify-content: space-between; padding: 20px 36px 28px; border-top: 1px solid #f3f4f6; gap: 12px; }
+.wz-btn        { display: inline-flex; align-items: center; gap: 6px; padding: 11px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; border: 2px solid transparent; transition: all .15s; text-decoration: none; }
+.wz-btn-primary{ background: #1a4fa0; color: #fff !important; }
+.wz-btn-primary:hover { background: #123a78; }
+.wz-btn-secondary { background: #f59e0b; color: #fff !important; }
+.wz-btn-secondary:hover { background: #d97706; }
+.wz-btn-ghost  { background: transparent; color: #6b7a8d !important; border-color: #d1d5db; }
+.wz-btn-ghost:hover { border-color: #9ca3af; color: #374151 !important; }
+.wz-btn-lg     { padding: 13px 32px; font-size: 16px; }
+.wz-saving     { opacity: .7; pointer-events: none; }
+
+/* ── Step counter ── */
+.wz-step-count { font-size: 12px; color: #9ca3af; }
+
+/* ── Welcome icons ── */
+.wz-welcome-features { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 24px 0; }
+.wz-feature-card { background: #f9fafb; border-radius: 8px; padding: 14px; display: flex; align-items: flex-start; gap: 10px; }
+.wz-feature-icon { font-size: 22px; flex-shrink: 0; }
+.wz-feature-text strong { display: block; font-size: 13px; font-weight: 700; color: #1a2332; }
+.wz-feature-text span   { font-size: 12px; color: #6b7a8d; line-height: 1.4; }
+@media (max-width: 500px) { .wz-welcome-features { grid-template-columns: 1fr; } }
