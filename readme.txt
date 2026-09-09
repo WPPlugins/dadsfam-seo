@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.9.0
+Stable tag: 2.9.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,6 +13,8 @@ SEO and GEO for WordPress: on-page analysis with a separate AI-citability score,
 == Description ==
 
 **DadsFam SEO** is a complete, free SEO plugin for WordPress: on-page analysis, XML sitemaps, schema, OpenGraph, breadcrumbs and robots.txt, plus **GEO (Generative Engine Optimization)** tools that help AI answer engines such as ChatGPT, Google AI Overviews, Perplexity, Gemini and Claude find and cite your content. You can extend it with the optional **DadsFam SEO Pro** add-on plugin for AI tools, redirects and analytics — it plugs into the same dashboard.
+
+Everything described below works on every site. Nothing is disabled, blurred out, time-limited or reduced.
 
 = Free Features =
 
@@ -113,6 +115,9 @@ To see real keyword data from Google Search Console (queries, clicks, impression
 Run only one SEO plugin at a time. DadsFam SEO can import your existing data from Yoast, Rank Math, and All in One SEO so you can switch cleanly.
 
 == Changelog ==
+
+= 2.9.1 =
+* Readme only: added the line the other DadsFam plugins already carry — everything described works on every site, and nothing is disabled, blurred out, time-limited or reduced. No change to the plugin itself.
 
 = 2.9.0 =
 
@@ -450,6 +455,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.9.1 =
+Readme wording only. No code changed — safe to skip.
 
 = 2.9.0 =
 Security release. Hardens JSON-LD schema against markup injection, tightens the capability check on the analysis endpoints, and removes a sitemap cache-key collision. Everything previously printed inline is now properly enqueued.
