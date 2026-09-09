@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam SEO
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Enterprise-grade SEO + GEO plugin for WordPress. On-page analysis, XML sitemaps, structured data, OpenGraph, breadcrumbs, robots.txt, llms.txt, AI-crawler controls and IndexNow instant indexing. Extend with the DadsFam SEO Pro add-on for AI tools, redirects, analytics and more.
- * Version:           2.9.1
+ * Version:           2.9.2
  * Author:            DadsFam
  * Author URI:        https://www.dadsfam.co.za
  * License:           GPL v2 or later
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // ─── Constants ──────────────────────────────────────────────────────────────
-define( 'DFSEO_VERSION',      '2.9.1' );
+define( 'DFSEO_VERSION',      '2.9.2' );
 define( 'DFSEO_FILE',         __FILE__ );
 define( 'DFSEO_PATH',         plugin_dir_path( __FILE__ ) );
 define( 'DFSEO_URL',          plugin_dir_url( __FILE__ ) );

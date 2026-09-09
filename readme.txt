@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.9.1
+Stable tag: 2.9.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -68,6 +68,20 @@ Install the DadsFam SEO Pro add-on plugin alongside this one and activate your l
 * **News Sitemap** — Google News-compatible sitemap
 * **Google Indexing API** — Direct URL submission to Google
 
+= A word about PRO =
+
+Right, let me be straight with you, because I hate being sold to as much as you do.
+
+Everything above is free and it stays free. The scoring engine, XML sitemaps, schema, OpenGraph, canonicals, robots directives, breadcrumbs, internal link suggestions, Instant Indexing and the whole GEO toolkit — none of those are premium features. Those are the things an SEO plugin should just do, and if I put them behind a paywall I would be taking the mickey.
+
+There is a PRO add-on. It exists because I am a dad in Cape Town, and this is one of the things that puts food on the table at my house. That is the honest reason. Not "unlock your potential", not "supercharge your workflow". Just: if this plugin helped your work get found and you can spare it, PRO helps me keep building.
+
+What PRO adds is the heavier lifting you reach for once the basics are in place — AI-written titles, descriptions and outlines, real keyword data from Google Search Console, a redirect manager that catches slug changes on its own, an analytics dashboard, bulk editing across hundreds of posts at once, and one-click import from Yoast, Rank Math or All in One SEO. That is time saved and depth added. It is not the plugin working properly, because the plugin already works properly.
+
+So if the free one does everything you need, brilliant. Genuinely. Use it, and I hope it gets your work in front of the people looking for it. If you get to the point where the extra depth would save you real time, PRO is at plugins.dadsfam.co.za.
+
+Either way, thanks for using something I built. — Zak, DadsFam
+
 = AI Powered by Claude =
 
 The DadsFam SEO Pro add-on can connect to the [Anthropic Claude API](https://www.anthropic.com/) for its AI features. Your API key is stored server-side and is never exposed to the browser.
@@ -115,6 +129,9 @@ To see real keyword data from Google Search Console (queries, clicks, impression
 Run only one SEO plugin at a time. DadsFam SEO can import your existing data from Yoast, Rank Math, and All in One SEO so you can switch cleanly.
 
 == Changelog ==
+
+= 2.9.2 =
+* Readme only: added the plain-English "A word about PRO" note the other DadsFam plugins carry — what stays free, why the optional add-on exists, and what it actually adds. Nothing was moved behind a paywall and no code changed.
 
 = 2.9.1 =
 * Readme only: added the line the other DadsFam plugins already carry — everything described works on every site, and nothing is disabled, blurred out, time-limited or reduced. No change to the plugin itself.
@@ -455,6 +472,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.9.2 =
+Readme wording only. No code changed — safe to skip.
 
 = 2.9.1 =
 Readme wording only. No code changed — safe to skip.
