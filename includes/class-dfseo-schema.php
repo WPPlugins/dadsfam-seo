@@ -574,7 +574,14 @@ class DFSEO_Schema {
 			$section = wp_strip_all_tags( $cats[0]->name );
 		}
 		$keywords = wp_get_post_terms( $post->ID, 'post_tag', [ 'fields' => 'names' ] );
-		$keywords = ( is_array( $keywords ) && $keywords ) ? array_values( $keywords ) : null;
+		$keywords = ( is_array( $keywords ) && $keywords ) ? array_values( $keywords ) : [];
+		// The focus keyword is the one phrase this page was written to answer;
+		// it belongs first, ahead of the tags.
+		$focus = trim( (string) get_post_meta( $post->ID, '_dfseo_focus_keyword', true ) );
+		if ( '' !== $focus && ! in_array( $focus, $keywords, true ) ) {
+			array_unshift( $keywords, $focus );
+		}
+		$keywords = $keywords ? array_slice( $keywords, 0, 30 ) : null;
 
 		$word_count = (int) get_post_meta( $post->ID, '_dfseo_word_count', true );
 		if ( $word_count < 1 ) {

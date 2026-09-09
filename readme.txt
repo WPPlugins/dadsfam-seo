@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.9.2
+Stable tag: 2.10.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -129,6 +129,15 @@ To see real keyword data from Google Search Console (queries, clicks, impression
 Run only one SEO plugin at a time. DadsFam SEO can import your existing data from Yoast, Rank Math, and All in One SEO so you can switch cleanly.
 
 == Changelog ==
+
+= 2.10.0 =
+
+GEO and AEO:
+
+* **llms.txt now dates every article.** Each entry carries its last-updated date, so an AI answer engine choosing between two similar pages can prefer the fresher one. The line stays valid llmstxt.org markdown.
+* **Article schema leads with the focus keyword.** The `keywords` property now puts the phrase the page was written to answer first, ahead of the tags. Previously only tags were listed.
+* **Fixed: the get-settings ability reported schema, Open Graph, breadcrumbs, speakable and search-engine pings as empty when they had never been saved** — even though the plugin treats an unsaved toggle as ON. Any assistant reading that output would have concluded schema was switched off when it was live. It now reports what the site actually does.
+* The "A word about PRO" note and the "nothing is disabled, blurred out, time-limited or reduced" line from 2.9.1 and 2.9.2 are included.
 
 = 2.9.2 =
 * Readme only: added the plain-English "A word about PRO" note the other DadsFam plugins carry — what stays free, why the optional add-on exists, and what it actually adds. Nothing was moved behind a paywall and no code changed.
@@ -472,6 +481,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.10.0 =
+GEO: llms.txt entries now carry their last-updated date, and Article schema leads with the focus keyword. Fixes the get-settings ability reporting unsaved toggles as off.
 
 = 2.9.2 =
 Readme wording only. No code changed — safe to skip.

@@ -218,6 +218,12 @@ class DFSEO_GEO {
 		if ( $desc !== '' ) {
 			$line .= ': ' . $desc;
 		}
+		// Answer engines weigh recency. The date is appended inside the
+		// description, which keeps the line valid llmstxt.org markdown.
+		$modified = mysql2date( 'Y-m-d', $p->post_modified_gmt, false );
+		if ( $modified ) {
+			$line .= ' (updated ' . $modified . ')';
+		}
 		return $line;
 	}
 

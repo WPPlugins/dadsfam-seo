@@ -335,9 +335,16 @@ class DFSEO_Operations {
 	 * @return array
 	 */
 	public static function get_settings(): array {
+		// Toggles that the front end treats as ON when the option has never
+		// been saved. Reporting them as "" here made schema and Open Graph
+		// look switched off to any assistant reading this — when they were
+		// live the whole time. Report what the site actually does.
+		$on_by_default = array( 'schema_enable', 'og_enable', 'breadcrumbs_enable', 'geo_speakable', 'ping_engines' );
+
 		$out = array();
 		foreach ( array_keys( self::writable_settings() ) as $name ) {
-			$out[ $name ] = get_option( 'dfseo_' . $name, '' );
+			$default      = in_array( $name, $on_by_default, true ) ? '1' : '';
+			$out[ $name ] = get_option( 'dfseo_' . $name, $default );
 		}
 		$out['ai_bots_blocked'] = (array) get_option( 'dfseo_geo_ai_blocked', array() );
 

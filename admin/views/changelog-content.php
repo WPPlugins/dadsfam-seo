@@ -17,6 +17,32 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.10.0 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.10.0</span>
+            <span class="dfseo-cl-date">9 September 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--feature">GEO &amp; AEO</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <p><strong>Two small signals answer engines actually use, and one misleading readout fixed.</strong></p>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">Improved</span>
+                <ul>
+                    <li><strong>llms.txt dates every article.</strong> Each entry now ends with its last-updated date, so an AI engine choosing between two similar pages can prefer the fresher one.</li>
+                    <li><strong>Article schema leads with the focus keyword.</strong> The <code>keywords</code> property puts the phrase the page was written to answer first, then the tags. Before, only tags were listed.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>The get-settings ability made schema look switched off.</strong> Schema, Open Graph, breadcrumbs, speakable and search-engine pings are on by default when never saved, but the ability reported them as empty. Any assistant reading it would have thought schema was disabled when it was live. It now reports what the site actually does.</li>
+                </ul>
+            </div>
+            <p class="dfseo-cl-note">Also carries the readme additions from 2.9.1 and 2.9.2: the &ldquo;A word about PRO&rdquo; note and the line that nothing in the free plugin is disabled, blurred out, time-limited or reduced.</p>
+        </div>
+    </div>
+
     <!-- ── v2.9.0 ────────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">
