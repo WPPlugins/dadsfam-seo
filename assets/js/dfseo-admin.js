@@ -844,3 +844,44 @@
 						else if (ta) { ta.focus(); }
 					});
 				})();
+
+/* ─── Copy buttons (2.11.0): data-dfseo-copy="<id of the element to copy>" ─── */
+( function () {
+	'use strict';
+	document.addEventListener( 'click', function ( e ) {
+		var btn = e.target.closest ? e.target.closest( '[data-dfseo-copy]' ) : null;
+		if ( ! btn ) {
+			return;
+		}
+		var el = document.getElementById( btn.getAttribute( 'data-dfseo-copy' ) );
+		if ( ! el ) {
+			return;
+		}
+		var text  = el.textContent;
+		var label = btn.querySelector( 'span:last-child' );
+		var done  = function () {
+			if ( ! label ) {
+				return;
+			}
+			var was = label.textContent;
+			label.textContent = btn.getAttribute( 'data-dfseo-copied' ) || 'Copied';
+			setTimeout( function () { label.textContent = was; }, 2000 );
+		};
+		if ( navigator.clipboard && window.isSecureContext ) {
+			navigator.clipboard.writeText( text ).then( done );
+			return;
+		}
+		var area = document.createElement( 'textarea' );
+		area.value = text;
+		area.setAttribute( 'readonly', '' );
+		area.style.position = 'absolute';
+		area.style.left = '-9999px';
+		document.body.appendChild( area );
+		area.select();
+		try {
+			document.execCommand( 'copy' );
+			done();
+		} catch ( err ) {}
+		document.body.removeChild( area );
+	} );
+}() );

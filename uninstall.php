@@ -39,6 +39,7 @@ foreach ( $tables as $table ) {
 $options = [
 	// Core
 	'dfseo_version',
+	'dfseo_health_last',
 	'dfseo_license_key',
 	'dfseo_license_status',
 	'dfseo_license_status_data',

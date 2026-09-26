@@ -17,6 +17,44 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.11.0 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.11.0</span>
+            <span class="dfseo-cl-date">26 September 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--feature">New look</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <p><strong>A redesigned plugin, and a dashboard that answers the question you actually have.</strong></p>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">New</span>
+                <ul>
+                    <li><strong>"Can people find you on Google and in AI answers?"</strong> The dashboard answers it with a score out of 100 built from real checks on your site, a plain Yes, Mostly or Not yet, and one button for the next thing to do.</li>
+                    <li><strong>Your homepage as the world sees it.</strong> A Google result and what AI assistants read about you, side by side, with a warning when the title or description would be cut off.</li>
+                    <li><strong>A setup checklist</strong> with a Do it button on every step, plus the pages that most need work, the pages without a focus keyword, site checks, everyday jobs and an "If something goes wrong" section.</li>
+                    <li><strong>Support tab.</strong> The ways to get help, the one line to paste into a message with a Copy button, and the other DadsFam plugins.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">Improved</span>
+                <ul>
+                    <li><strong>Every screen redesigned</strong>, in FREE and PRO: header, tabs, cards, buttons, fields and a full dark mode. The emoji used as icons are replaced by a crisp icon set that looks the same everywhere.</li>
+                    <li><strong>Health Check remembers its last report</strong>, so you see your results straight away, and the dashboard shows the last score.</li>
+                    <li><strong>Changelog is now What's new.</strong></li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li>Pressing Analyse under the editor showed the checklist but left the score at 0 and "Not analysed" until you saved, and the reading-ease meter read 0. Both now update straight away.</li>
+                    <li>The WordPress footer could sit on top of the dashboard's cards.</li>
+                    <li>The "Get PRO" box appeared twice on the dashboard.</li>
+                    <li>The dashboard's tips could not be translated.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.10.0 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

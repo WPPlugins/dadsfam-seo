@@ -24,6 +24,15 @@ class DFSEO_Dashboard_Widget {
 	}
 
 	public function render(): void {
+		DFSEO_Icons::start();
+		$this->render_markup();
+		DFSEO_Icons::end();
+	}
+
+	/**
+	 * The widget itself. Wrapped since 2.11.0 so emoji become icons.
+	 */
+	public function render_markup(): void {
 		$totals = $this->get_seo_health();
 		?>
 		<div class="dfseo-dw">

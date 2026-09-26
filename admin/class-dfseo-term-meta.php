@@ -111,6 +111,15 @@ class DFSEO_Term_Meta {
 
 	/** Fields on the "Add New Term" form (single-column layout). */
 	public function render_add_fields( string $taxonomy ): void {
+		DFSEO_Icons::start();
+		$this->render_add_fields_markup( $taxonomy );
+		DFSEO_Icons::end();
+	}
+
+	/**
+	 * The fields on the Add screen. Wrapped since 2.11.0 so emoji become icons.
+	 */
+	public function render_add_fields_markup( string $taxonomy ): void {
 		wp_nonce_field( 'dfseo_term_meta_save', 'dfseo_term_meta_nonce' );
 		?>
 		<div class="form-field dfseo-term-seo">
@@ -137,6 +146,15 @@ class DFSEO_Term_Meta {
 
 	/** Fields on the "Edit Term" form (two-column table layout). */
 	public function render_edit_fields( $term, string $taxonomy ): void {
+		DFSEO_Icons::start();
+		$this->render_edit_fields_markup( $term, $taxonomy );
+		DFSEO_Icons::end();
+	}
+
+	/**
+	 * The fields on the Edit screen. Wrapped since 2.11.0 so emoji become icons.
+	 */
+	public function render_edit_fields_markup( $term, string $taxonomy ): void {
 		if ( ! $term instanceof WP_Term ) {
 			return;
 		}

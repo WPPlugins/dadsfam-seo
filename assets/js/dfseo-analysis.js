@@ -311,9 +311,13 @@
 
 		// ── Render results ─────────────────────────────────────────────────
 		renderResults( data ) {
-			const score   = data.score   || 0;
+			// The analysis replies with seo_score and readability_data. Until
+			// 2.11.0 this read score and readability, which do not exist, so the
+			// score stayed at 0 ("Not analysed") after pressing Analyse, and the
+			// reading-ease meter read 0, until the post was saved.
+			const score   = ( undefined !== data.seo_score ? data.seo_score : data.score ) || 0;
 			const checks  = data.checks  || {};
-			const readability = data.readability || {};
+			const readability = data.readability_data || data.readability || {};
 
 			// Update score circle
 			this.updateScoreCircle( score );

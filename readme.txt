@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.10.0
+Stable tag: 2.11.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,7 +128,32 @@ To see real keyword data from Google Search Console (queries, clicks, impression
 
 Run only one SEO plugin at a time. DadsFam SEO can import your existing data from Yoast, Rank Math, and All in One SEO so you can switch cleanly.
 
+== Screenshots ==
+
+1. The dashboard answers "Can people find you on Google and in AI answers?" with a score built from real checks, and one button for the next thing to do.
+2. Your homepage the way Google shows it, and what AI assistants read about you, side by side.
+3. Your setup checklist, site checks and everyday jobs, each with a button that takes you straight to the fix.
+4. The SEO box under the editor: a live Google preview, a score and a checklist that says exactly what to change.
+5. Health Check reads your real pages the way Google does, and remembers the last report.
+6. The whole plugin has a dark mode.
+
 == Changelog ==
+
+= 2.11.0 =
+
+A new look, and a dashboard that answers the question you actually have:
+
+* **The dashboard now answers "Can people find you on Google and in AI answers?"** A score out of 100 built from real checks on your site (can search engines get in, is your homepage title and description written, is the address secure, have you told AI assistants who you are, are your pages given a focus keyword), a plain Yes, Mostly or Not yet, and one button for the next thing to do.
+* **See your homepage the way the world does.** The dashboard shows your homepage as a Google result, and what AI assistants read about you, side by side, and warns you when the title or description would be cut off.
+* **A setup checklist** with a Do it button on every step, the pages that most need work, the pages without a focus keyword, site checks, everyday jobs and a "If something goes wrong" section.
+* **Every screen redesigned**, in FREE and PRO: a new header, tabs, cards, buttons and fields, and a full dark mode to match. The emoji the screens used as icons are replaced by a crisp icon set that looks the same on every computer and phone.
+* **New Support tab** with the ways to get help, the one line to paste into a message (with a Copy button), and the other DadsFam plugins.
+* **Health Check remembers its last report**, so the page shows your results straight away instead of being empty, and the dashboard shows the last score.
+* The Changelog tab is now called What's new.
+* Fixed: pressing Analyse under the editor showed the checklist but left the score at 0 and "Not analysed" until you saved the post, and the reading-ease meter read 0. Both now update the moment you press Analyse.
+* Fixed: the WordPress footer could sit on top of the dashboard's cards.
+* Fixed: the "Get PRO" box appeared twice on the dashboard. There is now one.
+* Fixed: the dashboard's tips could not be translated.
 
 = 2.10.0 =
 
@@ -481,6 +506,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.11.0 =
+A redesigned plugin and a dashboard that tells you, in plain words, whether people can find you on Google and in AI answers, and what to do next.
 
 = 2.10.0 =
 GEO: llms.txt entries now carry their last-updated date, and Article schema leads with the focus keyword. Fixes the get-settings ability reporting unsaved toggles as off.

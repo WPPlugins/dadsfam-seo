@@ -30,7 +30,7 @@ class DFSEO_Post_Meta_Box {
 		foreach ( $post_types as $pt ) {
 			add_meta_box(
 				'dfseo_meta_box',
-				'<img src="' . esc_url( DFSEO_URL . 'assets/images/icon-16.png' ) . '" width="16" style="vertical-align:-3px;margin-right:6px" alt="">' . esc_html__( 'DadsFam SEO', 'dadsfam-seo' ),
+				'<span class="dfseo-mb-title">' . DFSEO_Icons::svg( 'search' ) . esc_html__( 'DadsFam SEO', 'dadsfam-seo' ) . '</span>',
 				[ $this, 'render_meta_box' ],
 				$pt,
 				'normal',
@@ -42,6 +42,15 @@ class DFSEO_Post_Meta_Box {
 	// ─── Render ─────────────────────────────────────────────────────────────
 
 	public function render_meta_box( WP_Post $post ): void {
+		DFSEO_Icons::start();
+		$this->render_meta_box_markup( $post );
+		DFSEO_Icons::end();
+	}
+
+	/**
+	 * The box itself. Wrapped since 2.11.0 so its emoji become icons.
+	 */
+	public function render_meta_box_markup( WP_Post $post ): void {
 		wp_nonce_field( 'dfseo_meta_box_save', 'dfseo_meta_box_nonce' );
 
 		$focus_kw  = (string) get_post_meta( $post->ID, '_dfseo_focus_keyword', true );

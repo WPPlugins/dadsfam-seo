@@ -139,12 +139,30 @@
 			runBtn.textContent = I.recheck;
 			if ( ! res.success ) { alert( ( res.data && res.data.message ) || I.failed ); return; }
 			render( res.data );
+			hideLast();
 		} ).catch( function () {
 			runBtn.classList.remove( 'dfseo-health-busy' );
 			runBtn.textContent = I.recheck;
 			alert( I.failed );
 		} );
 	} );
+
+	// 2.11.0: the last report is shown straight away, so the page is never empty.
+	function hideLast() {
+		var el = document.getElementById( 'dfseo-health-last' );
+		if ( el ) {
+			el.hidden = true;
+		}
+	}
+	if ( CFG.last && CFG.last.data && CFG.last.data.checks ) {
+		render( CFG.last.data );
+		runBtn.textContent = I.recheck;
+		var lastEl = document.getElementById( 'dfseo-health-last' );
+		if ( lastEl && CFG.last.ago ) {
+			lastEl.textContent = ( CFG.i18n.lastChecked || 'Last checked %s ago' ).replace( '%s', CFG.last.ago );
+			lastEl.hidden = false;
+		}
+	}
 
 	fixAll.addEventListener( 'click', function () {
 		var ids = Array.prototype.map.call( document.querySelectorAll( '.dfseo-health-fix' ), function ( b ) { return b.dataset.id; } );

@@ -60,6 +60,7 @@ class DFSEO_RSS {
 
 		$attribution = sprintf(
 			'<p style="border-top:1px solid #eee;margin-top:20px;padding-top:12px;font-size:0.85em;color:#666">'
+			/* translators: 1: link to the post, 2: link to the site */
 			. __( 'The post %1$s appeared first on %2$s.', 'dadsfam-seo' )
 			. '</p>',
 			'<a href="' . $post_url . '">' . esc_html( get_the_title() ) . '</a>',

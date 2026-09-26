@@ -135,6 +135,15 @@ class DFSEO_Setup {
 	// ── Render ────────────────────────────────────────────────────────────────
 
 	public function render(): void {
+		DFSEO_Icons::start();
+		$this->render_markup();
+		DFSEO_Icons::end();
+	}
+
+	/**
+	 * The wizard itself. Wrapped since 2.11.0 so emoji become icons.
+	 */
+	public function render_markup(): void {
 		if ( ! current_user_can( 'manage_options' ) ) wp_die( esc_html__( 'Permission denied.', 'dadsfam-seo' ) );
 		// The wizard is a standalone full-page screen with its own stylesheet
 		// and script. Enqueued (not inlined) and printed by wp_head()/wp_footer().

@@ -27,6 +27,7 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 				<span class="dashicons dashicons-search"></span>
 				<?php esc_html_e( 'Check my site', 'dadsfam-seo' ); ?>
 			</button>
+			<span class="dfseo-health-last" id="dfseo-health-last" hidden></span>
 			<span class="dfseo-health-launch-note"><?php esc_html_e( 'Takes a few seconds. Nothing is changed until you tell it to.', 'dadsfam-seo' ); ?></span>
 		</div>
 	</div>

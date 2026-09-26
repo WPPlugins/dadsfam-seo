@@ -44,7 +44,26 @@ class DFSEO_Health {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( [ 'message' => __( 'Permission denied.', 'dadsfam-seo' ) ] );
 		}
-		wp_send_json_success( $this->run() );
+		$report = $this->run();
+		$this->remember( $report );
+		wp_send_json_success( $report );
+	}
+
+	/**
+	 * Keep the latest report so the Health Check and Dashboard can show it
+	 * straight away next time (2.11.0). Not autoloaded: only these screens read it.
+	 *
+	 * @param array $report Report from run().
+	 */
+	private function remember( array $report ): void {
+		update_option(
+			'dfseo_health_last',
+			array(
+				'time' => time(),
+				'data' => $report,
+			),
+			false
+		);
 	}
 
 	public function ajax_fix(): void {
@@ -73,9 +92,11 @@ class DFSEO_Health {
 			}
 		}
 
+		$report = $this->run();
+		$this->remember( $report );
 		wp_send_json_success( [
 			'fixed'   => $done,
-			'results' => $this->run(),
+			'results' => $report,
 		] );
 	}
 

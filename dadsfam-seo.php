@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam SEO
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Enterprise-grade SEO + GEO plugin for WordPress. On-page analysis, XML sitemaps, structured data, OpenGraph, breadcrumbs, robots.txt, llms.txt, AI-crawler controls and IndexNow instant indexing. Extend with the DadsFam SEO Pro add-on for AI tools, redirects, analytics and more.
- * Version:           2.10.0
+ * Version:           2.11.0
  * Author:            DadsFam
  * Author URI:        https://www.dadsfam.co.za
  * License:           GPL v2 or later
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // ─── Constants ──────────────────────────────────────────────────────────────
-define( 'DFSEO_VERSION',      '2.10.0' );
+define( 'DFSEO_VERSION',      '2.11.0' );
 define( 'DFSEO_FILE',         __FILE__ );
 define( 'DFSEO_PATH',         plugin_dir_path( __FILE__ ) );
 define( 'DFSEO_URL',          plugin_dir_url( __FILE__ ) );
@@ -54,6 +54,11 @@ if ( version_compare( PHP_VERSION, DFSEO_MIN_PHP, '<' ) ) {
 // missing (common on shared hosts). Loaded before everything else so no code
 // path can hit an undefined multibyte function. No-op where mbstring exists.
 require_once DFSEO_PATH . 'includes/dfseo-mbstring-compat.php';
+
+// 2.11.0: the icon set. Loaded early, not left to the autoloader, because its
+// dfseo_icon() helper is called straight from views and from DadsFam SEO PRO.
+require_once DFSEO_PATH . 'includes/class-dfseo-icons.php';
+require_once DFSEO_PATH . 'includes/dfseo-icon-functions.php';
 
 // ─── Autoloader ─────────────────────────────────────────────────────────────
 spl_autoload_register( static function( string $class ): void {

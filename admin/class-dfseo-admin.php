@@ -45,7 +45,7 @@ class DFSEO_Admin {
 		if ( ! self::is_dfseo_screen() ) return $classes;
 
 		$mode = self::current_theme();          // auto | light | dark
-		$classes .= ' dfseo-mode-' . $mode;     // drives the toggle icon + gates the JS
+		$classes .= ' dfseo-screen dfseo-mode-' . $mode; // dfseo-screen scopes the 2.11.0 page styles; the mode drives the toggle icon and gates the JS
 		// For explicit choices we can also set the effective theme server-side
 		// (avoids a flash); 'auto' is resolved by JS from the OS preference.
 		if ( $mode === 'dark' )  $classes .= ' dfseo-theme-dark';
@@ -98,38 +98,76 @@ class DFSEO_Admin {
 			add_submenu_page( 'dfseo-dashboard', __( 'Bulk Editor', 'dadsfam-seo' ), $this->maybe_lock( __( 'Bulk Editor', 'dadsfam-seo' ), $premium ), 'manage_options', 'dfseo-bulk-edit', [ $this, 'page_bulk_edit' ] );
 		}
 
-		add_submenu_page( 'dfseo-dashboard', __( 'Changelog', 'dadsfam-seo' ), __( 'Changelog', 'dadsfam-seo' ), 'manage_options', 'dfseo-changelog', [ $this, 'page_changelog' ] );
+		add_submenu_page( 'dfseo-dashboard', __( 'What\'s new', 'dadsfam-seo' ), __( 'What\'s new', 'dadsfam-seo' ), 'manage_options', 'dfseo-changelog', [ $this, 'page_changelog' ] );
+		add_submenu_page( 'dfseo-dashboard', __( 'Support', 'dadsfam-seo' ), __( 'Support', 'dadsfam-seo' ), 'manage_options', 'dfseo-support', [ $this, 'page_support' ] );
 	}
 
 	private function maybe_lock( string $label, bool $active ): string {
-		return $active ? $label : $label . ' 🔒';
+		return $active ? $label : $label . ' <span class="dashicons dashicons-lock" style="font-size:14px;width:14px;height:14px;vertical-align:-2px;opacity:.7" aria-hidden="true"></span>';
 	}
 
 	// ─── Page renderers ─────────────────────────────────────────────────────
 
+	// 2.11.0: every screen is drawn through DFSEO_Icons, which swaps the
+	// emoji the views were written with for the plugin's own SVG icons.
 	public function page_dashboard(): void {
+		DFSEO_Icons::start();
 		require DFSEO_PATH . 'admin/views/dashboard.php';
+		DFSEO_Icons::end();
 	}
 	public function page_health(): void {
+		DFSEO_Icons::start();
 		require DFSEO_PATH . 'admin/views/health.php';
+		DFSEO_Icons::end();
 	}
 
 	public function page_settings(): void {
+		DFSEO_Icons::start();
 		require DFSEO_PATH . 'admin/views/settings.php';
+		DFSEO_Icons::end();
 	}
 	public function page_redirects(): void {
+		DFSEO_Icons::start();
 		DFSEO_Core::premium_overlay( 'Redirect Manager' );
+		DFSEO_Icons::end();
 	}
 	public function page_analytics(): void {
+		DFSEO_Icons::start();
 		$dfseo_page = 'analytics'; include DFSEO_PATH . 'admin/views/partials/header.php';
 		DFSEO_Core::premium_overlay( 'Analytics Dashboard' );
+		DFSEO_Icons::end();
 	}
 	public function page_bulk_edit(): void {
+		DFSEO_Icons::start();
 		$dfseo_page = 'bulk-edit'; include DFSEO_PATH . 'admin/views/partials/header.php';
 		DFSEO_Core::premium_overlay( 'Bulk SEO Editor' );
+		DFSEO_Icons::end();
 	}
 	public function page_changelog(): void {
+		DFSEO_Icons::start();
 		require DFSEO_PATH . 'admin/views/changelog.php';
+		DFSEO_Icons::end();
+	}
+	public function page_support(): void {
+		DFSEO_Icons::start();
+		require DFSEO_PATH . 'admin/views/support.php';
+		DFSEO_Icons::end();
+	}
+
+	/**
+	 * The last Health Check report, for showing straight away on the next visit.
+	 *
+	 * @return array|null
+	 */
+	public static function health_last() {
+		$last = get_option( 'dfseo_health_last', array() );
+		if ( ! is_array( $last ) || empty( $last['time'] ) || empty( $last['data'] ) ) {
+			return null;
+		}
+		return array(
+			'data' => $last['data'],
+			'ago'  => human_time_diff( (int) $last['time'] ),
+		);
 	}
 
 	// ─── Assets ─────────────────────────────────────────────────────────────
@@ -170,6 +208,9 @@ class DFSEO_Admin {
 			[],
 			DFSEO_VERSION
 		);
+		// 2.11.0: the design layer and the icon set, on every plugin screen and the editor.
+		wp_enqueue_style( 'dfseo-ui', DFSEO_URL . 'assets/css/dfseo-ui.css', array( 'dfseo-admin' ), DFSEO_VERSION );
+		wp_enqueue_script( 'dfseo-icons', DFSEO_URL . 'assets/js/dfseo-icons.js', array(), DFSEO_VERSION, true );
 
 		wp_enqueue_script(
 			'dfseo-admin',
@@ -193,8 +234,11 @@ class DFSEO_Admin {
 				[
 					'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 					'nonce'   => wp_create_nonce( 'dfseo_health' ),
+					'last'    => self::health_last(),
 					'i18n'    => [
 						'checking'    => __( 'Checking your site…', 'dadsfam-seo' ),
+						/* translators: %s: how long ago, e.g. "2 hours" */
+						'lastChecked' => __( 'Last checked %s ago', 'dadsfam-seo' ),
 						'recheck'     => __( 'Check again', 'dadsfam-seo' ),
 						'failed'      => __( 'Something went wrong running the check. Please try again.', 'dadsfam-seo' ),
 						'needsYou'    => __( 'Needs you', 'dadsfam-seo' ),
@@ -292,7 +336,7 @@ class DFSEO_Admin {
 
 		// URL-based notice (after license action)
 		if ( $notice === 'license_activated' ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( '🎉 DadsFam SEO Pro activated! All Pro features are now unlocked.', 'dadsfam-seo' ) . '</p></div>';
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'DadsFam SEO Pro activated! All Pro features are now unlocked.', 'dadsfam-seo' ) . '</p></div>';
 		} elseif ( $notice === 'license_deactivated' ) {
 			echo '<div class="notice notice-info"><p>' . esc_html__( 'DadsFam SEO Pro licence deactivated.', 'dadsfam-seo' ) . '</p></div>';
 		} elseif ( $notice === 'license_error' ) {
@@ -315,7 +359,7 @@ class DFSEO_Admin {
 		echo '<div class="notice notice-info is-dismissible dfseo-notice" data-notice="welcome" id="dfseo-welcome-notice">';
 		echo '<p>' . sprintf(
 			/* translators: %s: link to settings */
-			esc_html__( '👋 Welcome to DadsFam SEO! Start by %sconfiguring your settings%s.', 'dadsfam-seo' ),
+			esc_html__( 'Welcome to DadsFam SEO! Start by %sconfiguring your settings%s.', 'dadsfam-seo' ),
 			'<a href="' . esc_url( admin_url( 'admin.php?page=dfseo-settings' ) ) . '">',
 			'</a>'
 		) . '</p>';
