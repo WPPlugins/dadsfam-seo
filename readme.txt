@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.11.0
+Stable tag: 2.11.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -130,14 +130,19 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 
 == Screenshots ==
 
-1. The dashboard answers "Can people find you on Google and in AI answers?" with a score built from real checks, and one button for the next thing to do.
-2. Your homepage the way Google shows it, and what AI assistants read about you, side by side.
-3. Your setup checklist, site checks and everyday jobs, each with a button that takes you straight to the fix.
-4. The SEO box under the editor: a live Google preview, a score and a checklist that says exactly what to change.
-5. Health Check reads your real pages the way Google does, and remembers the last report.
-6. The whole plugin has a dark mode.
+1. Open it and you know if people can find you. One sentence answers whether Google and AI assistants can find your site, with a score built from real checks, one button for the next thing to do, and your homepage the way Google shows it and AI assistants read it.
+2. It walks you through setting up. Nine steps that matter, each with a Do it button that takes you straight to the fix, ticking themselves off as you go, next to live site checks and the jobs you do every week.
+3. Every page gets a checklist. A live Google preview and a score under the editor, and one press of Analyse lists exactly what to change, in plain English.
+4. It reads your real pages the way Google does. Health Check catches what a settings screen cannot, such as a cache still serving an old copy, fixes what it safely can in one click, and remembers the last report.
+5. When something goes wrong, it tells you what to do. Four things that actually happen, from not showing up on Google to AI assistants not mentioning you, each with the exact steps.
+6. AI answers built in and free. Write the summary AI assistants read about you, and choose which AI crawlers may read your site, no add-on needed.
 
 == Changelog ==
+
+= 2.11.1 =
+
+* Fixed: the example under "Site Summary" on the AI / GEO tab ended with DadsFam's own description ("We sell premium WordPress plugins and offer support to small businesses") on every site. It now shows your own site name and tagline, and suggests what to add.
+* The screenshots are back on the plugin page, with a caption for each.
 
 = 2.11.0 =
 
@@ -506,6 +511,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.11.1 =
+Fixes the example text under the AI summary box, which showed DadsFam's own description on every site.
 
 = 2.11.0 =
 A redesigned plugin and a dashboard that tells you, in plain words, whether people can find you on Google and in AI answers, and what to do next.

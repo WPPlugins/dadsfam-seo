@@ -45,7 +45,7 @@
 				<p class="dfseo-hint" style="margin-top:10px">
 					💡 <strong><?php esc_html_e( 'What is this?', 'dadsfam-seo' ); ?></strong>
 					<?php esc_html_e( 'One or two plain sentences telling an AI what your site is about — like how you\'d describe it to a stranger at a braai. Example:', 'dadsfam-seo' ); ?>
-					<em>"<?php echo esc_html( $dfseo_example ); ?>. <?php esc_html_e( 'We sell premium WordPress plugins and offer support to small businesses.', 'dadsfam-seo' ); ?>"</em>
+					<em>"<?php echo esc_html( $dfseo_example ); ?>."</em> <?php esc_html_e( 'Then add who you help, what you offer and where you are.', 'dadsfam-seo' ); ?>
 					<?php esc_html_e( 'Leave it blank and the plugin still works fine — this just gives the AI extra context.', 'dadsfam-seo' ); ?>
 				</p>
 			</td>

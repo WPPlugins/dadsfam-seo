@@ -17,6 +17,23 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.11.1 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.11.1</span>
+            <span class="dfseo-cl-date">26 September 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Fix</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>The example under Site Summary spoke for DadsFam.</strong> On the AI / GEO tab it ended with "We sell premium WordPress plugins and offer support to small businesses" on every site. It now shows your own site name and tagline, and suggests what to add.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.11.0 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">
