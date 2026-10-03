@@ -73,6 +73,7 @@ class DFSEO_GEO {
 	public function __construct() {
 		add_action( 'init',              [ $this, 'register_rewrite' ] );
 		add_action( 'template_redirect', [ $this, 'maybe_serve_llms_txt' ] );
+		add_filter( 'redirect_canonical', array( $this, 'keep_llms_address' ) );
 		add_filter( 'robots_txt',        [ $this, 'add_ai_directives' ], 30, 2 );
 
 		// Refresh the llms.txt cache when content changes
@@ -90,6 +91,17 @@ class DFSEO_GEO {
 		// to actually cite you rather than merely know you exist.
 		add_rewrite_rule( '^llms-full\.txt$', 'index.php?dfseo_llms_full=1', 'top' );
 		add_rewrite_tag( '%dfseo_llms_full%', '([0-1])' );
+	}
+
+	/**
+	 * Serve /llms.txt and /llms-full.txt at their own address instead of
+	 * letting WordPress's canonical redirect add a trailing slash first.
+	 *
+	 * @param string|false $redirect_url Where WordPress wants to redirect.
+	 * @return string|false
+	 */
+	public function keep_llms_address( $redirect_url ) {
+		return ( get_query_var( 'dfseo_llms' ) || get_query_var( 'dfseo_llms_full' ) ) ? false : $redirect_url;
 	}
 
 	public function bust_cache(): void {
@@ -335,12 +347,27 @@ class DFSEO_GEO {
 
 	// ─── AI crawler controls in robots.txt ─────────────────────────────────────
 
-	public function add_ai_directives( string $output, bool $public ): string {
+	/**
+	 * Append the AI crawler section to robots.txt.
+	 *
+	 * Bots that share a rule are listed together in one group. A crawler
+	 * with a group of its own never reads "User-agent: *", so before 2.11.2
+	 * an AI bot that was let in could crawl the admin area, search results
+	 * and add-to-cart links the site's own rules keep everyone else out of.
+	 * Every group that lets bots in now repeats those rules.
+	 *
+	 * @param string $output Robots.txt built so far.
+	 * @param bool   $public Whether the site is visible to search engines.
+	 * @return string
+	 */
+	public function add_ai_directives( $output, $public ) {
+		$output = is_string( $output ) ? $output : '';
 		if ( ! $public ) return $output;                          // whole site blocked already
 		if ( get_option( 'dfseo_geo_ai_control', '1' ) !== '1' ) return $output;
 
-		$mode    = (string) get_option( 'dfseo_geo_ai_mode', 'allow' ); // allow | block | custom
-		$blocked = (array) get_option( 'dfseo_geo_ai_blocked', [] );
+		$mode       = (string) get_option( 'dfseo_geo_ai_mode', 'allow' ); // allow | block | custom
+		$blocked    = (array) get_option( 'dfseo_geo_ai_blocked', [] );
+		$site_rules = DFSEO_Robots::shared_rules( $output );
 
 		$rules = "\n# AI crawler directives — managed by DadsFam SEO (GEO)\n";
 
@@ -357,22 +384,35 @@ class DFSEO_GEO {
 			$rules .= "# Note: Bytespider and Perplexity-User are known to ignore robots.txt —\n";
 			$rules .= "# enforce at the server/WAF level if blocking them truly matters.\n";
 		}
-
+		$groups = '';
+		$let_in = false;
 		foreach ( [ 'training', 'search', 'fetch' ] as $type ) {
-			$rules .= '# ' . $labels[ $type ] . "\n";
+			$allowed = [];
+			$denied  = [];
 			foreach ( self::AI_BOTS as $bot => $meta ) {
 				if ( ( $meta[2] ?? 'training' ) !== $type ) continue;
-				$deny   = ( $mode === 'block' ) || ( $mode === 'custom' && in_array( $bot, $blocked, true ) );
-				$rules .= "User-agent: {$bot}\n" . ( $deny ? "Disallow: /\n" : "Allow: /\n" ) . "\n";
+				$deny = ( $mode === 'block' ) || ( $mode === 'custom' && in_array( $bot, $blocked, true ) );
+				if ( $deny ) {
+					$denied[] = $bot;
+				} else {
+					$allowed[] = $bot;
+				}
 			}
+			$let_in  = $let_in || $allowed;
+			$groups .= '# ' . $labels[ $type ] . "\n";
+			$groups .= self::ai_group( $allowed, false, $site_rules );
+			$groups .= self::ai_group( $denied, true, $site_rules );
 		}
 
 		// Deprecated Anthropic tokens follow ClaudeBot's rule (harmless compat).
 		$claude_denied = ( $mode === 'block' ) || ( $mode === 'custom' && in_array( 'ClaudeBot', $blocked, true ) );
-		$rules        .= "# ── Deprecated tokens kept for compatibility\n";
-		foreach ( self::AI_BOTS_DEPRECATED as $bot ) {
-			$rules .= "User-agent: {$bot}\n" . ( $claude_denied ? "Disallow: /\n" : "Allow: /\n" ) . "\n";
+		$groups       .= "# ── Deprecated tokens kept for compatibility\n";
+		$groups       .= self::ai_group( self::AI_BOTS_DEPRECATED, $claude_denied, $site_rules );
+
+		if ( $let_in && $site_rules ) {
+			$rules .= "# Bots let in below also get the site rules above: a bot with its own group skips the * group.\n";
 		}
+		$rules .= $groups;
 
 		// Advertise llms.txt to agents that look for it
 		if ( get_option( 'dfseo_geo_llms_enable', '1' ) === '1' ) {
@@ -381,6 +421,32 @@ class DFSEO_GEO {
 		}
 
 		return $output . $rules;
+	}
+
+	/**
+	 * One robots.txt group for a list of AI bots.
+	 *
+	 * @param string[] $bots       User-agent tokens.
+	 * @param bool     $deny       True to block them from the whole site.
+	 * @param string[] $site_rules Rules every other crawler gets from "User-agent: *".
+	 * @return string The group followed by a blank line, or '' for no bots.
+	 */
+	private static function ai_group( array $bots, bool $deny, array $site_rules ): string {
+		if ( ! $bots ) {
+			return '';
+		}
+		$group = '';
+		foreach ( $bots as $bot ) {
+			$group .= "User-agent: {$bot}\n";
+		}
+		if ( $deny ) {
+			return $group . "Disallow: /\n\n";
+		}
+		$group .= "Allow: /\n";
+		foreach ( $site_rules as $rule ) {
+			$group .= $rule . "\n";
+		}
+		return $group . "\n";
 	}
 
 	// ─── Speakable schema fragment (used by the schema module) ──────────────────

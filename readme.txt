@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.11.1
+Stable tag: 2.11.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -138,6 +138,14 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 6. AI answers built in and free. Write the summary AI assistants read about you, and choose which AI crawlers may read your site, no add-on needed.
 
 == Changelog ==
+
+= 2.11.2 =
+
+* Fixed: robots.txt had two "User-agent: *" sections and the Sitemap line twice. Many crawlers only read the first section, so they missed the rules WordPress and your other plugins add, such as WooCommerce's rules that keep add-to-cart links, shop logs and private downloads out of search. There is now one section with every rule in it, and the Sitemap line once.
+* Fixed: AI crawlers you let in now follow your site's rules too. A crawler with its own section in robots.txt skips the general one, so they could crawl the admin area, search results and add-to-cart links. Bots that share a setting are now listed together.
+* Fixed: custom robots.txt rules no longer wipe out the rules WordPress and your other plugins add. Yours are added to them, and a rule typed without a "User-agent:" line now applies to every crawler instead of being ignored.
+* Fixed: on a new install, /sitemap.xml and /llms.txt did not work until the permalinks were saved by hand. They now work straight after activation.
+* Fixed: /sitemap.xml and /llms.txt were redirected to a version with a slash on the end before they loaded. They now load at the address robots.txt gives crawlers.
 
 = 2.11.1 =
 
@@ -511,6 +519,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.11.2 =
+Fixes robots.txt (one section for all crawlers, the Sitemap line once, AI crawlers follow your rules too) and makes /sitemap.xml work straight after a new install.
 
 = 2.11.1 =
 Fixes the example text under the AI summary box, which showed DadsFam's own description on every site.

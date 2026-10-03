@@ -25,7 +25,15 @@ class DFSEO_Sitemap {
 
 		add_action( 'init',      [ $this, 'register_rewrite_rules' ] );
 		add_action( 'template_redirect', [ $this, 'handle_sitemap_request' ] );
-		add_filter( 'robots_txt', [ $this, 'add_sitemap_to_robots' ], 20, 2 );
+		// WordPress's canonical redirect runs first on template_redirect and
+		// sent /sitemap.xml to /sitemap.xml/ before it was served. robots.txt
+		// points crawlers at /sitemap.xml, so serve it there.
+		add_filter( 'redirect_canonical', array( $this, 'keep_sitemap_address' ) );
+		// The robots.txt Sitemap line is written by DFSEO_Robots, which merges
+		// it with everything else in robots.txt. This class used to add it
+		// too, at the same priority; it ran first, so its "already there?"
+		// check never saw the line DFSEO_Robots then wrote, and every site
+		// served the Sitemap line twice.
 
 		// Flush on settings save
 		add_action( 'update_option_dfseo_sitemap_post_types',  [ $this, 'flush_rules' ] );
@@ -119,6 +127,16 @@ class DFSEO_Sitemap {
 	}
 
 	// ─── Request handler ────────────────────────────────────────────────────
+
+	/**
+	 * Stop WordPress redirecting a sitemap request to a trailing-slash address.
+	 *
+	 * @param string|false $redirect_url Where WordPress wants to redirect.
+	 * @return string|false
+	 */
+	public function keep_sitemap_address( $redirect_url ) {
+		return get_query_var( 'dfseo_sitemap' ) ? false : $redirect_url;
+	}
 
 	public function handle_sitemap_request(): void {
 		$type = (string) get_query_var( 'dfseo_sitemap' );
@@ -557,6 +575,16 @@ class DFSEO_Sitemap {
 
 	// ─── Robots.txt ─────────────────────────────────────────────────────────
 
+	/**
+	 * Add the Sitemap line to robots.txt text.
+	 *
+	 * @deprecated 2.11.2 No longer hooked: DFSEO_Robots writes the Sitemap
+	 *             line. Kept so code that calls it directly still works.
+	 *
+	 * @param string $output Robots.txt text.
+	 * @param bool   $public Whether the site is visible to search engines.
+	 * @return string
+	 */
 	public function add_sitemap_to_robots( string $output, bool $public ): string {
 		if ( ! $public ) {
 			return $output;

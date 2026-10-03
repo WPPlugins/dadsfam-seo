@@ -285,13 +285,20 @@ final class DFSEO_Core {
 		// Trigger the setup wizard on first activation
 		DFSEO_Setup::trigger();
 
-		// Flush
-		flush_rewrite_rules();
+		// Rebuild WordPress's address rules on the next page load. Flushing
+		// here did not work: the plugin's own rules (sitemap.xml, llms.txt)
+		// are added on init, which has already run by the time a plugin is
+		// activated, so a new install saved the rules without them and
+		// /sitemap.xml fell through to WordPress's own sitemap redirect
+		// (switched off, so a 404) until the permalinks were saved by hand.
+		delete_option( 'rewrite_rules' );
 	}
 
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( 'dfseo_daily_cron' );
-		flush_rewrite_rules();
+		// Same reason: rebuilt on the next load, once this plugin's rules are
+		// no longer being added, so its addresses stop routing anywhere.
+		delete_option( 'rewrite_rules' );
 	}
 
 	// ─── Helpers ────────────────────────────────────────────────────────────

@@ -17,6 +17,27 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.11.2 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.11.2</span>
+            <span class="dfseo-cl-date">3 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Fix</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>robots.txt had two "User-agent: *" sections and the Sitemap line twice.</strong> Many crawlers only read the first section, so they missed the rules WordPress and your other plugins add, such as WooCommerce's rules that keep add-to-cart links, shop logs and private downloads out of search. There is now one section with every rule in it, and the Sitemap line once.</li>
+                    <li><strong>AI crawlers you let in now follow your site's rules too.</strong> A crawler with its own section in robots.txt skips the general one, so they could crawl the admin area, search results and add-to-cart links. Bots that share a setting are now listed together.</li>
+                    <li><strong>Custom robots.txt rules no longer wipe out everyone else's.</strong> Your rules are added to the ones WordPress and your other plugins write, and a rule typed without a "User-agent:" line now applies to every crawler instead of being ignored.</li>
+                    <li><strong>/sitemap.xml and /llms.txt work straight after a new install.</strong> Before, they only worked once the permalinks had been saved by hand.</li>
+                    <li><strong>/sitemap.xml and /llms.txt load at their own address.</strong> They were redirected to a version with a slash on the end first. They now load at the address robots.txt gives crawlers.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.11.1 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">
