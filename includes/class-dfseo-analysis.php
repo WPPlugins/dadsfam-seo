@@ -94,6 +94,46 @@ class DFSEO_Analysis {
 	public function __construct() {
 		add_action( 'save_post', [ $this, 'update_post_score' ], 20 );
 		add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
+		add_action( 'dfseo_rescore_scored_posts', array( $this, 'rescore_scored_posts' ) );
+	}
+
+	/**
+	 * Re-score, in the background, every post that already has a score.
+	 *
+	 * Runs after an update that changes how pages are scored, so the numbers
+	 * on the dashboard and in the post lists follow the new rules straight
+	 * away instead of waiting for each page to be saved again. It works
+	 * through the site 25 posts at a time, one batch a minute, so no visitor
+	 * or editor ever waits on it.
+	 *
+	 * @since 2.11.3
+	 *
+	 * @param int $page Which batch of 25 to score, counting from 1.
+	 * @return void
+	 */
+	public function rescore_scored_posts( $page = 1 ): void {
+		$page  = max( 1, (int) $page );
+		$query = new WP_Query(
+			array(
+				'post_type'              => 'any',
+				'post_status'            => 'any',
+				'posts_per_page'         => 25,
+				'paged'                  => $page,
+				'orderby'                => 'ID',
+				'order'                  => 'ASC',
+				'fields'                 => 'ids',
+				'meta_key'               => '_dfseo_score', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Background batch of 25, run once after an update.
+				'update_post_term_cache' => false,
+			)
+		);
+
+		foreach ( $query->posts as $scored_id ) {
+			$this->update_post_score( (int) $scored_id );
+		}
+
+		if ( $page < (int) $query->max_num_pages ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'dfseo_rescore_scored_posts', array( $page + 1 ) );
+		}
 	}
 
 	/**
@@ -138,11 +178,14 @@ class DFSEO_Analysis {
 			'callback'            => [ $this, 'rest_analyse' ],
 			'permission_callback' => [ __CLASS__, 'rest_can_edit_requested_post' ],
 			'args'                => [
-				'post_id'         => [ 'type' => 'integer', 'required' => true ],
-				'focus_keyword'   => [ 'type' => 'string',  'default'  => '' ],
-				'title'           => [ 'type' => 'string',  'default'  => '' ],
-				'meta_desc'       => [ 'type' => 'string',  'default'  => '' ],
-				'content'         => [ 'type' => 'string',  'default'  => '' ],
+				'post_id'       => [ 'type' => 'integer', 'required' => true ],
+				'focus_keyword' => [ 'type' => 'string',  'default'  => '' ],
+				'title'         => [ 'type' => 'string',  'default'  => '' ],
+				'meta_desc'     => [ 'type' => 'string',  'default'  => '' ],
+				'content'       => array( 'type' => 'string' ),
+				'post_title'    => array( 'type' => 'string' ),
+				'featured_id'   => array( 'type' => 'integer' ),
+				'gallery_ids'   => array( 'type' => 'string' ),
 			],
 		] );
 
@@ -244,12 +287,26 @@ class DFSEO_Analysis {
 
 	public function rest_analyse( WP_REST_Request $request ): WP_REST_Response {
 		$post_id = (int) $request['post_id'];
-		$result  = $this->analyse_post( $post_id, [
+		$overrides = array(
 			'focus_keyword' => sanitize_text_field( $request['focus_keyword'] ),
 			'title'         => sanitize_text_field( $request['title'] ),
 			'meta_desc'     => sanitize_textarea_field( $request['meta_desc'] ),
-			'content'       => wp_kses_post( $request['content'] ),
-		] );
+		);
+		// Anything not sent is read from the saved post. Content used to
+		// default to an empty string, so a call without it scored a blank page.
+		if ( null !== $request->get_param( 'content' ) ) {
+			$overrides['content'] = wp_kses_post( $request->get_param( 'content' ) );
+		}
+		if ( null !== $request->get_param( 'post_title' ) ) {
+			$overrides['post_title'] = sanitize_text_field( $request->get_param( 'post_title' ) );
+		}
+		if ( null !== $request->get_param( 'featured_id' ) ) {
+			$overrides['featured_id'] = absint( $request->get_param( 'featured_id' ) );
+		}
+		if ( null !== $request->get_param( 'gallery_ids' ) ) {
+			$overrides['gallery_ids'] = sanitize_text_field( $request->get_param( 'gallery_ids' ) );
+		}
+		$result = $this->analyse_post( $post_id, $overrides );
 		return new WP_REST_Response( $result, 200 );
 	}
 
@@ -273,6 +330,34 @@ class DFSEO_Analysis {
 		$seo_title  = $override_data['title']         ?? (string) get_post_meta( $post_id, '_dfseo_title', true );
 		$seo_desc   = $override_data['meta_desc']     ?? (string) get_post_meta( $post_id, '_dfseo_meta_desc', true );
 		$content    = $override_data['content']       ?? $post->post_content;
+
+		// The theme prints the page's H1, not the content. Nearly every theme
+		// shows the post title as the H1 on a single post, page or product,
+		// and WooCommerce always does on a product. Before 2.11.3 only the
+		// content was searched for an H1, so a page laid out the right way
+		// (title as the H1, H2s below it) failed both H1 checks, while one
+		// with an extra H1 typed into the content was told it had "exactly
+		// one H1" when the live page showed two.
+		$post_title = $override_data['post_title'] ?? (string) $post->post_title;
+		if ( 'auto-draft' === $post->post_status && ! isset( $override_data['post_title'] ) ) {
+			$post_title = ''; // An unsaved post's stored title is the "Auto Draft" placeholder.
+		}
+		$title_is_h1 = '' !== trim( wp_strip_all_tags( $post_title ) )
+			&& (int) get_option( 'page_on_front' ) !== $post_id;
+
+		/**
+		 * Whether the theme prints the post title as the page's H1 heading.
+		 *
+		 * True for nearly every theme on single posts, pages and products.
+		 * The static front page is left out by default, because themes often
+		 * hide its title and lead with a heading of their own.
+		 *
+		 * @since 2.11.3
+		 *
+		 * @param bool    $title_is_h1 Whether the title counts as the page's H1.
+		 * @param WP_Post $post        The post being analysed.
+		 */
+		$title_is_h1 = (bool) apply_filters( 'dfseo_title_is_h1', $title_is_h1, $post );
 
 		// Derived helpers
 		$kw          = strtolower( trim( $focus_kw ) );
@@ -300,6 +385,22 @@ class DFSEO_Analysis {
 		$imgs   = $dom ? $dom->getElementsByTagName( 'img' ) : null;
 		$links  = $dom ? $dom->getElementsByTagName( 'a' )   : null;
 
+		$page_h1s = array();
+		if ( $title_is_h1 ) {
+			$page_h1s[] = $post_title;
+		}
+		if ( $h1s ) {
+			foreach ( $h1s as $h1_node ) {
+				$page_h1s[] = $h1_node->nodeValue; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOMNode property, named by PHP.
+			}
+		}
+
+		// Every image the page shows: the content's own, plus the featured
+		// image and a product's gallery. Only content images used to count,
+		// so a product with a photo was told to "add images", and the alt
+		// text on its photo was never checked at all.
+		$page_imgs = self::page_images( $post, $imgs, $override_data );
+
 		$first_para = $this->get_first_paragraph_text( $plain_content_raw );
 
 		$checks  = [];
@@ -311,7 +412,8 @@ class DFSEO_Analysis {
 				'kw', 'has_kw', 'plain_title', 'plain_desc', 'plain_url',
 				'plain_content', 'word_count', 'sentences', 'paragraphs',
 				'h1s', 'h2s', 'h3s', 'imgs', 'links',
-				'first_para', 'seo_title', 'seo_desc', 'focus_kw', 'dom'
+				'first_para', 'seo_title', 'seo_desc', 'focus_kw', 'dom',
+				'page_h1s', 'page_imgs', 'title_is_h1'
 			) );
 			$checks[ $id ] = $result;
 			$total_w += $weight;
@@ -424,16 +526,21 @@ class DFSEO_Analysis {
 
 			case 'keyword_in_h1':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$h1_text = '';
-				if ( $d['h1s'] && $d['h1s']->length ) {
-					$h1_text = strtolower( wp_strip_all_tags( $d['h1s']->item(0)->nodeValue ) );
+				$ok = false;
+				foreach ( $d['page_h1s'] as $h1_text ) {
+					if ( false !== strpos( strtolower( wp_strip_all_tags( (string) $h1_text ) ), $kw ) ) {
+						$ok = true;
+						break;
+					}
 				}
-				$ok = ! empty( $h1_text ) && strpos( $h1_text, $kw ) !== false;
-				$result = $this->check( $id, $weight, $ok,
-					$ok
-						? __( 'Focus keyword found in the H1 heading.', 'dadsfam-seo' )
-						: __( 'Add the focus keyword to the H1 heading for better on-page relevance.', 'dadsfam-seo' )
-				);
+				if ( $ok ) {
+					$msg = __( 'Focus keyword found in the H1 heading.', 'dadsfam-seo' );
+				} elseif ( $d['title_is_h1'] ) {
+					$msg = __( 'Add the focus keyword to the title. Your theme shows the title as the page\'s H1 heading.', 'dadsfam-seo' );
+				} else {
+					$msg = __( 'Add the focus keyword to the H1 heading for better on-page relevance.', 'dadsfam-seo' );
+				}
+				$result = $this->check( $id, $weight, $ok, $msg );
 				break;
 
 			case 'keyword_in_headings':
@@ -456,16 +563,20 @@ class DFSEO_Analysis {
 				break;
 
 			case 'keyword_in_alt':
-				if ( ! $has_kw || ! $d['imgs'] || ! $d['imgs']->length ) { return $this->na_check( $id, $weight ); }
+				if ( ! $has_kw || empty( $d['page_imgs'] ) ) {
+					return $this->na_check( $id, $weight );
+				}
 				$found = false;
-				foreach ( $d['imgs'] as $img ) {
-					$alt = strtolower( $img->getAttribute( 'alt' ) );
-					if ( strpos( $alt, $kw ) !== false ) { $found = true; break; }
+				foreach ( $d['page_imgs'] as $page_img ) {
+					if ( false !== strpos( strtolower( $page_img['alt'] ), $kw ) ) {
+						$found = true;
+						break;
+					}
 				}
 				$result = $this->check( $id, $weight, $found,
 					$found
 						? __( 'Focus keyword appears in at least one image alt text.', 'dadsfam-seo' )
-						: __( 'Add the focus keyword to an image alt attribute.', 'dadsfam-seo' )
+						: __( 'Add the focus keyword to an image\'s alt text. The featured image counts.', 'dadsfam-seo' )
 				);
 				break;
 
@@ -495,13 +606,20 @@ class DFSEO_Analysis {
 				break;
 
 			case 'has_h1':
-				$has = $d['h1s'] && $d['h1s']->length > 0;
-				$one = $d['h1s'] && $d['h1s']->length === 1;
-				$score = $one ? 1.0 : ( $has ? 0.5 : 0.0 );
-				$msg  = ! $has
-					? __( 'No H1 heading found. Add one that includes your focus keyword.', 'dadsfam-seo' )
-					: ( $one ? __( 'Page has exactly one H1 heading — ideal.', 'dadsfam-seo' )
-						: __( 'Page has multiple H1 headings. Use only one H1 per page.', 'dadsfam-seo' ) );
+				$h1_total   = count( $d['page_h1s'] );
+				$h1_in_body = $d['h1s'] ? $d['h1s']->length : 0;
+				$score      = 1 === $h1_total ? 1.0 : ( $h1_total > 1 ? 0.5 : 0.0 );
+				if ( 0 === $h1_total ) {
+					$msg = __( 'No H1 heading found. Add one that includes your focus keyword.', 'dadsfam-seo' );
+				} elseif ( 1 === $h1_total && $d['title_is_h1'] ) {
+					$msg = __( 'Your title is the page\'s only H1 heading — ideal.', 'dadsfam-seo' );
+				} elseif ( 1 === $h1_total ) {
+					$msg = __( 'Page has exactly one H1 heading — ideal.', 'dadsfam-seo' );
+				} elseif ( $d['title_is_h1'] && $h1_in_body > 0 ) {
+					$msg = __( 'Your theme already shows the title as the H1 heading, so the H1 in your content makes two. Change it to an H2.', 'dadsfam-seo' );
+				} else {
+					$msg = __( 'Page has multiple H1 headings. Use only one H1 per page.', 'dadsfam-seo' );
+				}
 				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
 				break;
 
@@ -525,23 +643,35 @@ class DFSEO_Analysis {
 				break;
 
 			case 'has_images':
-				$count = $d['imgs'] ? $d['imgs']->length : 0;
-				$ok    = $count > 0;
-				$result = $this->check( $id, $weight, $ok,
-					$ok
-						? sprintf( _n( 'Content includes %d image.', 'Content includes %d images.', $count, 'dadsfam-seo' ), $count )
-						: __( 'Add images to make your content more engaging.', 'dadsfam-seo' )
-				);
+				$count   = count( $d['page_imgs'] );
+				$in_body = $d['imgs'] ? $d['imgs']->length : 0;
+				$ok      = $count > 0;
+				if ( ! $ok ) {
+					$msg = __( 'Add images to make your content more engaging. A featured image counts.', 'dadsfam-seo' );
+				} elseif ( $count === $in_body ) {
+					$msg = sprintf( _n( 'Content includes %d image.', 'Content includes %d images.', $count, 'dadsfam-seo' ), $count );
+				} elseif ( in_array( 'gallery', array_column( $d['page_imgs'], 'from' ), true ) ) {
+					/* translators: %d: number of images the page shows, including the product photos. */
+					$msg = sprintf( _n( 'The page shows %d image, counting the product photos.', 'The page shows %d images, counting the product photos.', $count, 'dadsfam-seo' ), $count );
+				} else {
+					/* translators: %d: number of images the page shows, including the featured image. */
+					$msg = sprintf( _n( 'The page shows %d image, counting the featured image.', 'The page shows %d images, counting the featured image.', $count, 'dadsfam-seo' ), $count );
+				}
+				$result = $this->check( $id, $weight, $ok, $msg );
 				break;
 
 			case 'all_images_have_alt':
-				if ( ! $d['imgs'] || ! $d['imgs']->length ) { return $this->na_check( $id, $weight ); }
-				$missing = 0;
-				foreach ( $d['imgs'] as $img ) {
-					if ( trim( $img->getAttribute( 'alt' ) ) === '' ) $missing++;
+				if ( empty( $d['page_imgs'] ) ) {
+					return $this->na_check( $id, $weight );
 				}
-				$ok    = $missing === 0;
-				$score = $ok ? 1.0 : max( 0, 1 - ( $missing / $d['imgs']->length ) ) * 0.5;
+				$missing = 0;
+				foreach ( $d['page_imgs'] as $page_img ) {
+					if ( '' === trim( $page_img['alt'] ) ) {
+						++$missing;
+					}
+				}
+				$ok    = 0 === $missing;
+				$score = $ok ? 1.0 : max( 0, 1 - ( $missing / count( $d['page_imgs'] ) ) ) * 0.5;
 				$msg   = $ok
 					? __( 'All images have alt text — great for accessibility and SEO.', 'dadsfam-seo' )
 					: sprintf( _n( '%d image is missing alt text.', '%d images are missing alt text.', $missing, 'dadsfam-seo' ), $missing );
@@ -895,6 +1025,77 @@ class DFSEO_Analysis {
 	 * @param string $html Raw post content.
 	 * @return string Plain text with block boundaries preserved as whitespace.
 	 */
+	/**
+	 * Every image a visitor sees on the page.
+	 *
+	 * The content's own images, then the featured image, then a product's
+	 * gallery. Live values from the editor win over the saved ones, so adding
+	 * a featured image and pressing Analyse counts it straight away.
+	 *
+	 * @since 2.11.3
+	 *
+	 * @param WP_Post          $post          The post being analysed.
+	 * @param DOMNodeList|null $content_imgs  The img elements found in the content.
+	 * @param array            $override_data Live values from the editor.
+	 * @return array[] One entry per image: array( 'alt' => string, 'from' => 'content'|'featured'|'gallery' ).
+	 */
+	private static function page_images( WP_Post $post, $content_imgs, array $override_data ): array {
+		$images = array();
+
+		if ( $content_imgs ) {
+			foreach ( $content_imgs as $img ) {
+				$images[] = array(
+					'alt'  => (string) $img->getAttribute( 'alt' ),
+					'from' => 'content',
+				);
+			}
+		}
+
+		$attachments = array();
+
+		$featured_id = isset( $override_data['featured_id'] )
+			? absint( $override_data['featured_id'] )
+			: (int) get_post_thumbnail_id( $post );
+
+		/**
+		 * Whether the featured image counts as an image on the page.
+		 *
+		 * True by default: themes show it on single views, and WooCommerce
+		 * always shows it on a product.
+		 *
+		 * @since 2.11.3
+		 *
+		 * @param bool    $counts Whether the featured image counts.
+		 * @param WP_Post $post   The post being analysed.
+		 */
+		if ( $featured_id && apply_filters( 'dfseo_count_featured_image', true, $post ) ) {
+			$attachments[ $featured_id ] = 'featured';
+		}
+
+		if ( 'product' === $post->post_type ) {
+			$gallery = isset( $override_data['gallery_ids'] )
+				? (string) $override_data['gallery_ids']
+				: (string) get_post_meta( $post->ID, '_product_image_gallery', true );
+			foreach ( array_filter( array_map( 'absint', explode( ',', $gallery ) ) ) as $gallery_id ) {
+				if ( ! isset( $attachments[ $gallery_id ] ) ) {
+					$attachments[ $gallery_id ] = 'gallery';
+				}
+			}
+		}
+
+		foreach ( $attachments as $attachment_id => $from ) {
+			if ( ! wp_attachment_is_image( $attachment_id ) ) {
+				continue;
+			}
+			$images[] = array(
+				'alt'  => (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ),
+				'from' => $from,
+			);
+		}
+
+		return $images;
+	}
+
 	public static function plain_text( string $html ): string {
 		$html = preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', ' ', $html );
 		$html = str_replace( array( '<', '>' ), array( ' <', '> ' ), (string) $html );

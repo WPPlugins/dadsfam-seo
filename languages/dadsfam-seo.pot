@@ -2,14 +2,14 @@
 # This file is distributed under the GPL v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DadsFam SEO 2.11.2\n"
+"Project-Id-Version: DadsFam SEO 2.11.3\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dadsfam-seo\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-03T12:35:42+00:00\n"
+"POT-Creation-Date: 2026-10-03T14:23:01+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dadsfam-seo\n"
@@ -2515,360 +2515,388 @@ msgstr ""
 msgid "Report whether IndexNow instant indexing is configured, whether it submits automatically on publish, and what it recently sent to search engines."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:119
+#: includes/class-dfseo-analysis.php:159
 msgid "That post could not be found."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:127
+#: includes/class-dfseo-analysis.php:167
 msgid "You are not allowed to analyse this post."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:370
+#: includes/class-dfseo-analysis.php:472
 #, php-format
 msgid "Focus keyword \"%s\" found in SEO title."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:371
+#: includes/class-dfseo-analysis.php:473
 #, php-format
 msgid "Add the focus keyword \"%s\" to the SEO title."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:380
+#: includes/class-dfseo-analysis.php:482
 msgid "Focus keyword found in meta description."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:381
+#: includes/class-dfseo-analysis.php:483
 msgid "Add the focus keyword to the meta description."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:391
+#: includes/class-dfseo-analysis.php:493
 msgid "Focus keyword appears in the URL slug."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:392
+#: includes/class-dfseo-analysis.php:494
 msgid "Consider including the focus keyword in the URL/slug."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:401
+#: includes/class-dfseo-analysis.php:503
 msgid "Focus keyword used in the opening paragraph. Great!"
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:402
+#: includes/class-dfseo-analysis.php:504
 msgid "Use the focus keyword in the first paragraph of your content."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:413
+#: includes/class-dfseo-analysis.php:515
 #, php-format
 msgid "Keyword density is %.1f%% — perfect range (0.5–2.5%%)."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:416
+#: includes/class-dfseo-analysis.php:518
 #, php-format
 msgid "Keyword density is %.1f%% — use the keyword a bit more in your content."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:419
+#: includes/class-dfseo-analysis.php:521
 #, php-format
 msgid "Keyword density is %.1f%% — you may be keyword stuffing. Aim for 0.5–2.5%%."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:434
+#: includes/class-dfseo-analysis.php:537
 msgid "Focus keyword found in the H1 heading."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:435
+#: includes/class-dfseo-analysis.php:539
+msgid "Add the focus keyword to the title. Your theme shows the title as the page's H1 heading."
+msgstr ""
+
+#: includes/class-dfseo-analysis.php:541
 msgid "Add the focus keyword to the H1 heading for better on-page relevance."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:453
+#: includes/class-dfseo-analysis.php:560
 msgid "Focus keyword found in a sub-heading (H2/H3)."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:454
+#: includes/class-dfseo-analysis.php:561
 msgid "Use the focus keyword in at least one H2 or H3 sub-heading."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:467
+#: includes/class-dfseo-analysis.php:578
 msgid "Focus keyword appears in at least one image alt text."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:468
-msgid "Add the focus keyword to an image alt attribute."
+#: includes/class-dfseo-analysis.php:579
+msgid "Add the focus keyword to an image's alt text. The featured image counts."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:478
+#: includes/class-dfseo-analysis.php:589
 #, php-format
 msgid "SEO title is %d characters — ideal length."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:479
+#: includes/class-dfseo-analysis.php:590
 #, php-format
 msgid "SEO title is too short (%d chars). Aim for 40–60."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:480
+#: includes/class-dfseo-analysis.php:591
 #, php-format
 msgid "SEO title may be truncated in SERPs (%d chars). Keep it under 60."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:490
+#: includes/class-dfseo-analysis.php:601
 msgid "No meta description set. Add one to improve SERP click-through rates."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:492
+#: includes/class-dfseo-analysis.php:603
 #, php-format
 msgid "Meta description is %d characters — perfect."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:493
+#: includes/class-dfseo-analysis.php:604
 #, php-format
 msgid "Meta description is %d characters. Aim for 120–160."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:502
+#: includes/class-dfseo-analysis.php:613
 msgid "No H1 heading found. Add one that includes your focus keyword."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:503
+#: includes/class-dfseo-analysis.php:615
+msgid "Your title is the page's only H1 heading — ideal."
+msgstr ""
+
+#: includes/class-dfseo-analysis.php:617
 msgid "Page has exactly one H1 heading — ideal."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:504
+#: includes/class-dfseo-analysis.php:619
+msgid "Your theme already shows the title as the H1 heading, so the H1 in your content makes two. Change it to an H2."
+msgstr ""
+
+#: includes/class-dfseo-analysis.php:621
 msgid "Page has multiple H1 headings. Use only one H1 per page."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:513
+#: includes/class-dfseo-analysis.php:631
 #, php-format
 msgid "Found %d sub-heading — great structure."
 msgid_plural "Found %d sub-headings — great structure."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfseo-analysis.php:514
+#: includes/class-dfseo-analysis.php:632
 msgid "Add H2/H3 sub-headings to improve content structure and readability."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:520
+#: includes/class-dfseo-analysis.php:638
 #, php-format
 msgid "Excellent content length: %d words."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:521
+#: includes/class-dfseo-analysis.php:639
 #, php-format
 msgid "Good content length: %d words."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:522
+#: includes/class-dfseo-analysis.php:640
 #, php-format
 msgid "Content is %d words — aim for 600+ for better rankings."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:523
+#: includes/class-dfseo-analysis.php:641
 #, php-format
 msgid "Content is too thin: %d words. Add more depth."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:532
+#: includes/class-dfseo-analysis.php:650
+msgid "Add images to make your content more engaging. A featured image counts."
+msgstr ""
+
+#: includes/class-dfseo-analysis.php:652
 #, php-format
 msgid "Content includes %d image."
 msgid_plural "Content includes %d images."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfseo-analysis.php:533
-msgid "Add images to make your content more engaging."
-msgstr ""
+#. translators: %d: number of images the page shows, including the product photos.
+#: includes/class-dfseo-analysis.php:655
+#, php-format
+msgid "The page shows %d image, counting the product photos."
+msgid_plural "The page shows %d images, counting the product photos."
+msgstr[0] ""
+msgstr[1] ""
 
-#: includes/class-dfseo-analysis.php:546
+#. translators: %d: number of images the page shows, including the featured image.
+#: includes/class-dfseo-analysis.php:658
+#, php-format
+msgid "The page shows %d image, counting the featured image."
+msgid_plural "The page shows %d images, counting the featured image."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/class-dfseo-analysis.php:676
 msgid "All images have alt text — great for accessibility and SEO."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:547
+#: includes/class-dfseo-analysis.php:677
 #, php-format
 msgid "%d image is missing alt text."
 msgid_plural "%d images are missing alt text."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfseo-analysis.php:569
+#: includes/class-dfseo-analysis.php:699
 #, php-format
 msgid "Content has %d internal link."
 msgid_plural "Content has %d internal links."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfseo-analysis.php:570
+#: includes/class-dfseo-analysis.php:700
 msgid "Add internal links to related content to improve crawlability."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:586
+#: includes/class-dfseo-analysis.php:716
 #, php-format
 msgid "Content has %d external link."
 msgid_plural "Content has %d external outbound links."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfseo-analysis.php:587
+#: includes/class-dfseo-analysis.php:717
 msgid "Consider linking to authoritative external sources to add credibility."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:597
+#: includes/class-dfseo-analysis.php:727
 msgid "Keyword usage looks natural, no stuffing detected."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:598
+#: includes/class-dfseo-analysis.php:728
 #, php-format
 msgid "Keyword appears %d times — reduce repetition to avoid a keyword-stuffing penalty."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:609
+#: includes/class-dfseo-analysis.php:739
 msgid "Sentence length is good — most sentences are easy to read."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:610
+#: includes/class-dfseo-analysis.php:740
 #, php-format
 msgid "%.0f%% of sentences are too long. Aim to keep sentences under 20 words."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:620
+#: includes/class-dfseo-analysis.php:750
 msgid "Paragraph length is manageable — great for readability."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:621
+#: includes/class-dfseo-analysis.php:751
 #, php-format
 msgid "%d paragraph is very long. Break it up for better readability."
 msgid_plural "%d paragraphs are very long. Break them up."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfseo-analysis.php:639
+#: includes/class-dfseo-analysis.php:769
 #, php-format
 msgid "Good use of transition words (%.0f%% of sentences)."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:640
+#: includes/class-dfseo-analysis.php:770
 #, php-format
 msgid "Only %.0f%% of sentences use transition words. Aim for 30%% for better flow."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:657
+#: includes/class-dfseo-analysis.php:787
 msgid "Great — minimal passive voice detected."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:658
+#: includes/class-dfseo-analysis.php:788
 #, php-format
 msgid "%.0f%% passive voice sentences detected. Use active voice more often."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:664
+#: includes/class-dfseo-analysis.php:794
 #, php-format
 msgid "Flesch Reading Ease: %.0f — easy to read."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:665
+#: includes/class-dfseo-analysis.php:795
 #, php-format
 msgid "Flesch Reading Ease: %.0f — moderately difficult. Simplify sentence structure."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:666
+#: includes/class-dfseo-analysis.php:796
 #, php-format
 msgid "Flesch Reading Ease: %.0f — very difficult to read. Shorten sentences and use simpler words."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:687
+#: includes/class-dfseo-analysis.php:817
 msgid "Has a question-style heading — AI answer engines love these."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:688
+#: includes/class-dfseo-analysis.php:818
 msgid "Add a question-style heading (e.g. \"What is…?\", \"How do I…?\"). AI engines pull answers from question-shaped sections."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:701
+#: includes/class-dfseo-analysis.php:831
 msgid "Contains a list or table — structured data is highly citable by AI."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:702
+#: includes/class-dfseo-analysis.php:832
 msgid "Add a bulleted list, numbered steps, or a comparison table. AI Overviews and Perplexity frequently quote structured content."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:712
+#: includes/class-dfseo-analysis.php:842
 msgid "Open with a short, direct answer in the first paragraph — AI engines quote concise opening summaries."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:715
+#: includes/class-dfseo-analysis.php:845
 msgid "Opens with a concise, quotable answer — ideal for AI citations."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:718
+#: includes/class-dfseo-analysis.php:848
 msgid "Your opening paragraph is long. A tight 2–3 sentence summary up top is easier for AI engines to quote."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:739
+#: includes/class-dfseo-analysis.php:869
 msgid "Contains concrete figures — AI engines strongly favour quoting specific data."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:742
+#: includes/class-dfseo-analysis.php:872
 msgid "Only a couple of concrete figures found. Add specific numbers, percentages, prices or dates — these are the passages AI engines quote."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:745
+#: includes/class-dfseo-analysis.php:875
 msgid "No concrete figures found. Add specific numbers, percentages, prices or dates — vague prose is rarely cited by AI engines."
 msgstr ""
 
 #. translators: %d: number of question-and-answer pairs found
-#: includes/class-dfseo-analysis.php:759
+#: includes/class-dfseo-analysis.php:889
 #, php-format
 msgid "%d question-and-answer pair found — highly citable and FAQ-rich-result eligible."
 msgid_plural "%d question-and-answer pairs found — highly citable and FAQ-rich-result eligible."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfseo-analysis.php:764
+#: includes/class-dfseo-analysis.php:894
 msgid "One question-and-answer pair found. Two or more makes the page eligible for FAQ rich results and far easier for AI engines to quote."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:767
+#: includes/class-dfseo-analysis.php:897
 msgid "No question-and-answer pairs. Add question headings, each followed by a short, self-contained answer — the format AI engines quote most."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:798
+#: includes/class-dfseo-analysis.php:928
 msgid "Includes a summary or key-takeaways section — a ready-made extract for AI engines."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:799
+#: includes/class-dfseo-analysis.php:929
 msgid "Add a short \"Key takeaways\" or \"In short\" summary. It gives AI engines a block to lift verbatim instead of guessing."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:814
+#: includes/class-dfseo-analysis.php:944
 msgid "The page has no headings, so AI engines have no way to split it into quotable sections. Add subheadings."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:823
+#: includes/class-dfseo-analysis.php:953
 msgid "Sections are a good length — each one stands alone as a quotable chunk."
 msgstr ""
 
 #. translators: %d: word count of the longest section
-#: includes/class-dfseo-analysis.php:828
+#: includes/class-dfseo-analysis.php:958
 #, php-format
 msgid "Your longest section runs to %d words. Breaking it with another subheading keeps each chunk self-contained for AI retrieval."
 msgstr ""
 
 #. translators: %d: word count of the longest section
-#: includes/class-dfseo-analysis.php:835
+#: includes/class-dfseo-analysis.php:965
 #, php-format
 msgid "Your longest section runs to %d words with no subheading. AI engines chunk pages by heading, so long runs get cut mid-thought. Add subheadings."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:857
+#: includes/class-dfseo-analysis.php:987
 msgid "Defines its subject in plain terms up top — AI engines can resolve the entity confidently."
 msgstr ""
 
-#: includes/class-dfseo-analysis.php:858
+#: includes/class-dfseo-analysis.php:988
 msgid "Define your subject early, in plain terms (\"X is a…\"). AI engines need an explicit definition to answer about the right thing."
 msgstr ""
 
 #: includes/class-dfseo-breadcrumbs.php:81
-#: includes/class-dfseo-core.php:259
+#: includes/class-dfseo-core.php:270
 msgid "Home"
 msgstr ""
 

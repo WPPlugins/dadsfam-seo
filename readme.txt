@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.11.2
+Stable tag: 2.11.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -138,6 +138,14 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 6. AI answers built in and free. Write the summary AI assistants read about you, and choose which AI crawlers may read your site, no add-on needed.
 
 == Changelog ==
+
+= 2.11.3 =
+
+* Fixed: your page's title now counts as its H1 heading. Nearly every theme shows the title as the H1 at the top of a post, page or product, but the score only looked for an H1 inside the text you write. So a page laid out the right way lost points for having "no H1", while a page with an extra H1 typed into its text was told it had "exactly one H1" when visitors actually saw two. The score now counts the title, and when the text adds a second H1 it says so and suggests changing it to an H2.
+* Fixed: the featured image and a product's photos now count as images on the page. Only pictures placed inside the text counted before, so every product with a photo was told to "add images", and the alt text on its photo was never checked. The featured image and the product gallery now count, and their alt text is checked like any other image's.
+* Fixed: the Analyse button now scores the page as it really is. The classic editor sent the text with every heading, list, link and picture stripped out, and on a product it could send the short description instead of the description. The block editor sent nothing at all, so the page was scored as if it were empty. It now reads the full page, the title and the featured image from whichever editor you use.
+* Scores you already have are brought up to date for you. After the update, every page that already has a score is re-scored in the background, 25 pages a minute, so the numbers on the dashboard and in your post lists follow the new rules without you saving each page again.
+* For developers: two new filters, `dfseo_title_is_h1` and `dfseo_count_featured_image`, for themes that hide the title or the featured image.
 
 = 2.11.2 =
 
@@ -519,6 +527,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.11.3 =
+Scores now count the title your theme shows as the H1, and the featured image and product photos as images. The Analyse button reads the real page in both editors, and existing scores are refreshed in the background.
 
 = 2.11.2 =
 Fixes robots.txt (one section for all crawlers, the Sitemap line once, AI crawlers follow your rules too) and makes /sitemap.xml work straight after a new install.

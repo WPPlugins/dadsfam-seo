@@ -17,6 +17,26 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.11.3 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.11.3</span>
+            <span class="dfseo-cl-date">3 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Fix</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Your page's title now counts as its H1 heading.</strong> Nearly every theme shows the title as the H1 at the top of a post, page or product, but the score only looked for an H1 inside the text you write. So a page laid out the right way lost points for having &quot;no H1&quot;, while a page with an extra H1 typed into its text was told it had &quot;exactly one H1&quot; when visitors actually saw two. The score now counts the title, and when the text adds a second H1 it says so and suggests changing it to an H2.</li>
+                    <li><strong>The featured image and a product's photos now count as images on the page.</strong> Only pictures placed inside the text counted before, so every product with a photo was told to &quot;add images&quot;, and the alt text on its photo was never checked. The featured image and the product gallery now count, and their alt text is checked like any other image's.</li>
+                    <li><strong>The Analyse button now scores the page as it really is.</strong> The classic editor sent the text with every heading, list, link and picture stripped out, and on a product it could send the short description instead of the description. The block editor sent nothing at all, so the page was scored as if it were empty. It now reads the full page, the title and the featured image from whichever editor you use.</li>
+                    <li><strong>Scores you already have are brought up to date for you.</strong> After the update, every page that already has a score is re-scored in the background, 25 pages a minute, so the numbers on the dashboard and in your post lists follow the new rules without you saving each page again.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.11.2 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

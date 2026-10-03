@@ -276,25 +276,18 @@
 			$loading.show();
 			$results.html( '' );
 
-			// Get TinyMCE content if active
-			let content = '';
-			if ( typeof tinymce !== 'undefined' && tinymce.activeEditor && ! tinymce.activeEditor.isHidden() ) {
-				content = tinymce.activeEditor.getContent({ format: 'text' });
-			} else {
-				content = $( '#content' ).val() || '';
-			}
+			const request = Object.assign( {
+				action:        'dfseo_run_analysis',
+				nonce:         dfseoAdmin.nonce,
+				post_id:       dfseoAdmin.postId,
+				focus_keyword: keyword,
+				title:         $( '#dfseo_title' ).val(),
+				meta_desc:     $( '#dfseo_meta_desc' ).val(),
+			}, this.editorState() );
 
 			$.post(
 				dfseoAdmin.ajaxUrl,
-				{
-					action:        'dfseo_run_analysis',
-					nonce:         dfseoAdmin.nonce,
-					post_id:       dfseoAdmin.postId,
-					focus_keyword: keyword,
-					title:         $( '#dfseo_title' ).val(),
-					meta_desc:     $( '#dfseo_meta_desc' ).val(),
-					content,
-				},
+				request,
 				( response ) => {
 					$loading.hide();
 					if ( response.success && response.data ) {
@@ -307,6 +300,45 @@
 				$loading.hide();
 				$results.html( '<p style="color:#dc2626">Server error. Please try again.</p>' );
 			});
+		},
+
+		// ── What the editor holds right now ────────────────────────────────
+		// The page exactly as it stands in the editor, as HTML. Until 2.11.3
+		// the classic editor sent plain text, with every heading, list, link
+		// and image stripped out; it read whichever editor was clicked last,
+		// which on a product can be the short description; and the block
+		// editor sent nothing at all. So the live score could not see the
+		// page's structure. Anything not found here is left out, and the
+		// server reads it from the saved post instead.
+		editorState() {
+			const state = {};
+			const isBlockEditor = document.body.classList.contains( 'block-editor-page' )
+				&& window.wp && wp.data && wp.data.select( 'core/editor' );
+
+			if ( isBlockEditor ) {
+				const editor = wp.data.select( 'core/editor' );
+				state.content     = editor.getEditedPostContent() || '';
+				state.post_title  = editor.getEditedPostAttribute( 'title' ) || '';
+				state.featured_id = parseInt( editor.getEditedPostAttribute( 'featured_media' ), 10 ) || 0;
+				return state;
+			}
+
+			const mce = ( typeof tinymce !== 'undefined' ) ? tinymce.get( 'content' ) : null;
+			if ( mce && ! mce.isHidden() ) {
+				state.content = mce.getContent();
+			} else if ( $( '#content' ).length ) {
+				state.content = $( '#content' ).val() || '';
+			}
+			if ( $( '#title' ).length ) {
+				state.post_title = $( '#title' ).val() || '';
+			}
+			if ( $( '#_thumbnail_id' ).length ) {
+				state.featured_id = Math.max( 0, parseInt( $( '#_thumbnail_id' ).val(), 10 ) || 0 );
+			}
+			if ( $( '#product_image_gallery' ).length ) {
+				state.gallery_ids = $( '#product_image_gallery' ).val() || '';
+			}
+			return state;
 		},
 
 		// ── Render results ─────────────────────────────────────────────────

@@ -85,8 +85,22 @@ class DFSEO_Ajax {
 			'focus_keyword' => sanitize_text_field( wp_unslash( $_POST['focus_keyword'] ?? '' ) ),
 			'title'         => sanitize_text_field( wp_unslash( $_POST['title']         ?? '' ) ),
 			'meta_desc'     => sanitize_textarea_field( wp_unslash( $_POST['meta_desc'] ?? '' ) ),
-			'content'       => wp_kses_post( wp_unslash( $_POST['content'] ?? '' ) ),
 		];
+		// Only what the editor actually sent overrides the saved post. Before
+		// 2.11.3 a missing content field became an empty string, so the block
+		// editor, which never sent one, was scored as a blank page.
+		if ( isset( $_POST['content'] ) ) {
+			$overrides['content'] = wp_kses_post( wp_unslash( $_POST['content'] ) );
+		}
+		if ( isset( $_POST['post_title'] ) ) {
+			$overrides['post_title'] = sanitize_text_field( wp_unslash( $_POST['post_title'] ) );
+		}
+		if ( isset( $_POST['featured_id'] ) ) {
+			$overrides['featured_id'] = absint( wp_unslash( $_POST['featured_id'] ) );
+		}
+		if ( isset( $_POST['gallery_ids'] ) ) {
+			$overrides['gallery_ids'] = sanitize_text_field( wp_unslash( $_POST['gallery_ids'] ) );
+		}
 		$result = dfseo()->analysis->analyse_post( $post_id, $overrides );
 		wp_send_json_success( $result );
 	}

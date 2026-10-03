@@ -197,6 +197,9 @@ foreach ( [ 'dfseo_license_cron', 'dfseo_daily_cron', 'dfseo_cleanup_404_log', '
 		wp_unschedule_event( $timestamp, $event );
 	}
 }
+// The background re-score carries its batch number as an argument, so clear
+// every pending copy of it, whatever the argument.
+wp_unschedule_hook( 'dfseo_rescore_scored_posts' );
 
 // ─── Clean up per-user meta ───────────────────────────────────────────────────
 // Two named keys this plugin sets on each user. Listed explicitly rather than

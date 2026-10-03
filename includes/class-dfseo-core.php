@@ -47,6 +47,17 @@ final class DFSEO_Core {
 
 		flush_rewrite_rules();
 		self::stop_autoloading_admin_only_options();
+
+		// 2.11.3 changed what the score can see: the title the theme shows as
+		// the H1, and the featured image and a product's gallery as images.
+		// Scores already on record were worked out the old way, so refresh
+		// them in the background rather than leave every page showing a
+		// stale number until somebody happens to save it.
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.11.3', '<' )
+			&& ! wp_next_scheduled( 'dfseo_rescore_scored_posts', array( 1 ) ) ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'dfseo_rescore_scored_posts', array( 1 ) );
+		}
+
 		update_option( 'dfseo_version', DFSEO_VERSION );
 	}
 
