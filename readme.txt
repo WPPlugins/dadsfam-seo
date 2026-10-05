@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.11.3
+Stable tag: 2.12.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,6 +18,7 @@ Everything described below works on every site. Nothing is disabled, blurred out
 
 = Free Features =
 
+* **SEO Brain** — A self-learning brain for SEO, AEO and GEO. It learns your site in the background, prepares fixes and explains each one in plain English (focus keywords, meta descriptions, alt text, schema, broken internal links, empty settings), and on Autopilot applies them itself. It only ever fills in what is empty, keeps an undo for every change, learns from what you accept or undo, and runs entirely on your own server
 * **On-Page SEO Analysis** — 26-point weighted scoring engine covering keyword placement, density, content length, heading structure, internal/external links, image alt text, readability (Flesch-Kincaid, sentence length, passive voice, transition words) and more
 * **Category & Tag SEO** — Full SEO panel on every category, tag, product category and custom taxonomy: title, description, focus keyword, canonical, noindex, live character counters and a Google preview
 * **hreflang** — Automatic language tags for Polylang, WPML and TranslatePress, with x-default. Does nothing on single-language sites
@@ -116,6 +117,10 @@ The DadsFam SEO Pro add-on is a separate plugin and discloses its own services (
 
 == Frequently Asked Questions ==
 
+= Will the SEO Brain change my pages without asking? =
+
+Not unless you switch on Autopilot. By default it learns and prepares fixes, and nothing changes until you tap Apply. On Autopilot it only fills in fields that are empty (it never overwrites what you wrote), every change is listed with the value it replaced, and any change, or all of them, can be undone. It runs on your own server and sends nothing anywhere.
+
 = What is GEO (Generative Engine Optimization)? =
 
 GEO is the practice of optimising your content to be found, understood, and cited by AI answer engines such as ChatGPT, Google AI Overviews, Perplexity, Gemini and Claude — as opposed to traditional SEO which targets the classic search results. As more people get answers from AI, GEO is becoming essential. DadsFam SEO includes an llms.txt generator, AI crawler controls, Speakable schema, and GEO-focused content checks.
@@ -136,8 +141,32 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 4. It reads your real pages the way Google does. Health Check catches what a settings screen cannot, such as a cache still serving an old copy, fixes what it safely can in one click, and remembers the last report.
 5. When something goes wrong, it tells you what to do. Four things that actually happen, from not showing up on Google to AI assistants not mentioning you, each with the exact steps.
 6. AI answers built in and free. Write the summary AI assistants read about you, and choose which AI crawlers may read your site, no add-on needed.
+7. The SEO Brain: how well it knows your site, the fixes it has ready, and the Ask me first / Autopilot / Paused switch.
 
 == Changelog ==
+
+= 2.12.1 =
+
+* New: the SEO Brain, a self-learning brain for SEO, AEO and GEO built into the free plugin. It reads every page in the background, a few dozen at a time so the site never slows down, and learns your site: which phrases each page is about, how rare each phrase is across the whole site, and which pages your own links treat as the most important.
+* New: it prepares fixes and explains each one in plain English: a focus keyword for every page without one, a meta description written from the page's own sentences, alt text for pictures, the right schema for contact, about and FAQ pages, broken links between your own pages, and site settings left empty (business name, logo, sharing picture and the llms.txt summary AI assistants read).
+* New: "Ask me first", the default, waits for one tap, or "Fix all for me". Autopilot applies the fixes it is sure of by itself, new pages included, within minutes of publishing. Either way it only fills in what is empty, never overwrites your own work, and lists every change with an Undo, plus "Undo everything".
+* New: it learns from you. Apply, "Not this one" and Undo all teach it. Undo one kind of fix a few times and Autopilot stops doing it and asks instead, a keyword you turn down is never suggested for that page again, and it learns whether you prefer two- or three-word keywords.
+* New: it keeps watch for things that quietly wreck search traffic: search engines blocked in Settings → Reading, a second SEO plugin running, plain ?p=123 addresses and important pages set to noindex. It also shows pages nothing links to (and which pages to link them from), pages chasing the same keyword, and descriptions repeated across pages.
+* New: the Brain's ideas also appear in the SEO box under the editor, where you write. One tap fills in the suggested keyword or description for you to check, and nothing is saved until you save the page.
+* New: it never proposes the same keyword for two pages, or a piece of one another page already targets, so it can't create the keyword clash it warns you about. Cart, checkout, account and hidden pages are left alone.
+* Tested against a real 246-page shop and blog: its keyword picks matched the keywords already chosen by hand on 83% of pages, and it found three real broken links between the site's own pages.
+* New: X-ray any page to see the keyword the Brain would pick and why, a ready description, key takeaways and question headings AI answer engines like to quote, and the pages it should link to.
+* New: AI assistants can reach all of it through eight new abilities (brain-status, brain-suggestions, brain-apply, brain-dismiss, brain-undo, brain-learn, brain-settings and brain-page), and so can the command line with `wp dfseo brain`. It all runs on your own server and nothing is sent anywhere.
+* Fixed: prices in Rand now count as concrete figures in the GEO score. The check looks for prices, percentages and dates, but it reads your text in lower case and was looking for a capital R, so "R500" was never found and every South African price was ignored. Rand amounts such as R500, R 1 000, ZAR 250 and 500 rand now count, and "for 2" is not mistaken for a price.
+* Fixed: keywords with a dot, an apostrophe, "&" or an accented letter can now pass "keyword in URL". WordPress turns "WordPress 7.1.2" into the address wordpress-7-1-2, but the check looked for wordpress-7.1.2, so version numbers and names like these could never pass. The keyword is now cleaned the same way WordPress cleans an address.
+* Fixed: a keyword with "&" or an apostrophe now matches its own title and text. WordPress saves "&" as "&amp;", and many editors turn ' into a curly one, so those keywords were never found. Both sides are now compared the same way.
+* Fixed: full stops inside "WordPress.org", version numbers, prices like R1.50 and web addresses no longer end a sentence. They chopped sentences into fragments, which threw off sentence length, transition words and reading ease.
+* Fixed: content saved on a single line, as page builders, imports and the REST API often do, is no longer read as one giant paragraph. Each paragraph, heading and list item now counts on its own, so the paragraph-length check judges the paragraphs you actually wrote.
+* Fixed: transition words are matched as whole words. "Concept" no longer counts as "once", "seconds" as "second", or "third-party" as "third".
+* Fixed: the home page is no longer marked down for a keyword missing from its address. Its address is just your domain name, but the check looked at the page's slug, which never appears in it. It now says there is nothing to do.
+* Fixed: links to your own site written with or without "www.", or with http:// instead of https://, now count as internal links, and a look-alike address such as yoursite.com.example.net no longer does.
+* Fixed: checks that do not apply to a page, such as the home page's address, now sit in their own "Does not apply here" group in the editor instead of under "Needs improvement".
+* Scores you already have are refreshed in the background after the update, 25 pages a minute, so the dashboard shows the new numbers without you saving each page again.
 
 = 2.11.3 =
 
@@ -527,6 +556,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.12.1 =
+New self-learning SEO Brain: it learns your site, prepares and explains fixes, and on Autopilot applies them with full undo. Also: Rand prices count in GEO, keywords with version numbers or "&" can pass, and text is read correctly.
 
 = 2.11.3 =
 Scores now count the title your theme shows as the H1, and the featured image and product photos as images. The Analyse button reads the real page in both editors, and existing scores are refreshed in the background.

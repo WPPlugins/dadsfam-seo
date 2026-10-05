@@ -1738,3 +1738,82 @@ body.dfseo-theme-dark .dfseo-wrap .dfseo-pro-card a.dfseo-ui-btn {
 	color: #fff !important;
 	box-shadow: var(--dx-glow);
 }
+
+/* ── 2.12.1: SEO Brain suggestions in the editor ─────────────────────── */
+.dfb-hint {
+	position: relative;
+	margin: 4px 0 18px;
+	padding: 12px 14px;
+	border-radius: 12px;
+	background: linear-gradient(var(--dx-card, #fff), var(--dx-card, #fff)) padding-box, linear-gradient(120deg, #2f6bff, #6d63ff, #b25cff) border-box;
+	border: 1.5px solid transparent;
+	box-shadow: 0 10px 26px -18px rgba(109, 99, 255, .8);
+}
+
+.dfb-hint-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 8px;
+	font-size: 13px;
+}
+
+.dfb-hint-head a {
+	margin-left: auto;
+	font-size: 12px;
+}
+
+.dfb-hint-dot {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: #5ef1c6;
+	box-shadow: 0 0 10px #5ef1c6;
+	animation: dfb-hint-pulse 2s ease-in-out infinite;
+}
+
+@keyframes dfb-hint-pulse {
+	50% { opacity: .4; }
+}
+
+.dfb-hint-row {
+	display: grid;
+	grid-template-columns: 120px 1fr auto;
+	gap: 10px;
+	align-items: center;
+	padding: 6px 0;
+	border-top: 1px dashed var(--dx-line, #e2e7f3);
+}
+
+.dfb-hint-label {
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: .4px;
+	text-transform: uppercase;
+	color: var(--dx-muted, #66749b);
+}
+
+.dfb-hint-value {
+	font-weight: 600;
+	color: var(--dx-ink, #0e1a3d);
+	word-break: break-word;
+}
+
+.dfb-hint-row.is-used {
+	opacity: .55;
+}
+
+.dfb-hint-note {
+	margin: 6px 0 0;
+	font-size: 11.5px;
+	color: var(--dx-muted, #66749b);
+}
+
+@media (max-width: 782px) {
+	.dfb-hint-row { grid-template-columns: 1fr auto; }
+	.dfb-hint-label { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dfb-hint-dot { animation: none; }
+}

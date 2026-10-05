@@ -370,11 +370,15 @@
 		},
 
 		buildChecksHtml( checks ) {
-			const good = [], warn = [], bad = [];
+			// "na" (doesn't apply to this page) gets its own quiet group. It used
+			// to fall through to "Needs improvement", listing checks there was
+			// nothing to do about as if they were problems.
+			const good = [], warn = [], bad = [], na = [];
 			for ( const [ key, val ] of Object.entries( checks ) ) {
 				const item = { key, ...val };
 				if ( val.status === 'good' )     good.push( item );
 				else if ( val.status === 'ok' )  warn.push( item );
+				else if ( val.status === 'na' )  na.push( item );
 				else                              bad.push( item );
 			}
 
@@ -395,6 +399,12 @@
 				html += '<div class="dfseo-analysis-section">';
 				html += '<div class="dfseo-analysis-section-title">✅ Good (' + good.length + ')</div>';
 				html += good.map( c => this.checkItemHtml( c ) ).join('');
+				html += '</div>';
+			}
+			if ( na.length ) {
+				html += '<div class="dfseo-analysis-section">';
+				html += '<div class="dfseo-analysis-section-title">➖ Does not apply here (' + na.length + ')</div>';
+				html += na.map( c => this.checkItemHtml( { ...c, message: c.message || 'Nothing to judge on this page yet.' } ) ).join('');
 				html += '</div>';
 			}
 			if ( ! html ) html = '<p class="dfseo-muted">No checks returned.</p>';
@@ -734,6 +744,15 @@
 	function mb_strlen( str ) { return ( str || '' ).length; }
 
 	$( document ).ready( function() { dfAnalysis.init(); } );
+
+	// 2.12.1: SEO Brain suggestions in the editor — "Use it" fills the field
+	// and fires the same input event typing would, so counters, the Google
+	// preview and the analysis all update. Saving the page saves it.
+	$( document ).on( 'click', '.dfb-use', function () {
+		const $btn = $( this );
+		$btn.closest( '.dfb-hint-row' ).addClass( 'is-used' );
+		$( String( $btn.data( 'target' ) ) ).val( String( $btn.data( 'value' ) ) ).trigger( 'input' ).trigger( 'change' );
+	} );
 
 	window.dfAnalysis = dfAnalysis;
 

@@ -340,6 +340,111 @@ class DFSEO_CLI {
 			}
 		}
 	}
+	/**
+	 * The self-learning SEO Brain: see what it knows, run it, apply or undo its fixes.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <action>
+	 * : status | learn | fixes | apply | undo | mode
+	 *
+	 * [<value>]
+	 * : apply: a fix ID or "all". undo: a journal ID or "all". mode: ask, autopilot or off.
+	 *
+	 * [--type=<type>]
+	 * : Only fixes of this type: keyword, description, alt, schema, setting or link.
+	 *
+	 * [--format=<format>]
+	 * : table or json.
+	 * ---
+	 * default: table
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp dfseo brain status
+	 *     wp dfseo brain learn
+	 *     wp dfseo brain fixes --type=description
+	 *     wp dfseo brain apply all
+	 *     wp dfseo brain undo all
+	 *     wp dfseo brain mode autopilot
+	 *
+	 * @when after_wp_load
+	 */
+	public function brain( $args, $assoc_args ) {
+		$brain  = DFSEO_Brain::instance();
+		$action = $args[0] ?? 'status';
+		$value  = $args[1] ?? '';
+		$type   = isset( $assoc_args['type'] ) ? sanitize_key( $assoc_args['type'] ) : '';
+		$format = $assoc_args['format'] ?? 'table';
+
+		switch ( $action ) {
+			case 'status':
+				$s = DFSEO_Brain::snapshot();
+				if ( 'json' === $format ) {
+					WP_CLI::line( (string) wp_json_encode( $s ) );
+					return;
+				}
+				WP_CLI::line( sprintf( 'Mode: %s · learning %s · knows the site: %d%%', $s['settings']['mode'], $s['settings']['learning'] ? 'on' : 'off', $s['readiness'] ) );
+				WP_CLI::line( sprintf( 'Pages learned: %d of %d · phrases known: %d · passes: %d', $s['model']['docs'], $s['progress']['total'], $s['model']['vocab'], $s['model']['passes'] ) );
+				WP_CLI::line( sprintf( 'Fixes waiting: %d (%s) · fixes made: %d · points gained: %d', $s['waiting'], http_build_query( array_filter( $s['counts'] ), '', ', ' ), array_sum( (array) $s['made'] ), $s['points'] ) );
+				foreach ( (array) $s['alerts'] as $a ) {
+					WP_CLI::warning( $a['title'] );
+				}
+				return;
+			case 'learn':
+				$rounds = 0;
+				do {
+					$p = $brain->cycle( 'cli', 10.0 );
+					WP_CLI::line( sprintf( 'Read %d of %d pages…', $p['learned'], $p['total'] ) );
+					++$rounds;
+				} while ( ! $p['complete'] && $rounds < 200 );
+				WP_CLI::success( sprintf( 'Learned. %d fixes waiting.', count( DFSEO_Brain::queue() ) ) );
+				return;
+			case 'fixes':
+				$rows = array();
+				foreach ( DFSEO_Brain::queue() as $f ) {
+					if ( '' !== $type && $f['type'] !== $type ) {
+						continue;
+					}
+					$rows[] = array(
+						'id'         => $f['id'],
+						'type'       => $f['type'],
+						'page'       => $f['label'],
+						'after'      => $f['after'],
+						'confidence' => $f['confidence'],
+					);
+				}
+				WP_CLI\Utils\format_items( $format, $rows, array( 'id', 'type', 'page', 'after', 'confidence' ) );
+				return;
+			case 'apply':
+				if ( 'all' === $value ) {
+					$r = $brain->apply_all( $type );
+					WP_CLI::success( sprintf( 'Applied %d, skipped %d.', $r['applied'], $r['skipped'] ) );
+					return;
+				}
+				$r = $brain->apply( (string) $value, 'you' );
+				$r['ok'] ? WP_CLI::success( $r['message'] ) : WP_CLI::error( $r['message'] );
+				return;
+			case 'undo':
+				if ( 'all' === $value ) {
+					$r = $brain->undo_all();
+					WP_CLI::success( sprintf( 'Undone %d, kept %d.', $r['undone'], $r['kept'] ) );
+					return;
+				}
+				$r = $brain->undo( (string) $value );
+				$r['ok'] ? WP_CLI::success( $r['message'] ) : WP_CLI::error( $r['message'] );
+				return;
+			case 'mode':
+				if ( ! in_array( $value, array( 'ask', 'autopilot', 'off' ), true ) ) {
+					WP_CLI::error( 'Mode must be ask, autopilot or off.' );
+				}
+				DFSEO_Brain::update_settings( array( 'mode' => $value ) );
+				WP_CLI::success( 'Mode set to ' . $value . '.' );
+				return;
+		}
+		WP_CLI::error( 'Unknown action. Use status, learn, fixes, apply, undo or mode.' );
+	}
 }
 
 WP_CLI::add_command( 'dfseo', 'DFSEO_CLI' );

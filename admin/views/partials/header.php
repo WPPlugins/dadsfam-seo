@@ -42,6 +42,12 @@ $_h_nav = array(
 		'pro'   => false,
 		'icon'  => 'pulse',
 	),
+	'brain'     => array(
+		'label' => __( 'SEO Brain', 'dadsfam-seo' ),
+		'page'  => 'dfseo-brain',
+		'pro'   => false,
+		'icon'  => 'bot',
+	),
 	'redirects' => array(
 		'label' => __( 'Redirects', 'dadsfam-seo' ),
 		'page'  => 'dfseo-redirects',

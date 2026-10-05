@@ -78,6 +78,12 @@ class DFSEO_Analysis {
 		'geo_entity_definition',
 	];
 
+	/**
+	 * Block-level tags. plain_text() turns each one into a paragraph break so
+	 * block boundaries survive even when the markup sits on a single line.
+	 */
+	const BLOCK_TAGS = 'p|h[1-6]|li|ul|ol|dl|dt|dd|div|section|article|aside|header|footer|nav|main|blockquote|pre|figure|figcaption|table|thead|tbody|tfoot|tr|td|th|caption|details|summary|form|fieldset|address|hr';
+
 	// Transition words (English) - improves readability score
 	const TRANSITION_WORDS = [
 		'because', 'therefore', 'furthermore', 'however', 'meanwhile',
@@ -359,20 +365,28 @@ class DFSEO_Analysis {
 		 */
 		$title_is_h1 = (bool) apply_filters( 'dfseo_title_is_h1', $title_is_h1, $post );
 
-		// Derived helpers
-		$kw          = strtolower( trim( $focus_kw ) );
+		// Derived helpers. Everything a keyword is compared against goes
+		// through the same normalise_text() as the keyword itself: WordPress
+		// saves "&" as "&amp;" and pasted text carries curly apostrophes, so
+		// comparing raw strings meant a keyword with "&" or "'" could never
+		// match its own title.
+		$kw          = self::normalise_text( trim( $focus_kw ) );
 		$has_kw      = $kw !== '';
-		$plain_title = strtolower( wp_strip_all_tags( $seo_title ?: $post->post_title ) );
-		$plain_desc  = strtolower( wp_strip_all_tags( $seo_desc ) );
+		$plain_title = self::normalise_text( wp_strip_all_tags( $seo_title ?: $post->post_title ) );
+		$plain_desc  = self::normalise_text( wp_strip_all_tags( $seo_desc ) );
 		$plain_url   = strtolower( urldecode( get_permalink( $post_id ) ) );
+		// The static front page lives at the bare domain — its slug never
+		// appears in its address, so it must not be judged as if it did.
+		$is_front_page = 'page' === get_option( 'show_on_front' )
+			&& (int) get_option( 'page_on_front' ) === $post_id;
 		// A draft's permalink is still ?p=123, which would fail the URL check
 		// on every unpublished post. Judge the slug WordPress will use instead.
 		$plain_slug  = strtolower( urldecode( '' !== (string) $post->post_name ? (string) $post->post_name : sanitize_title( (string) $post->post_title ) ) );
-		if ( '' !== $plain_slug ) {
+		if ( '' !== $plain_slug && ! $is_front_page ) {
 			$plain_url .= ' /' . $plain_slug . '/';
 		}
 		$plain_content_raw = $content;
-		$plain_content = strtolower( self::plain_text( $content ) );
+		$plain_content = self::normalise_text( self::plain_text( $content ) );
 		$word_count  = $this->word_count( $plain_content );
 		$sentences   = $this->get_sentences( $plain_content );
 		$paragraphs  = $this->get_paragraphs( $plain_content );
@@ -413,7 +427,8 @@ class DFSEO_Analysis {
 				'plain_content', 'word_count', 'sentences', 'paragraphs',
 				'h1s', 'h2s', 'h3s', 'imgs', 'links',
 				'first_para', 'seo_title', 'seo_desc', 'focus_kw', 'dom',
-				'page_h1s', 'page_imgs', 'title_is_h1'
+				'page_h1s', 'page_imgs', 'title_is_h1',
+				'is_front_page'
 			) );
 			$checks[ $id ] = $result;
 			$total_w += $weight;
@@ -486,8 +501,28 @@ class DFSEO_Analysis {
 
 			case 'keyword_in_url':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$ok = strpos( $d['plain_url'], rawurlencode( $kw ) ) !== false
-				   || strpos( $d['plain_url'], str_replace( ' ', '-', $kw ) ) !== false;
+				// Compare against the keyword cleaned exactly the way WordPress
+				// cleans a slug. Before, "WordPress 7.1.2" was looked for as
+				// "wordpress-7.1.2" — but slugs never keep dots, so the real
+				// slug "wordpress-7-1-2" could never match. The same went for
+				// apostrophes, "&" and accented letters.
+				$kw_slug = strtolower( urldecode( sanitize_title( $kw ) ) );
+				$ok      = '' !== $kw_slug && false !== strpos( $d['plain_url'], $kw_slug );
+				if ( ! $ok ) {
+					$ok = false !== strpos( $d['plain_url'], rawurlencode( $kw ) ) || false !== strpos( $d['plain_url'], str_replace( ' ', '-', $kw ) );
+				}
+				if ( ! $ok && ! empty( $d['is_front_page'] ) ) {
+					// The home page's address is the domain itself. There is
+					// no slug to change, so there is nothing to fix here.
+					$result = array(
+						'id'      => $id,
+						'score'   => 0.5 * $weight,
+						'weight'  => $weight,
+						'status'  => 'na',
+						'message' => __( 'This is your home page, so its address is just your domain name. There is no slug to change, so nothing to do here.', 'dadsfam-seo' ),
+					);
+					break;
+				}
 				$result = $this->check( $id, $weight, $ok,
 					$ok
 						? __( 'Focus keyword appears in the URL slug.', 'dadsfam-seo' )
@@ -497,7 +532,7 @@ class DFSEO_Analysis {
 
 			case 'keyword_in_intro':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$ok = strpos( strtolower( $d['first_para'] ), $kw ) !== false;
+				$ok = strpos( self::normalise_text( $d['first_para'] ), $kw ) !== false;
 				$result = $this->check( $id, $weight, $ok,
 					$ok
 						? __( 'Focus keyword used in the opening paragraph. Great!', 'dadsfam-seo' )
@@ -528,7 +563,7 @@ class DFSEO_Analysis {
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
 				$ok = false;
 				foreach ( $d['page_h1s'] as $h1_text ) {
-					if ( false !== strpos( strtolower( wp_strip_all_tags( (string) $h1_text ) ), $kw ) ) {
+					if ( false !== strpos( self::normalise_text( wp_strip_all_tags( (string) $h1_text ) ), $kw ) ) {
 						$ok = true;
 						break;
 					}
@@ -549,7 +584,7 @@ class DFSEO_Analysis {
 				foreach ( [ $d['h2s'], $d['h3s'] ] as $nodelist ) {
 					if ( ! $nodelist ) continue;
 					foreach ( $nodelist as $node ) {
-						if ( strpos( strtolower( $node->nodeValue ), $kw ) !== false ) {
+						if ( strpos( self::normalise_text( (string) $node->nodeValue ), $kw ) !== false ) {
 							$found = true;
 							break 2;
 						}
@@ -568,7 +603,7 @@ class DFSEO_Analysis {
 				}
 				$found = false;
 				foreach ( $d['page_imgs'] as $page_img ) {
-					if ( false !== strpos( strtolower( $page_img['alt'] ), $kw ) ) {
+					if ( false !== strpos( self::normalise_text( (string) $page_img['alt'] ), $kw ) ) {
 						$found = true;
 						break;
 					}
@@ -679,18 +714,15 @@ class DFSEO_Analysis {
 				break;
 
 			case 'has_internal_links':
-				$site = home_url();
-				$int  = 0;
+				$int = 0;
 				if ( $d['links'] ) {
 					foreach ( $d['links'] as $a ) {
-						$href = $a->getAttribute( 'href' );
-						if ( ! $href ) continue;
-						// Absolute links to this site, or relative links —
-						// href="/shop/" is every bit as internal as the full
-						// URL, but previously counted as neither internal nor
-						// external and silently failed this check.
-						$is_relative = ( $href[0] === '/' && substr( $href, 0, 2 ) !== '//' );
-						if ( $is_relative || strpos( $href, $site ) === 0 ) $int++;
+						// Relative links (href="/shop/") and absolute links to
+						// this site both count. "This site" is judged by host,
+						// so www./non-www and http/https variants of the same
+						// address are internal, and a look-alike domain such as
+						// example.com.evil.net is not.
+						if ( 'internal' === self::link_kind( (string) $a->getAttribute( 'href' ) ) ) $int++;
 					}
 				}
 				$ok = $int > 0;
@@ -703,11 +735,9 @@ class DFSEO_Analysis {
 
 			case 'has_external_links':
 				$ext = 0;
-				$site = home_url();
 				if ( $d['links'] ) {
 					foreach ( $d['links'] as $a ) {
-						$href = $a->getAttribute( 'href' );
-						if ( $href && substr( $href, 0, 4 ) === 'http' && strpos( $href, $site ) === false ) $ext++;
+						if ( 'external' === self::link_kind( (string) $a->getAttribute( 'href' ) ) ) $ext++;
 					}
 				}
 				$ok = $ext > 0;
@@ -756,11 +786,14 @@ class DFSEO_Analysis {
 				if ( $d['word_count'] < 100 ) { return $this->na_check( $id, $weight ); }
 				$sentence_count = count( $d['sentences'] );
 				$with_transition = 0;
+				// Whole words only. A plain substring search counted "concept"
+				// and "concern" as "once", "seconds" as "second" and
+				// "third-party" as "third", flattering the score. The optional
+				// "ly" keeps "firstly", "secondly" and "thirdly" counting.
+				$transition_re = '/\b(?:' . implode( '|', array_map( 'preg_quote', self::TRANSITION_WORDS ) ) . ')(?:ly)?\b(?!-)/iu';
 				foreach ( $d['sentences'] as $s ) {
-					$first_words = implode( ' ', array_slice( explode( ' ', trim( $s ) ), 0, 4 ) );
-					foreach ( self::TRANSITION_WORDS as $tw ) {
-						if ( stripos( $first_words, $tw ) !== false ) { $with_transition++; break; }
-					}
+					$first_words = implode( ' ', array_slice( (array) preg_split( '/\s+/u', trim( $s ) ), 0, 4 ) );
+					if ( preg_match( $transition_re, $first_words ) ) { $with_transition++; }
 				}
 				$pct  = $sentence_count > 0 ? $with_transition / $sentence_count : 0;
 				$ok   = $pct >= 0.3;
@@ -853,11 +886,19 @@ class DFSEO_Analysis {
 				// AI answer engines disproportionately quote passages carrying a
 				// concrete figure — a percentage, a currency amount, a measured
 				// quantity or a year. Vague prose rarely gets cited.
+				//
+				// The text is lower-cased before it gets here, so the old
+				// pattern's capital "R" never matched: R500 arrived as "r500"
+				// and South African prices were never counted at all. Rand now
+				// has its own pattern, on lower-case text, and must not follow
+				// a letter or digit — so "for 2" is not read as "r 2".
 				$stat_hits = 0;
 				$patterns  = [
-					'/\b\d+(?:[.,]\d+)?\s?%/u',                       // 42%, 3.5 %
-					'/[£$€¥R]\s?\d+(?:[.,]\d+)?/u',                   // R1 000, $25.50
-					'/\b(?:19|20)\d{2}\b/u',                          // a year
+					'/\b\d+(?:[.,]\d+)?\s?%/u',                                   // 42%, 3.5 %
+					'/[£$€¥₹]\s?\d+(?:[.,]\d+)?/u',                               // $25.50, €40
+					'/(?<![\p{L}\p{N}])(?:r|zar)\s?\d+(?:[ .,]\d{3})*(?:[.,]\d+)?/u', // R500, R 1 000, ZAR 250
+					'/\b\d+(?:[.,]\d+)?\s?(?:rand|dollars?|euros?|pounds?|usd|eur|gbp|zar)\b/u', // 500 rand, 35 USD
+					'/\b(?:19|20)\d{2}\b/u',                                      // a year
 					'/\b\d+(?:[.,]\d+)?\s?(?:x|times|per cent|percent|million|billion|thousand|k|kg|km|mb|gb|tb|ms|hours?|minutes?|seconds?|days?|weeks?|months?|years?)\b/iu',
 					'/\b\d+\s+(?:out\s+of|in)\s+\d+\b/iu',            // 7 out of 10
 				];
@@ -997,35 +1038,6 @@ class DFSEO_Analysis {
 	}
 
 	/**
-	 * Pull question-and-answer pairs out of rendered content.
-	 *
-	 * A pair is a heading that reads as a question, followed by real text before
-	 * the next heading of the same or higher level. Shared by the GEO check and
-	 * by automatic FAQ schema, so the analysis and the markup can never disagree
-	 * about what counts as an FAQ.
-	 *
-	 * @param DOMDocument|null $dom Parsed content.
-	 * @param int              $max Maximum pairs to return.
-	 * @return array<int,array{question:string,answer:string}>
-	 */
-	/**
-	 * Flatten HTML to plain text WITHOUT welding adjacent blocks together.
-	 *
-	 * wp_strip_all_tags() removes tags but inserts nothing in their place, so
-	 * "<h2>Key takeaways</h2><p>Costs..." collapses to "takeawaysCosts" — one
-	 * bogus token instead of two real words. That undercounts the word total,
-	 * corrupts sentence and paragraph splitting, and makes any check that looks
-	 * for a word at a block boundary silently miss. Block-level markup written
-	 * on a single line (page builders, imported or minified content) hits this
-	 * every time; Gutenberg's newlines happen to hide it.
-	 *
-	 * Replacing each tag with a space first costs nothing and makes the text
-	 * behave the way every check already assumes it does.
-	 *
-	 * @param string $html Raw post content.
-	 * @return string Plain text with block boundaries preserved as whitespace.
-	 */
-	/**
 	 * Every image a visitor sees on the page.
 	 *
 	 * The content's own images, then the featured image, then a product's
@@ -1096,15 +1108,127 @@ class DFSEO_Analysis {
 		return $images;
 	}
 
+	/**
+	 * Flatten HTML to plain text WITHOUT welding adjacent blocks together.
+	 *
+	 * wp_strip_all_tags() removes tags but inserts nothing in their place, so
+	 * "<h2>Key takeaways</h2><p>Costs..." collapses to "takeawaysCosts" — one
+	 * bogus token instead of two real words. Every tag is replaced with a
+	 * space first, so words always stay apart.
+	 *
+	 * Block-level boundaries (paragraphs, headings, list items, table cells
+	 * and the like) become a blank line, and a <br> a line break. Before
+	 * 2.11.4 they became a single space, so a page whose markup sits on one
+	 * line — page builders, content saved through the REST API, imported
+	 * posts — read as ONE giant paragraph and failed the paragraph-length
+	 * check however short its paragraphs really were.
+	 *
+	 * @param string $html Raw post content.
+	 * @return string Plain text, with a blank line between blocks.
+	 */
 	public static function plain_text( string $html ): string {
-		$html = preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', ' ', $html );
-		$html = str_replace( array( '<', '>' ), array( ' <', '> ' ), (string) $html );
-		$text = wp_strip_all_tags( (string) $html );
-		$text = preg_replace( '/[ \\t]+/u', ' ', (string) $text );
+		$html = (string) preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', ' ', $html );
+		$html = (string) preg_replace( '@<br\s*/?>@i', "\n", $html );
+		$html = (string) preg_replace( '@</?(?:' . self::BLOCK_TAGS . ')\b[^>]*>@i', "\n\n", $html );
+		$html = str_replace( array( '<', '>' ), array( ' <', '> ' ), $html );
+		$text = wp_strip_all_tags( $html );
+		$text = (string) preg_replace( '/[ \\t]+/u', ' ', $text );
+		$text = (string) preg_replace( '/ ?\n ?/u', "\n", $text );
+		$text = (string) preg_replace( '/\n{3,}/u', "\n\n", $text );
 
-		return trim( (string) $text );
+		return trim( $text );
 	}
 
+	/**
+	 * Text the way the keyword checks compare it: HTML entities decoded,
+	 * curly quotes and non-breaking spaces made plain, and lower case.
+	 *
+	 * WordPress saves "&" in a title as "&amp;", the editor and wptexturize()
+	 * turn ' into ’, and a non-breaking space looks like a space but is not
+	 * one. Comparing the raw strings meant a keyword containing "&" or an
+	 * apostrophe could never match its own title, intro or content.
+	 *
+	 * @since 2.11.4
+	 *
+	 * @param string $text Text to normalise.
+	 * @return string
+	 */
+	public static function normalise_text( string $text ): string {
+		$text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$text = str_replace(
+			array( "\u{2018}", "\u{2019}", "\u{201A}", "\u{2032}", "\u{201C}", "\u{201D}", "\u{201E}", "\u{2033}", "\u{00A0}" ),
+			array( "'", "'", "'", "'", '"', '"', '"', '"', ' ' ),
+			$text
+		);
+
+		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $text, 'UTF-8' ) : strtolower( $text );
+	}
+
+	/**
+	 * Whether a link points at this site, somewhere else, or at nothing that
+	 * counts (an anchor, mailto:, tel:, javascript:).
+	 *
+	 * Judged by host, ignoring "www." and http/https, so every variant of this
+	 * site's own address is internal. The old check compared the start of the
+	 * string with home_url(): the www. or http:// form of a site's own address
+	 * counted as external, and a look-alike such as example.com.evil.net
+	 * counted as internal.
+	 *
+	 * @since 2.11.4
+	 *
+	 * @param string $href The link's href attribute.
+	 * @return string 'internal', 'external', or '' when it is neither.
+	 */
+	private static function link_kind( string $href ): string {
+		$href = trim( $href );
+		if ( '' === $href || '#' === $href[0] || '?' === $href[0] ) {
+			return '';
+		}
+		// Relative to the site root ("/shop/"), but not protocol-relative ("//cdn…").
+		if ( '/' === $href[0] && 0 !== strpos( $href, '//' ) ) {
+			return 'internal';
+		}
+		if ( 0 === strpos( $href, '//' ) ) {
+			$href = 'https:' . $href;
+		}
+		$scheme = strtolower( (string) wp_parse_url( $href, PHP_URL_SCHEME ) );
+		if ( 'http' !== $scheme && 'https' !== $scheme ) {
+			return ''; // mailto:, tel:, javascript: and paths without a leading slash.
+		}
+		$host = self::bare_host( (string) wp_parse_url( $href, PHP_URL_HOST ) );
+		if ( '' === $host ) {
+			return '';
+		}
+
+		return self::bare_host( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) === $host ? 'internal' : 'external';
+	}
+
+	/**
+	 * A host name in lower case, without a leading "www.".
+	 *
+	 * @since 2.11.4
+	 *
+	 * @param string $host Host name.
+	 * @return string
+	 */
+	private static function bare_host( string $host ): string {
+		$host = strtolower( trim( $host, ". \t\n\r" ) );
+
+		return 0 === strpos( $host, 'www.' ) ? substr( $host, 4 ) : $host;
+	}
+
+	/**
+	 * Pull question-and-answer pairs out of rendered content.
+	 *
+	 * A pair is a heading that reads as a question, followed by real text before
+	 * the next heading of the same or higher level. Shared by the GEO check and
+	 * by automatic FAQ schema, so the analysis and the markup can never disagree
+	 * about what counts as an FAQ.
+	 *
+	 * @param DOMDocument|null $dom Parsed content.
+	 * @param int              $max Maximum pairs to return.
+	 * @return array<int,array{question:string,answer:string}>
+	 */
 	public static function extract_qa_pairs( $dom, int $max = 20 ): array {
 		$sections = self::sections( $dom );
 		$pairs    = [];
@@ -1266,11 +1390,39 @@ class DFSEO_Analysis {
 		return $text ? str_word_count( $text ) : 0;
 	}
 
+	/**
+	 * Split plain text into sentences.
+	 *
+	 * A full stop only ends a sentence when a space or the end of the text
+	 * follows it, so "WordPress.org", "7.1.2", "R1.50" and domain names stay
+	 * whole. Before 2.11.4 every full stop was a break, which chopped those
+	 * into fragments and skewed sentence length, the transition-word share
+	 * and reading ease on exactly the kind of technical writing this plugin
+	 * is used for. A blank line (a block boundary) ends a sentence too.
+	 *
+	 * A heading, label or short list item with no closing punctuation is not
+	 * a sentence and is left out, as it always was; a longer passage that
+	 * merely lacks its full stop is kept.
+	 *
+	 * @param string $text Plain text, as produced by plain_text().
+	 * @return string[]
+	 */
 	private function get_sentences( string $text ): array {
-		// Split on ., !, ?
-		$text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		preg_match_all( '/[^.!?]*[.!?]+/u', $text, $matches );
-		return array_filter( array_map( 'trim', $matches[0] ), fn( $s ) => strlen( $s ) > 5 );
+		$text      = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$sentences = array();
+		foreach ( (array) preg_split( '/\n\s*\n/u', $text ) as $block ) {
+			foreach ( (array) preg_split( '/(?<=[.!?])\s+/u', trim( (string) $block ) ) as $part ) {
+				$part = trim( (string) preg_replace( '/\s+/u', ' ', $part ) );
+				if ( strlen( $part ) <= 5 ) {
+					continue;
+				}
+				if ( ! preg_match( '/[.!?]["\')\]]*$/u', $part ) && $this->word_count( $part ) < 10 ) {
+					continue;
+				}
+				$sentences[] = $part;
+			}
+		}
+		return $sentences;
 	}
 
 	private function get_paragraphs( string $text ): array {
@@ -1280,12 +1432,15 @@ class DFSEO_Analysis {
 
 	private function get_first_paragraph_text( string $html ): string {
 		if ( empty( $html ) ) return '';
-		// Try to get first <p> contents
-		if ( preg_match( '/<p[^>]*>(.*?)<\/p>/si', $html, $m ) ) {
-			return wp_strip_all_tags( $m[1] );
+		// The first <p> — and only <p>: the old pattern also matched <pre>
+		// and <param>. Entities are decoded so "&amp;" counts as one
+		// character and matches an "&" in the keyword.
+		if ( preg_match( '/<p(?:\s[^>]*)?>(.*?)<\/p>/si', $html, $m ) ) {
+			return html_entity_decode( wp_strip_all_tags( $m[1] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		}
-		// Fallback: first 300 chars of plain text
-		return substr( wp_strip_all_tags( $html ), 0, 300 );
+		// Fallback: first 300 characters of plain text (mb_substr, so a
+		// multi-byte character is never cut in half).
+		return mb_substr( html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 0, 300 );
 	}
 
 	private function get_dom( string $html ): ?DOMDocument {
@@ -1306,7 +1461,9 @@ class DFSEO_Analysis {
 	}
 
 	private function count_syllables( string $text ): int {
-		$words = explode( ' ', preg_replace( '/[^a-z ]/', '', strtolower( $text ) ) );
+		// Line breaks become spaces first, or the words either side of every
+		// block boundary were welded into one long "word".
+		$words = explode( ' ', preg_replace( '/[^a-z ]/', '', strtolower( (string) preg_replace( '/\s+/u', ' ', $text ) ) ) );
 		$total = 0;
 		foreach ( $words as $w ) {
 			if ( empty( $w ) ) continue;

@@ -17,6 +17,47 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.12.1 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.12.1</span>
+            <span class="dfseo-cl-date">4 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--new">New</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">New</span>
+                <ul>
+                    <li><strong>The SEO Brain: a self-learning brain for SEO, AEO and GEO, free.</strong> It reads every page in the background, a few dozen at a time so your site never slows down, and learns your site: which phrases each page is about, how rare each phrase is across the whole site, and which pages your own links treat as the most important.</li>
+                    <li><strong>It prepares fixes and explains each one.</strong> A focus keyword for every page without one, a meta description written from the page's own sentences, alt text for pictures, the right schema for contact, about and FAQ pages, broken links between your own pages, and empty site settings: business name, logo, sharing picture and the llms.txt summary AI assistants read.</li>
+                    <li><strong>Ask me first, or Autopilot.</strong> By default nothing changes until you tap Apply, or &quot;Fix all for me&quot;. On Autopilot it applies the fixes it is sure of by itself, new pages included, within minutes of publishing. It only ever fills in what is empty, never overwrites your own work, and lists every change with an Undo, plus &quot;Undo everything&quot;.</li>
+                    <li><strong>It learns from you.</strong> Undo one kind of fix a few times and Autopilot stops doing it and asks instead. A keyword you turn down is never suggested for that page again, and it learns whether you like two- or three-word keywords.</li>
+                    <li><strong>It keeps watch.</strong> Search engines blocked in Settings → Reading, a second SEO plugin running, plain ?p=123 addresses, important pages set to noindex, pages nothing links to (and which pages to link them from), pages chasing the same keyword, and repeated descriptions.</li>
+                    <li><strong>Its ideas appear under the editor too.</strong> In the SEO box where you write, one tap fills in the suggested keyword or description for you to check. Nothing is saved until you save the page.</li>
+                    <li><strong>No keyword clashes, ever.</strong> It never proposes the same keyword for two pages, or a piece of one another page already targets. Cart, checkout, account and hidden pages are left alone.</li>
+                    <li><strong>Tested on a real shop.</strong> On a real 246-page shop and blog its keyword picks matched the ones already chosen by hand on 83% of pages, and it found three real broken links between the site's own pages.</li>
+                    <li><strong>X-ray any page.</strong> See the keyword the Brain would pick and why, a ready description, key takeaways and question headings AI answer engines like to quote, and the pages it should link to.</li>
+                    <li><strong>Reachable by AI assistants and the command line.</strong> Eight new abilities and <code>wp dfseo brain</code>. It all runs on your own server; nothing is sent anywhere.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Prices in Rand now count in the GEO score.</strong> The check looks for prices, percentages and dates, but it reads your text in lower case and was looking for a capital R, so &quot;R500&quot; was never found and every South African price was ignored. Rand amounts such as R500, R 1 000, ZAR 250 and 500 rand now count, and &quot;for 2&quot; is not mistaken for a price.</li>
+                    <li><strong>Keywords with a dot, an apostrophe, &quot;&amp;&quot; or an accent can now pass &quot;keyword in URL&quot;.</strong> WordPress turns &quot;WordPress 7.1.2&quot; into the address wordpress-7-1-2, but the check looked for wordpress-7.1.2, so version numbers and names like these could never pass. The keyword is now cleaned the same way WordPress cleans an address.</li>
+                    <li><strong>A keyword with &quot;&amp;&quot; or an apostrophe now matches its own title and text.</strong> WordPress saves &quot;&amp;&quot; as &quot;&amp;amp;&quot;, and many editors turn ' into a curly one, so those keywords were never found. Both sides are now compared the same way.</li>
+                    <li><strong>Full stops inside &quot;WordPress.org&quot;, version numbers, prices and web addresses no longer end a sentence.</strong> They chopped sentences into fragments, which threw off sentence length, transition words and reading ease.</li>
+                    <li><strong>Content saved on one line is no longer read as one giant paragraph.</strong> Page builders, imports and the REST API often save it that way. Each paragraph, heading and list item now counts on its own, so the paragraph-length check judges the paragraphs you actually wrote.</li>
+                    <li><strong>Transition words are matched as whole words.</strong> &quot;Concept&quot; no longer counts as &quot;once&quot;, &quot;seconds&quot; as &quot;second&quot;, or &quot;third-party&quot; as &quot;third&quot;.</li>
+                    <li><strong>The home page is no longer marked down for a keyword missing from its address.</strong> Its address is just your domain name, but the check looked at the page's slug, which never appears in it. It now says there is nothing to do.</li>
+                    <li><strong>Links to your own site count as internal however they are written.</strong> With or without &quot;www.&quot;, and with http:// or https://, they now count, and a look-alike address such as yoursite.com.example.net no longer does.</li>
+                    <li><strong>Checks that do not apply to a page get their own group.</strong> They sit under &quot;Does not apply here&quot; in the editor instead of under &quot;Needs improvement&quot;.</li>
+                    <li><strong>Scores you already have are refreshed for you.</strong> After the update, every page that already has a score is re-scored in the background, 25 pages a minute, so the dashboard shows the new numbers without you saving each page again.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.11.3 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

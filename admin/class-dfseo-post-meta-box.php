@@ -162,6 +162,12 @@ class DFSEO_Post_Meta_Box {
 							class="dfseo-input" autocomplete="off">
 					</div>
 
+					<?php
+					// 2.12.1: the SEO Brain's ideas for this page, one tap to fill a field.
+					if ( class_exists( 'DFSEO_Brain' ) ) {
+						DFSEO_Brain::editor_hint( (int) $post->ID );
+					}
+					?>
 					<div class="dfseo-field-group">
 						<label class="dfseo-label" for="dfseo_title">
 							<?php esc_html_e( 'SEO Title', 'dadsfam-seo' ); ?>

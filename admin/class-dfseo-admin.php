@@ -81,6 +81,7 @@ class DFSEO_Admin {
 		add_submenu_page( 'dfseo-dashboard', __( 'Dashboard', 'dadsfam-seo' ), __( 'Dashboard', 'dadsfam-seo' ), 'manage_options', 'dfseo-dashboard', [ $this, 'page_dashboard' ] );
 		add_submenu_page( 'dfseo-dashboard', __( 'Settings', 'dadsfam-seo' ),  __( 'Settings', 'dadsfam-seo' ),  'manage_options', 'dfseo-settings',  [ $this, 'page_settings' ] );
 		add_submenu_page( 'dfseo-dashboard', __( 'Health Check', 'dadsfam-seo' ), __( 'Health Check', 'dadsfam-seo' ), 'manage_options', 'dfseo-health', [ $this, 'page_health' ] );
+		add_submenu_page( 'dfseo-dashboard', __( 'SEO Brain', 'dadsfam-seo' ), __( 'SEO Brain', 'dadsfam-seo' ), 'manage_options', 'dfseo-brain', array( $this, 'page_brain' ) );
 
 		/**
 		 * Extension point — DadsFam SEO Pro registers its Redirects,
@@ -118,6 +119,15 @@ class DFSEO_Admin {
 	public function page_health(): void {
 		DFSEO_Icons::start();
 		require DFSEO_PATH . 'admin/views/health.php';
+		DFSEO_Icons::end();
+	}
+
+	/**
+	 * The self-learning SEO Brain (2.12.0).
+	 */
+	public function page_brain(): void {
+		DFSEO_Icons::start();
+		require DFSEO_PATH . 'admin/views/brain.php';
 		DFSEO_Icons::end();
 	}
 
@@ -225,6 +235,52 @@ class DFSEO_Admin {
 		// are separate files so nothing is inlined, and each is only loaded on
 		// the screen that needs it.
 		$screen_id = function_exists( 'get_current_screen' ) && get_current_screen() ? get_current_screen()->id : '';
+
+		if ( false !== strpos( $screen_id, 'dfseo-brain' ) ) {
+			wp_enqueue_style( 'dfseo-brain', DFSEO_URL . 'assets/css/dfseo-brain.css', array( 'dfseo-ui' ), DFSEO_VERSION );
+			wp_enqueue_script( 'dfseo-brain', DFSEO_URL . 'assets/js/dfseo-brain.js', array(), DFSEO_VERSION, true );
+			wp_localize_script(
+				'dfseo-brain',
+				'dfseoBrain',
+				array(
+					'ajax'  => admin_url( 'admin-ajax.php' ),
+					'nonce' => wp_create_nonce( 'dfseo_brain' ),
+					'i18n'  => array(
+						'failed'       => __( 'Something went wrong. Please try again.', 'dadsfam-seo' ),
+						/* translators: 1: pages read, 2: pages in total. */
+						'reading'      => __( '%1$d of %2$d pages read', 'dadsfam-seo' ),
+						'thinking'     => __( 'Thinking about what I found…', 'dadsfam-seo' ),
+						'modeSaved'    => __( 'Got it.', 'dadsfam-seo' ),
+						'dismissed'    => __( 'Noted — I will not suggest that again.', 'dadsfam-seo' ),
+						'undone'       => __( 'Undone', 'dadsfam-seo' ),
+						/* translators: %d: number of fixes. */
+						'appliedAll'   => __( '%d fixes applied.', 'dadsfam-seo' ),
+						/* translators: 1: fixes applied so far, 2: fixes in total. */
+						'applying'     => __( 'Applying fixes… %1$d of %2$d', 'dadsfam-seo' ),
+						/* translators: %d: number of changes. */
+						'undoneAll'    => __( '%d changes undone.', 'dadsfam-seo' ),
+						'fixOn'        => __( 'Switched on.', 'dadsfam-seo' ),
+						'fixOff'       => __( 'Switched off — I will not make that kind of change.', 'dadsfam-seo' ),
+						'xraying'      => __( 'Reading the page…', 'dadsfam-seo' ),
+						'noPage'       => __( 'I cannot read that page.', 'dadsfam-seo' ),
+						'keywordIdeas' => __( 'Keywords I would pick', 'dadsfam-seo' ),
+						'current'      => __( 'Current keyword:', 'dadsfam-seo' ),
+						'description'  => __( 'Description from your own words', 'dadsfam-seo' ),
+						'none'         => __( 'Not enough full sentences on the page to write one.', 'dadsfam-seo' ),
+						/* translators: 1: words, 2: links in, 3: importance 0-100. */
+						'pageStats'    => __( '%1$d words · %2$d links in · importance %3$d/100', 'dadsfam-seo' ),
+						'takeaways'    => __( 'Key takeaways (for AI answers)', 'dadsfam-seo' ),
+						'questions'    => __( 'Question headings worth adding', 'dadsfam-seo' ),
+						'related'      => __( 'Pages to link to', 'dadsfam-seo' ),
+						'linked'       => __( 'already linked', 'dadsfam-seo' ),
+						'notLinked'    => __( 'not linked yet', 'dadsfam-seo' ),
+						'broken'       => __( 'Links on this page that lead nowhere:', 'dadsfam-seo' ),
+						'copy'         => __( 'Copy', 'dadsfam-seo' ),
+						'copied'       => __( 'Copied.', 'dadsfam-seo' ),
+					),
+				)
+			);
+		}
 
 		if ( false !== strpos( $screen_id, 'dfseo-health' ) ) {
 			wp_enqueue_script( 'dfseo-health', DFSEO_URL . 'assets/js/dfseo-health.js', [], DFSEO_VERSION, true );

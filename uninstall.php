@@ -140,6 +140,16 @@ $options = [
 	'dfseo_setup_wizard_done',
 	'dfseo_setup_wizard_pending',
 	'dfseo_installed_at',
+	// SEO Brain (2.12.0)
+	'dfseo_brain_settings',
+	'dfseo_brain_model',
+	'dfseo_brain_build',
+	'dfseo_brain_graph',
+	'dfseo_brain_queue',
+	'dfseo_brain_journal',
+	'dfseo_brain_feedback',
+	'dfseo_brain_state',
+	'dfseo_brain_dirty',
 	// Local SEO (safety-net sweep — normally removed by Pro's uninstaller)
 	'dfseo_local_opening_hours',
 ];
@@ -152,6 +162,11 @@ foreach ( $options as $option ) {
 delete_transient( 'dfseo_license_status' );
 delete_transient( 'dfseo_llms_txt_cache' );
 delete_transient( 'dfseo_llms_full_txt_cache' );
+delete_transient( 'dfseo_brain_lock' );
+
+// The SEO Brain's page fingerprints are working data it rebuilds itself, not
+// anything you wrote, so they go. One named key, removed with the core helper.
+delete_post_meta_by_key( '_dfseo_brain' );
 
 // Sitemap, Search Console and title-cache transients carry a version stamp in
 // their names, so they cannot be listed literally. Each prefix below is one this
@@ -200,6 +215,8 @@ foreach ( [ 'dfseo_license_cron', 'dfseo_daily_cron', 'dfseo_cleanup_404_log', '
 // The background re-score carries its batch number as an argument, so clear
 // every pending copy of it, whatever the argument.
 wp_unschedule_hook( 'dfseo_rescore_scored_posts' );
+// The SEO Brain's hourly run and its follow-up runs (which carry an argument).
+wp_unschedule_hook( 'dfseo_brain_cycle' );
 
 // ─── Clean up per-user meta ───────────────────────────────────────────────────
 // Two named keys this plugin sets on each user. Listed explicitly rather than

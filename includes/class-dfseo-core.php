@@ -50,10 +50,12 @@ final class DFSEO_Core {
 
 		// 2.11.3 changed what the score can see: the title the theme shows as
 		// the H1, and the featured image and a product's gallery as images.
-		// Scores already on record were worked out the old way, so refresh
-		// them in the background rather than leave every page showing a
-		// stale number until somebody happens to save it.
-		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.11.3', '<' )
+		// 2.12.1 changed how text is read: Rand prices, keywords with dots,
+		// "&" or apostrophes, sentence and paragraph splitting, transition
+		// words and link sorting. Scores already on record were worked out
+		// the old way, so refresh them in the background rather than leave
+		// every page showing a stale number until somebody happens to save it.
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.12.1', '<' )
 			&& ! wp_next_scheduled( 'dfseo_rescore_scored_posts', array( 1 ) ) ) {
 			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'dfseo_rescore_scored_posts', array( 1 ) );
 		}
@@ -167,6 +169,8 @@ final class DFSEO_Core {
 		require_once DFSEO_PATH . 'includes/class-dfseo-hreflang.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-operations.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-abilities.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-brain-text.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-brain.php';
 
 		// Expose the plugin to the WordPress Abilities API so AI assistants
 		// connected through an MCP plugin (e.g. WPVibe) can do real SEO work.
@@ -225,6 +229,9 @@ final class DFSEO_Core {
 		$this->ajax        = new DFSEO_Ajax();
 		$this->health      = new DFSEO_Health();
 		$this->term_meta   = new DFSEO_Term_Meta();
+		// 2.12.0: the self-learning SEO Brain (learns in the background,
+		// prepares fixes, applies them on Autopilot, keeps an undo journal).
+		DFSEO_Brain::instance();
 		new DFSEO_Indexing();
 		new DFSEO_RSS();
 
