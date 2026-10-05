@@ -60,6 +60,13 @@ final class DFSEO_Core {
 			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'dfseo_rescore_scored_posts', array( 1 ) );
 		}
 
+		// 2.12.2 rebuilt how alt text and Autopilot keywords are chosen. What
+		// the Brain learned about trusting the old way no longer applies, so
+		// those two start again at 0.5 rather than staying switched off.
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.12.2', '<' ) && class_exists( 'DFSEO_Brain' ) ) {
+			DFSEO_Brain::reset_trust( array( 'alt', 'keyword' ) );
+		}
+
 		update_option( 'dfseo_version', DFSEO_VERSION );
 	}
 

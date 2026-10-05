@@ -17,6 +17,29 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.12.2 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.12.2</span>
+            <span class="dfseo-cl-date">4 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--improved">Improved</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">Improved</span>
+                <ul>
+                    <li><strong>Alt text from the right place.</strong> A product's photos and a page's featured image now get the product or page name, with the site name taken off the end, instead of the file name with its camera codes and typos.</li>
+                    <li><strong>File names only when they check out.</strong> A picture inside the text is named from its file only when every word of that name also appears on the page. Otherwise the page title is offered for you to check, and Autopilot leaves it alone.</li>
+                    <li><strong>Upload-time alt text gets fixed too.</strong> Alt text that was only ever the file name, filled in automatically when the picture was uploaded (&quot;Toilet Bowel Cleaner&quot;), can now be replaced with the product or page name. Alt text you wrote yourself is never touched, and Undo puts the old one back.</li>
+                    <li><strong>Every kind of fix gets its turn.</strong> On big sites, image and schema fixes are no longer crowded out of the list by hundreds of missing keywords, and Autopilot works on all of them at once.</li>
+                    <li><strong>No one-word keywords on Autopilot.</strong> It prefers a phrase from the page's own title (&quot;returns policy&quot;, not &quot;policy&quot;), and a single word always waits for you.</li>
+                    <li><strong>A better llms.txt summary.</strong> Built from the keywords of your most important pages, never from dates, and it always waits for your approval.</li>
+                    <li><strong>A fresh start on trust.</strong> Alt text and keywords are now made differently, so the Brain forgets how much you trusted the old way.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.12.1 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">
@@ -35,7 +58,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                     <li><strong>It keeps watch.</strong> Search engines blocked in Settings → Reading, a second SEO plugin running, plain ?p=123 addresses, important pages set to noindex, pages nothing links to (and which pages to link them from), pages chasing the same keyword, and repeated descriptions.</li>
                     <li><strong>Its ideas appear under the editor too.</strong> In the SEO box where you write, one tap fills in the suggested keyword or description for you to check. Nothing is saved until you save the page.</li>
                     <li><strong>No keyword clashes, ever.</strong> It never proposes the same keyword for two pages, or a piece of one another page already targets. Cart, checkout, account and hidden pages are left alone.</li>
-                    <li><strong>Tested on a real shop.</strong> On a real 246-page shop and blog its keyword picks matched the ones already chosen by hand on 83% of pages, and it found three real broken links between the site's own pages.</li>
+                    <li><strong>Tested on a real shop.</strong> On a real 246-page shop and blog its keyword picks matched the ones already chosen by hand on 83% of pages, and it found real broken links between the site's own pages.</li>
                     <li><strong>X-ray any page.</strong> See the keyword the Brain would pick and why, a ready description, key takeaways and question headings AI answer engines like to quote, and the pages it should link to.</li>
                     <li><strong>Reachable by AI assistants and the command line.</strong> Eight new abilities and <code>wp dfseo brain</code>. It all runs on your own server; nothing is sent anywhere.</li>
                 </ul>

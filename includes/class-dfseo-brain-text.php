@@ -898,18 +898,26 @@ class DFSEO_Brain_Text {
 	}
 
 	/**
-	 * Alt text from an image's title or file name.
+	 * Alt text for a picture, and where it came from.
 	 *
-	 * "dadsfam-backups-google-drive-1024x683.jpg" becomes "Dadsfam backups
-	 * google drive". Camera names (IMG_2041, DSC0001, PXL_…) and size or
-	 * editing suffixes are dropped; if nothing meaningful is left, the page
-	 * title is used with low confidence, so Autopilot will not apply it alone.
+	 * - Its caption, when you wrote one.
+	 * - A product's photo, or a page's featured image: the page's own name
+	 *   ("2 Ply Kitchen Towel — Single & Bulk"), with the site name taken off
+	 *   the end. That is the standard for product and featured images, and it
+	 *   can never carry a typo or a camera code.
+	 * - A picture inside the text: its file name, but only when every word of
+	 *   it also appears on the page — "dadsfam-backups-google-drive.jpg" on a
+	 *   page about Google Drive backups passes, "toilet-bowel-cleaner.jpg" or
+	 *   "5ea0-4eea-ba80.jpg" does not. Otherwise the page title is offered
+	 *   with low confidence, so Autopilot leaves it for you.
 	 *
 	 * @param int    $attachment_id Image attachment.
 	 * @param string $page_title    Title of the page it appears on.
-	 * @return array{text:string,confidence:float}|null
+	 * @param string $context       product | featured | content.
+	 * @param array  $vocab         Stems of every word on the page (for content images).
+	 * @return array{text:string,confidence:float,from:string}|null
 	 */
-	public static function alt_for_image( int $attachment_id, string $page_title = '' ): ?array {
+	public static function alt_for_image( int $attachment_id, string $page_title = '', string $context = 'content', array $vocab = array() ): ?array {
 		$att = get_post( $attachment_id );
 		if ( ! $att instanceof WP_Post ) {
 			return null;
@@ -919,12 +927,22 @@ class DFSEO_Brain_Text {
 			return array(
 				'text'       => self::clip( $caption, 125 ),
 				'confidence' => 0.85,
+				'from'       => 'caption',
 			);
 		}
+		$title = self::clean_title( $page_title );
+		if ( '' !== $title && ( 'product' === $context || 'featured' === $context ) ) {
+			return array(
+				'text'       => self::clip( $title, 125 ),
+				'confidence' => 'product' === $context ? 0.88 : 0.78,
+				'from'       => $context,
+			);
+		}
+
 		$file  = (string) get_post_meta( $attachment_id, '_wp_attached_file', true );
 		$base  = '' !== $file ? pathinfo( $file, PATHINFO_FILENAME ) : '';
-		$title = trim( (string) $att->post_title );
-		$raw   = ( '' !== $title && strtolower( $title ) !== strtolower( $base ) ) ? $title : $base;
+		$own   = trim( (string) $att->post_title );
+		$raw   = ( '' !== $own && strtolower( $own ) !== strtolower( $base ) ) ? $own : $base;
 		$raw   = (string) preg_replace( '/-?\d{2,5}x\d{2,5}$/', '', $raw );
 		$raw   = (string) preg_replace( '/[_\-\.+]+/', ' ', $raw );
 		$noise = array_flip( self::FILENAME_NOISE );
@@ -941,20 +959,79 @@ class DFSEO_Brain_Text {
 				return strlen( $w ) >= 3 && ! DFSEO_Brain_Text::is_stop( $w );
 			}
 		);
-		if ( count( $meaningful ) >= 2 ) {
-			return array(
-				'text'       => self::clip( ucfirst( implode( ' ', $keep ) ), 125 ),
-				'confidence' => 0.72,
-			);
+		if ( count( $meaningful ) >= 2 && $vocab ) {
+			$on_page = true;
+			foreach ( $meaningful as $w ) {
+				if ( ! isset( $vocab[ self::stem( $w ) ] ) ) {
+					$on_page = false;
+					break;
+				}
+			}
+			if ( $on_page ) {
+				return array(
+					'text'       => self::clip( ucfirst( implode( ' ', $keep ) ), 125 ),
+					'confidence' => 0.74,
+					'from'       => 'file',
+				);
+			}
 		}
-		if ( '' !== trim( $page_title ) ) {
+		if ( '' !== $title ) {
 			return array(
-				/* translators: %s: page title. */
-				'text'       => self::clip( sprintf( __( 'Image for %s', 'dadsfam-seo' ), trim( wp_strip_all_tags( $page_title ) ) ), 125 ),
-				'confidence' => 0.4,
+				'text'       => self::clip( $title, 125 ),
+				'confidence' => 0.55,
+				'from'       => 'title',
 			);
 		}
 		return null;
+	}
+
+	/**
+	 * A page title without the site name tacked on the end ("Kitchen Combo 1
+	 * - DadsFam" becomes "Kitchen Combo 1"), entities decoded.
+	 *
+	 * @param string $title Page title.
+	 * @return string
+	 */
+	public static function clean_title( string $title ): string {
+		$t      = trim( html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		$site   = trim( html_entity_decode( wp_strip_all_tags( (string) get_bloginfo( 'name' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		$brands = array_filter( array_unique( array( $site, str_replace( ' ', '', $site ), (string) strtok( $site, ' ' ) ) ) );
+		foreach ( $brands as $brand ) {
+			if ( strlen( $brand ) < 3 ) {
+				continue;
+			}
+			$t = (string) preg_replace( '/\s*[|:\-\x{2013}\x{2014}]\s*' . preg_quote( $brand, '/' ) . '\s*$/iu', '', $t );
+		}
+		return trim( (string) preg_replace( '/\s+/u', ' ', $t ) );
+	}
+
+	/**
+	 * Light stemming so "settings" matches "setting" and "towels" "towel".
+	 * Words ending in -ss, -us or -is keep their s ("business", "status").
+	 *
+	 * @param string $w Lower-case word.
+	 * @return string
+	 */
+	public static function stem( string $w ): string {
+		$w = strtolower( $w );
+		if ( strlen( $w ) > 3 && 's' === substr( $w, -1 ) && ! in_array( substr( $w, -2 ), array( 'ss', 'us', 'is' ), true ) ) {
+			return substr( $w, 0, -1 );
+		}
+		return $w;
+	}
+
+	/**
+	 * A set of stems for a list of words.
+	 *
+	 * @param string[] $words Words.
+	 * @return array<string,bool>
+	 */
+	public static function stems( array $words ): array {
+		$out = array();
+		foreach ( $words as $w ) {
+			$out[ self::stem( (string) $w ) ] = true;
+		}
+		return $out;
 	}
 
 	/**

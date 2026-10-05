@@ -658,7 +658,7 @@ class DFSEO_Brain {
 			}
 		}
 		if ( ! $only ) {
-			foreach ( $this->setting_proposals( $pages, $graph, $model ) as $p ) {
+			foreach ( $this->setting_proposals( $pages, $graph, $model, $taken ) as $p ) {
 				$queue[] = $p;
 			}
 		}
@@ -684,7 +684,7 @@ class DFSEO_Brain {
 				return ( $b['priority'] <=> $a['priority'] );
 			}
 		);
-		update_option( self::OPT_QUEUE, array_slice( $queue, 0, self::MAX_QUEUE ), false );
+		update_option( self::OPT_QUEUE, self::fair_cap( $queue ), false );
 
 		$state = self::state();
 		if ( ! $only ) {
@@ -738,7 +738,7 @@ class DFSEO_Brain {
 		if ( ! $ids ) {
 			return $out;
 		}
-		$keys = array( '_dfseo_focus_keyword', '_dfseo_meta_desc', '_dfseo_title', '_dfseo_schema_type', '_dfseo_noindex', '_dfseo_score', '_thumbnail_id' );
+		$keys = array( '_dfseo_focus_keyword', '_dfseo_meta_desc', '_dfseo_title', '_dfseo_schema_type', '_dfseo_noindex', '_dfseo_score', '_thumbnail_id', '_product_image_gallery' );
 		foreach ( array_chunk( $ids, 500 ) as $chunk ) {
 			$in_ids  = implode( ', ', array_fill( 0, count( $chunk ), '%d' ) );
 			$in_keys = implode( ', ', array_fill( 0, count( $keys ), '%s' ) );
@@ -846,6 +846,29 @@ class DFSEO_Brain {
 					}
 				)
 			);
+			// A single word only wins when no phrase from the page's own title
+			// that contains it comes close: "returns policy", not "policy".
+			if ( $free && false === strpos( $free[0]['phrase'], ' ' ) ) {
+				foreach ( array_slice( $free, 1, 12 ) as $alt_kw ) {
+					if ( false !== strpos( $alt_kw['phrase'], ' ' )
+						&& false !== strpos( ' ' . $alt_kw['phrase'] . ' ', ' ' . $free[0]['phrase'] . ' ' )
+						&& $alt_kw['score'] >= 0.5 * $free[0]['score']
+						&& $alt_kw['confidence'] >= 0.45 ) {
+						$free = array_merge(
+							array( $alt_kw ),
+							array_values(
+								array_filter(
+									$free,
+									static function ( $r ) use ( $alt_kw ) {
+										return $r['phrase'] !== $alt_kw['phrase'];
+									}
+								)
+							)
+						);
+						break;
+					}
+				}
+			}
 			if ( $free && $free[0]['confidence'] >= 0.45 ) {
 				$best    = $free[0];
 				$keyword = $best['phrase'];
@@ -877,25 +900,63 @@ class DFSEO_Brain {
 			}
 		}
 
-		// 4. Alt text on images the page shows.
-		$images = array();
-		if ( preg_match_all( '/wp-image-(\d+)/', (string) $post->post_content, $im ) ) {
-			$images = array_map( 'intval', $im[1] );
-		}
+		// 4. Alt text on the pictures the page shows. A product's photos show
+		// the product and a featured image shows what the page is about, so
+		// their alt text is the page's own name. A picture inside the text is
+		// named from its file only when every word of that name also appears
+		// on the page, which throws out camera numbers, random codes and typos
+		// in file names; otherwise the page title is offered for you to check.
+		$is_product = 'product' === $post->post_type;
+		$images     = array();
 		if ( ! empty( $meta['_thumbnail_id'] ) ) {
-			$images[] = (int) $meta['_thumbnail_id'];
+			$images[ (int) $meta['_thumbnail_id'] ] = $is_product ? 'product' : 'featured';
 		}
-		foreach ( array_slice( array_unique( $images ), 0, 12 ) as $att ) {
-			if ( $att <= 0 || '' !== trim( (string) get_post_meta( $att, '_wp_attachment_image_alt', true ) ) || ! wp_attachment_is_image( $att ) ) {
+		if ( $is_product && ! empty( $meta['_product_image_gallery'] ) ) {
+			foreach ( array_filter( array_map( 'intval', explode( ',', (string) $meta['_product_image_gallery'] ) ) ) as $gallery_id ) {
+				$images += array( $gallery_id => 'product' );
+			}
+		}
+		if ( preg_match_all( '/wp-image-(\d+)/', (string) $post->post_content, $im ) ) {
+			foreach ( array_map( 'intval', $im[1] ) as $content_id ) {
+				$images += array( $content_id => $is_product ? 'product' : 'content' );
+			}
+		}
+		$vocab = null;
+		foreach ( array_slice( $images, 0, 12, true ) as $att => $context ) {
+			if ( $att <= 0 || ! wp_attachment_is_image( $att ) ) {
 				continue;
 			}
-			$alt = DFSEO_Brain_Text::alt_for_image( $att, $title );
-			if ( $alt ) {
-				$p           = self::proposal( 'alt', $att, $title, '_wp_attachment_image_alt', '', $alt['text'], $alt['confidence'], __( 'Screen readers and image search read alt text. This is built from the picture\'s own name, with camera numbers and sizes taken out.', 'dadsfam-seo' ), 3 * $weight );
-				$p['target'] = 'attachment';
-				$p['page']   = $pid;
-				$out[]       = $p;
+			// Alt text you wrote is never touched. Alt text that was only ever
+			// the file name, filled in automatically at upload, is not your
+			// work: it may be improved, and Undo puts it back.
+			$current = trim( (string) get_post_meta( $att, '_wp_attachment_image_alt', true ) );
+			$machine = '' !== $current && self::is_machine_alt( (int) $att, $current );
+			if ( '' !== $current && ! $machine ) {
+				continue;
 			}
+			if ( 'content' === $context && null === $vocab ) {
+				$vocab = DFSEO_Brain_Text::stems( DFSEO_Brain_Text::unique_words( $post ) );
+			}
+			$alt = DFSEO_Brain_Text::alt_for_image( (int) $att, (string) $post->post_title, $context, (array) $vocab );
+			if ( ! $alt || ( $machine && ( 'file' === $alt['from'] || 0 === strcasecmp( $alt['text'], $current ) ) ) ) {
+				continue; // Nothing better than what is there.
+			}
+			$why    = array(
+				'product'  => __( 'This is a photo of the product, so its alt text is the product\'s own name — what screen readers and image search need.', 'dadsfam-seo' ),
+				'featured' => __( 'This is the page\'s main picture, so its alt text is the page\'s own title.', 'dadsfam-seo' ),
+				'file'     => __( 'Built from the picture\'s file name. Every word of it also appears on your page, so it is spelled right and on topic.', 'dadsfam-seo' ),
+				'caption'  => __( 'Taken from the caption you wrote for this picture.', 'dadsfam-seo' ),
+				'title'    => __( 'The picture\'s file name does not match your page, so this uses the page title. Worth a quick look before you apply it.', 'dadsfam-seo' ),
+			);
+			$reason = $why[ $alt['from'] ] ?? $why['title'];
+			if ( $machine ) {
+				/* translators: %s: the current alt text, made from the file name. */
+				$reason = sprintf( __( 'The current alt text was filled in automatically from the file name ("%s").', 'dadsfam-seo' ), $current ) . ' ' . $reason;
+			}
+			$p           = self::proposal( 'alt', (int) $att, $title, '_wp_attachment_image_alt', $machine ? $current : '', $alt['text'], $alt['confidence'], $reason, 3 * $weight );
+			$p['target'] = 'attachment';
+			$p['page']   = $pid;
+			$out[]       = $p;
 		}
 
 		// 5. Links to your own pages that lead nowhere.
@@ -917,6 +978,73 @@ class DFSEO_Brain {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Cut the fix list to its size limit without starving any kind of fix.
+	 * Every kind keeps up to 60 of its best first, then the rest of the room
+	 * goes by priority, so on a big site with hundreds of missing keywords
+	 * the image and schema fixes still show up — and Autopilot works on all
+	 * of them at once instead of one kind at a time.
+	 *
+	 * @param array $queue Proposals, best first.
+	 * @return array
+	 */
+	private static function fair_cap( array $queue ): array {
+		if ( count( $queue ) <= self::MAX_QUEUE ) {
+			return $queue;
+		}
+		$keep  = array();
+		$count = array();
+		foreach ( $queue as $i => $p ) {
+			$t = (string) $p['type'];
+			if ( ( $count[ $t ] ?? 0 ) < 60 ) {
+				$keep[ $i ]  = true;
+				$count[ $t ] = ( $count[ $t ] ?? 0 ) + 1;
+			}
+		}
+		foreach ( $queue as $i => $p ) {
+			if ( count( $keep ) >= self::MAX_QUEUE ) {
+				break;
+			}
+			$keep[ $i ] = true;
+		}
+		$out = array();
+		foreach ( $queue as $i => $p ) {
+			if ( isset( $keep[ $i ] ) ) {
+				$out[] = $p;
+			}
+		}
+		return array_slice( $out, 0, self::MAX_QUEUE );
+	}
+
+	/**
+	 * Whether alt text is just the image's file name, as filled in
+	 * automatically at upload ("Toilet Bowel Cleaner" from
+	 * toilet-bowel-cleaner.jpg) rather than written by a person.
+	 *
+	 * @param int    $att Attachment ID.
+	 * @param string $alt Current alt text.
+	 * @return bool
+	 */
+	private static function is_machine_alt( int $att, string $alt ): bool {
+		$a     = strtolower( trim( $alt ) );
+		$names = array(
+			pathinfo( (string) get_post_meta( $att, '_wp_attached_file', true ), PATHINFO_FILENAME ),
+			(string) get_post_field( 'post_title', $att ),
+		);
+		foreach ( $names as $n ) {
+			if ( '' === $n ) {
+				continue;
+			}
+			if ( strtolower( trim( $n ) ) === $a ) {
+				return true;
+			}
+			if ( class_exists( 'DFSEO_Image_Seo' ) && strtolower( DFSEO_Image_Seo::humanise_filename( $n ) ) === $a ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1060,7 +1188,7 @@ class DFSEO_Brain {
 	 * @param array $model Model.
 	 * @return array[]
 	 */
-	private function setting_proposals( array $pages, array $graph, array $model ): array {
+	private function setting_proposals( array $pages, array $graph, array $model, array $taken = array() ): array {
 		$out  = array();
 		$name = trim( wp_strip_all_tags( (string) get_bloginfo( 'name' ) ) );
 		$logo = '';
@@ -1082,10 +1210,32 @@ class DFSEO_Brain {
 			$out[] = self::proposal( 'setting', 0, __( 'Picture when shared', 'dadsfam-seo' ), 'dfseo_og_default_image', '', $logo, 0.7, __( 'Pages without their own picture show this one when shared on WhatsApp, Facebook or LinkedIn, instead of a blank box.', 'dadsfam-seo' ), 4 );
 		}
 		if ( '1' === (string) get_option( 'dfseo_geo_llms_enable', '1' ) && '' === trim( (string) get_option( 'dfseo_geo_llms_summary', '' ) ) && '' !== $name ) {
+			// Topics are the keywords of the pages your own links treat as most
+			// important, never dates ("september 2026") or loose word pairs.
+			$kw_of = array();
+			foreach ( $taken as $kw => $kw_pid ) {
+				$kw_of[ (int) $kw_pid ] = (string) $kw;
+			}
+			$by_rank = $graph;
+			uasort(
+				$by_rank,
+				static function ( $a, $b ) {
+					return $b[0] <=> $a[0];
+				}
+			);
 			$topics = array();
-			foreach ( array_keys( (array) $model['df'] ) as $phrase ) {
-				if ( false !== strpos( (string) $phrase, ' ' ) && count( $topics ) < 4 ) {
-					$topics[] = (string) $phrase;
+			foreach ( array_keys( $by_rank ) as $rank_pid ) {
+				$kw = $kw_of[ (int) $rank_pid ] ?? '';
+				if ( '' === $kw || false === strpos( $kw, ' ' ) || in_array( $kw, $topics, true ) ) {
+					continue;
+				}
+				$words = explode( ' ', $kw );
+				if ( count( array_filter( $words, array( 'DFSEO_Brain_Text', 'is_dateish' ) ) ) * 2 >= count( $words ) ) {
+					continue;
+				}
+				$topics[] = $kw;
+				if ( count( $topics ) >= 4 ) {
+					break;
 				}
 			}
 			$tag     = trim( wp_strip_all_tags( (string) get_bloginfo( 'description' ) ) );
@@ -1094,7 +1244,9 @@ class DFSEO_Brain {
 				/* translators: %s: comma-separated topics the site covers. */
 				$summary .= ' ' . sprintf( __( 'Topics covered include %s.', 'dadsfam-seo' ), implode( ', ', $topics ) );
 			}
-			$out[] = self::proposal( 'setting', 0, __( 'Site summary for AI assistants (llms.txt)', 'dadsfam-seo' ), 'dfseo_geo_llms_summary', '', $summary, 0.7, __( 'AI assistants read llms.txt to learn what your site is. This summary is built from your site title, tagline and the topics your pages cover most.', 'dadsfam-seo' ), 5 );
+			// 0.65: below Autopilot's bar on purpose. What AI assistants are told
+			// your site is about is yours to approve.
+			$out[] = self::proposal( 'setting', 0, __( 'Site summary for AI assistants (llms.txt)', 'dadsfam-seo' ), 'dfseo_geo_llms_summary', '', $summary, 0.65, __( 'AI assistants read llms.txt to learn what your site is. This summary is built from your site title, tagline and the topics your pages cover most.', 'dadsfam-seo' ), 5 );
 		}
 		return $out;
 	}
@@ -1299,6 +1451,9 @@ class DFSEO_Brain {
 			}
 			if ( (float) $p['confidence'] < ( self::AUTO_CONFIDENCE[ $type ] ?? 0.8 ) || self::trust( $type ) < 0.45 ) {
 				continue;
+			}
+			if ( 'keyword' === $type && false === strpos( trim( (string) $p['after'] ), ' ' ) ) {
+				continue; // One word ("policy") is too broad to set without you.
 			}
 			$r = $this->apply( (string) $p['id'], 'autopilot' );
 			if ( ! empty( $r['ok'] ) ) {
@@ -1695,6 +1850,21 @@ class DFSEO_Brain {
 			}
 		}
 		$fb['decisions'] = (int) ( $fb['decisions'] ?? 0 ) + ( 'you' === $by || 'applied' !== $what ? 1 : 0 );
+		update_option( self::OPT_FEEDBACK, $fb, false );
+	}
+
+	/**
+	 * Forget what was learned about how much you trust some fix types, so
+	 * they start again at 0.5. Used when a release changes how those fixes
+	 * are made: lessons learned from the old way no longer apply.
+	 *
+	 * @param string[] $types Fix types.
+	 */
+	public static function reset_trust( array $types ): void {
+		$fb = self::feedback();
+		foreach ( $types as $type ) {
+			unset( $fb['types'][ $type ] );
+		}
 		update_option( self::OPT_FEEDBACK, $fb, false );
 	}
 

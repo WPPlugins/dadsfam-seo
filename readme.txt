@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.12.1
+Stable tag: 2.12.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -145,6 +145,16 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 
 == Changelog ==
 
+= 2.12.2 =
+
+* Improved: alt text for a product's photos and a page's featured image is now the product or page name, with the site name taken off the end. It used to come from the picture's file name, which carried camera codes and typos.
+* Improved: a picture inside the text is named from its file only when every word of that name also appears on the page. Otherwise the page title is offered for you to check, and Autopilot leaves it alone.
+* Improved: alt text that was only ever the file name, filled in automatically at upload ("Toilet Bowel Cleaner"), can now be replaced with the product or page name. Alt text you wrote yourself is never touched, and Undo puts the old one back.
+* Improved: on big sites every kind of fix keeps a fair share of the fix list, so image and schema fixes are not crowded out by hundreds of missing keywords, and Autopilot works on all of them at once.
+* Improved: Autopilot never sets a one-word keyword on its own, and the Brain prefers a phrase from the page's own title that contains the word ("returns policy", not "policy").
+* Improved: the site summary for AI assistants (llms.txt) is built from the keywords of your most important pages, never from dates, and always waits for your approval.
+* Changed: after this update the Brain starts fresh on how much to trust its alt text and keywords, because both are now made differently.
+
 = 2.12.1 =
 
 * New: the SEO Brain, a self-learning brain for SEO, AEO and GEO built into the free plugin. It reads every page in the background, a few dozen at a time so the site never slows down, and learns your site: which phrases each page is about, how rare each phrase is across the whole site, and which pages your own links treat as the most important.
@@ -154,7 +164,7 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 * New: it keeps watch for things that quietly wreck search traffic: search engines blocked in Settings → Reading, a second SEO plugin running, plain ?p=123 addresses and important pages set to noindex. It also shows pages nothing links to (and which pages to link them from), pages chasing the same keyword, and descriptions repeated across pages.
 * New: the Brain's ideas also appear in the SEO box under the editor, where you write. One tap fills in the suggested keyword or description for you to check, and nothing is saved until you save the page.
 * New: it never proposes the same keyword for two pages, or a piece of one another page already targets, so it can't create the keyword clash it warns you about. Cart, checkout, account and hidden pages are left alone.
-* Tested against a real 246-page shop and blog: its keyword picks matched the keywords already chosen by hand on 83% of pages, and it found three real broken links between the site's own pages.
+* Tested against a real 246-page shop and blog: its keyword picks matched the keywords already chosen by hand on 83% of pages, and it found real broken links between the site's own pages.
 * New: X-ray any page to see the keyword the Brain would pick and why, a ready description, key takeaways and question headings AI answer engines like to quote, and the pages it should link to.
 * New: AI assistants can reach all of it through eight new abilities (brain-status, brain-suggestions, brain-apply, brain-dismiss, brain-undo, brain-learn, brain-settings and brain-page), and so can the command line with `wp dfseo brain`. It all runs on your own server and nothing is sent anywhere.
 * Fixed: prices in Rand now count as concrete figures in the GEO score. The check looks for prices, percentages and dates, but it reads your text in lower case and was looking for a capital R, so "R500" was never found and every South African price was ignored. Rand amounts such as R500, R 1 000, ZAR 250 and 500 rand now count, and "for 2" is not mistaken for a price.
@@ -556,6 +566,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.12.2 =
+Better alt text (the product or page name instead of the file name), no one-word keywords on Autopilot, and an llms.txt summary built from your real keywords.
 
 = 2.12.1 =
 New self-learning SEO Brain: it learns your site, prepares and explains fixes, and on Autopilot applies them with full undo. Also: Rand prices count in GEO, keywords with version numbers or "&" can pass, and text is read correctly.
