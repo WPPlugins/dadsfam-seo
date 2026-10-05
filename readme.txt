@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.12.2
+Stable tag: 2.12.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -144,6 +144,15 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 7. The SEO Brain: how well it knows your site, the fixes it has ready, and the Ask me first / Autopilot / Paused switch.
 
 == Changelog ==
+
+= 2.12.4 =
+
+* Fixed: a picture shown on more than one page (one photo for two products) gets one alt text suggestion, from the more important page, instead of two that contradict each other.
+* Improved: after an update, the update steps (refreshing scores, the Brain's fresh start on trust) also run from the Brain's background run, so sites nobody logs into still get them.
+
+= 2.12.3 =
+
+* Fixed: alt text you wrote yourself is never offered for replacement, even when it repeats the picture's file name or title. Only alt text exactly as the upload filler wrote it ("Dadsfam News Updates") can be upgraded.
 
 = 2.12.2 =
 
@@ -566,6 +575,12 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.12.4 =
+One alt text suggestion per picture, and update steps that run even on sites nobody logs into.
+
+= 2.12.3 =
+The SEO Brain never offers to replace alt text you wrote yourself.
 
 = 2.12.2 =
 Better alt text (the product or page name instead of the file name), no one-word keywords on Autopilot, and an llms.txt summary built from your real keywords.

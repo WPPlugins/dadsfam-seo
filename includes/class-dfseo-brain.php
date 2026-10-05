@@ -243,6 +243,12 @@ class DFSEO_Brain {
 	 * @return array Progress: learned, total, complete.
 	 */
 	public function cycle( $why = '', float $budget = self::BUDGET ): array {
+		// Sites nobody logs into still get their upgrade steps (score
+		// refresh, Brain trust reset): normally they run on the first visit
+		// to wp-admin, so also run them from here when the version changed.
+		if ( class_exists( 'DFSEO_Core' ) && get_option( 'dfseo_version', '' ) !== DFSEO_VERSION ) {
+			DFSEO_Core::instance()->maybe_upgrade();
+		}
 		$s = self::settings();
 		if ( ! $s['learning'] ) {
 			return array(
@@ -670,10 +676,15 @@ class DFSEO_Brain {
 			array_filter(
 				$queue,
 				static function ( $p ) use ( $dismissed, &$seen ) {
-					if ( isset( $dismissed[ $p['id'] ] ) || isset( $seen[ $p['id'] ] ) ) {
+					// One picture has one alt text, however many pages show it:
+					// the first suggestion wins, and pages are read most
+					// important first. Two suggestions for one photo would
+					// contradict each other, and the second could never apply.
+					$key = 'alt' === $p['type'] ? 'alt:' . (int) $p['post'] : (string) $p['id'];
+					if ( isset( $dismissed[ $p['id'] ] ) || isset( $seen[ $key ] ) ) {
 						return false;
 					}
-					$seen[ $p['id'] ] = true;
+					$seen[ $key ] = true;
 					return true;
 				}
 			)
@@ -1028,23 +1039,20 @@ class DFSEO_Brain {
 	 * @return bool
 	 */
 	private static function is_machine_alt( int $att, string $alt ): bool {
-		$a     = strtolower( trim( $alt ) );
-		$names = array(
-			pathinfo( (string) get_post_meta( $att, '_wp_attached_file', true ), PATHINFO_FILENAME ),
-			(string) get_post_field( 'post_title', $att ),
-		);
-		foreach ( $names as $n ) {
-			if ( '' === $n ) {
-				continue;
-			}
-			if ( strtolower( trim( $n ) ) === $a ) {
-				return true;
-			}
-			if ( class_exists( 'DFSEO_Image_Seo' ) && strtolower( DFSEO_Image_Seo::humanise_filename( $n ) ) === $a ) {
-				return true;
-			}
+		// Only an exact match with what the upload filler writes counts —
+		// capitals included. Alt text a person typed, even when it repeats
+		// the file name or the picture's title ("DadsFam Recurring Billing
+		// free WooCommerce monthly invoicing plugin"), is never mistaken for
+		// it, so it is never replaced.
+		if ( ! class_exists( 'DFSEO_Image_Seo' ) ) {
+			return false;
 		}
-		return false;
+		$file = pathinfo( (string) get_post_meta( $att, '_wp_attached_file', true ), PATHINFO_FILENAME );
+		if ( '' === $file ) {
+			return false;
+		}
+		$filled = DFSEO_Image_Seo::humanise_filename( $file );
+		return '' !== $filled && trim( $alt ) === $filled;
 	}
 
 	/**

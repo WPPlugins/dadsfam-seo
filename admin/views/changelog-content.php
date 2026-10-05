@@ -17,6 +17,46 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.12.4 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.12.4</span>
+            <span class="dfseo-cl-date">5 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Fix</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>One alt text suggestion per picture.</strong> A photo shown on more than one page (one picture for two products) gets one suggestion, from the more important page, instead of two that contradict each other.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">Improved</span>
+                <ul>
+                    <li><strong>Update steps run on every site.</strong> Refreshing scores and the Brain's fresh start on trust also run from the Brain's background run, so sites nobody logs into still get them.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── v2.12.3 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.12.3</span>
+            <span class="dfseo-cl-date">5 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Fix</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Your own alt text is never offered for replacement.</strong> Even when it repeats the picture's file name or title. Only alt text exactly as the upload filler wrote it (&quot;Dadsfam News Updates&quot;) can be upgraded.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.12.2 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">
