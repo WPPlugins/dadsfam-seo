@@ -468,6 +468,32 @@ class DFSEO_Brain_Text {
 		if ( '' !== $main['q'] ) {
 			$out[ $main['q'] ] = array( max( 1, (int) ( $counts[ $main['q'] ] ?? 1 ) ), 'tq' );
 		}
+		// The name as written in the title, small words and all: "surf's up
+		// bubble bath", "back up WordPress". The phrase builder above skips
+		// these because of the small word in the middle.
+		$all_w = ' ' . implode( ' ', self::words( $title . ' ' . $plain ) ) . ' ';
+		$mw    = array_values( array_filter( explode( ' ', trim( $main['m'] ) ), 'strlen' ) );
+		$mn    = count( $mw );
+		for ( $len = 3; $len <= 5; $len++ ) {
+			for ( $i = 0; $i + $len <= $mn; $i++ ) {
+				$g = array_slice( $mw, $i, $len );
+				if ( self::is_stop( $g[0] ) || self::is_stop( $g[ $len - 1 ] ) ) {
+					continue;
+				}
+				if ( ! array_filter( array_slice( $g, 1, -1 ), array( __CLASS__, 'is_stop' ) ) ) {
+					continue; // No small word inside: the phrase builder has it already.
+				}
+				$name = implode( ' ', $g );
+				if ( ! isset( $out[ $name ] ) ) {
+					$needle       = ' ' . $name . ' ';
+					$flags        = 't'
+						. ( false !== strpos( $slug_w, ' ' . str_replace( array( '.', "'" ), array( ' ', '' ), $name ) . ' ' ) ? 's' : '' )
+						. ( false !== strpos( $heads_w, $needle ) ? 'h' : '' )
+						. ( false !== strpos( $intro_w, $needle ) ? 'i' : '' );
+					$out[ $name ] = array( max( 1, substr_count( $all_w, $needle ) ), $flags );
+				}
+			}
+		}
 		return array(
 			'p' => $out,
 			'w' => str_word_count( $plain ),

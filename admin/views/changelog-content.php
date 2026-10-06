@@ -17,6 +17,24 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.12.7 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.12.7</span>
+            <span class="dfseo-cl-date">6 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--improved">Improved</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">Improved</span>
+                <ul>
+                    <li><strong>Dead links find the right page.</strong> Matched by words, not letters: &quot;tactical-vest-pocketbook&quot; finds &quot;Tactical Vest (Pocketbook)&quot;, never a different vest. Typos still match, and when two pages fit equally well nothing is suggested.</li>
+                    <li><strong>Product names as written.</strong> Names with a small word inside (&quot;Surf's Up Bubble Bath&quot;) can now be the keyword, exactly as the title says them.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.12.6 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

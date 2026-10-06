@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.12.6
+Stable tag: 2.12.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -144,6 +144,11 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 7. The SEO Brain: how well it knows your site, the fixes it has ready, and the Ask me first / Autopilot / Paused switch.
 
 == Changelog ==
+
+= 2.12.7 =
+
+* Improved: a dead link is matched to your page by its words, not its letters. "tactical-vest-pocketbook" now finds "Tactical Vest (Pocketbook)" at pocketbook-tactical-vest, never a different vest. Typos still match, and when two pages fit equally well nothing is suggested.
+* Improved: product names with a small word inside ("Surf's Up Bubble Bath") can now be chosen as the keyword, exactly as the title says them.
 
 = 2.12.6 =
 
@@ -588,6 +593,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.12.7 =
+Dead links are matched to the right page by its words, and product names with a small word inside can be keywords.
 
 = 2.12.6 =
 Autopilot and "Fix all" never lower a page's score, keywords match punctuation the way search engines do, and better product keywords.

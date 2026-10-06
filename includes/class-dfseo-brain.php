@@ -463,7 +463,7 @@ class DFSEO_Brain {
 			delete_post_meta( $post_id, self::META );
 			return null;
 		}
-		$hash = md5( $post->post_title . "\n" . $post->post_name . "\n" . $post->post_content . "\n" . $post->post_excerpt . "\n" . 'v2' );
+		$hash = md5( $post->post_title . "\n" . $post->post_name . "\n" . $post->post_content . "\n" . $post->post_excerpt . "\n" . 'v3' );
 		$old  = get_post_meta( $post_id, self::META, true );
 		if ( is_array( $old ) && ( $old['h'] ?? '' ) === $hash && isset( $old['p'] ) ) {
 			return $old;
@@ -614,11 +614,12 @@ class DFSEO_Brain {
 	 * @param int[] $only When given, only re-think these pages (after a save).
 	 */
 	public function think( array $only = array() ): void {
-		$model = self::model();
-		$pages = $this->load_pages();
-		$graph = $only ? self::graph() : $this->build_graph( $pages );
-		$seo   = $this->load_seo_meta( array_keys( $pages ) );
-		$fb    = self::feedback();
+		$this->slug_index = null; // Pages may have been added since the last think.
+		$model            = self::model();
+		$pages            = $this->load_pages();
+		$graph            = $only ? self::graph() : $this->build_graph( $pages );
+		$seo              = $this->load_seo_meta( array_keys( $pages ) );
+		$fb               = self::feedback();
 
 		$taken = array();
 		foreach ( $seo as $pid => $m ) {
@@ -1210,17 +1211,85 @@ class DFSEO_Brain {
 				}
 			}
 		}
-		$best = null;
-		foreach ( $this->slug_index as $name => $id ) {
-			similar_text( $slug, (string) $name, $pct );
-			if ( null === $best || $pct > $best[1] ) {
-				$best = array( $id, $pct );
-			}
-		}
-		if ( ! $best || $best[1] < 70 ) {
+		// Match by words, not letters: "tactical-vest-pocketbook" is the
+		// page "pocketbook-tactical-vest" (same words, new order), never
+		// "tactical-vest-shotgun" (more letters in common, wrong product).
+		// A typo still matches ("backup-gide" → "backup-guide").
+		$want = self::slug_words( $slug );
+		if ( ! $want ) {
 			return null;
 		}
-		return array( (string) get_permalink( $best[0] ), round( min( 0.9, $best[1] / 100 ), 2 ), (string) get_the_title( $best[0] ) );
+		$best   = null;
+		$second = 0.0;
+		foreach ( $this->slug_index as $name => $id ) {
+			$have = self::slug_words( (string) $name );
+			if ( ! $have ) {
+				continue;
+			}
+			$hit   = 0;
+			$exact = 0;
+			foreach ( array_keys( $want ) as $w ) {
+				if ( isset( $have[ $w ] ) ) {
+					++$hit;
+					++$exact;
+					continue;
+				}
+				$tol = strlen( (string) $w ) >= 8 ? 2 : 1;
+				foreach ( array_keys( $have ) as $h ) {
+					if ( strlen( (string) $w ) >= 4 && abs( strlen( (string) $w ) - strlen( (string) $h ) ) <= $tol && levenshtein( (string) $w, (string) $h ) <= $tol ) {
+						++$hit;
+						break;
+					}
+				}
+			}
+			// A typo only counts next to a word that matches exactly:
+			// "backup-gide" is "backup-guide", but "vest" is never "test".
+			if ( 0 === $exact ) {
+				continue;
+			}
+			$score = $hit / max( 1, count( $want ) + count( $have ) - $hit );
+			similar_text( $slug, (string) $name, $pct );
+			$rank = $score + $pct / 10000; // Letters only break a tie.
+			if ( null === $best || $rank > $best['rank'] ) {
+				if ( $best ) {
+					$second = max( $second, $best['score'] );
+				}
+				$best = array(
+					'id'    => $id,
+					'rank'  => $rank,
+					'score' => $score,
+					'all'   => $hit >= count( $want ),
+				);
+			} else {
+				$second = max( $second, $score );
+			}
+		}
+		// Every word of the dead address must be on the page it points to,
+		// and if two pages fit equally well it is not a guess the Brain makes.
+		if ( ! $best || ! $best['all'] || ( $best['score'] < 0.999 && $second >= $best['score'] ) ) {
+			return null;
+		}
+		$conf = $best['score'] >= 0.999 ? 0.95 : round( 0.6 + 0.3 * $best['score'], 2 );
+		return array( (string) get_permalink( $best['id'] ), $conf, (string) get_the_title( $best['id'] ) );
+	}
+
+	/**
+	 * The words of an address, small words and numbers left out, lightly
+	 * stemmed ("contact-us" → contact).
+	 *
+	 * @param string $slug Address part.
+	 * @return array<string,bool>
+	 */
+	private static function slug_words( string $slug ): array {
+		$out = array();
+		foreach ( (array) preg_split( '/[-_\s]+/', strtolower( urldecode( $slug ) ) ) as $w ) {
+			$w = (string) $w;
+			if ( '' === $w || is_numeric( $w ) || DFSEO_Brain_Text::is_stop( $w ) ) {
+				continue;
+			}
+			$out[ DFSEO_Brain_Text::stem( $w ) ] = true;
+		}
+		return $out;
 	}
 
 	/**
