@@ -55,7 +55,7 @@ final class DFSEO_Core {
 		// words and link sorting. Scores already on record were worked out
 		// the old way, so refresh them in the background rather than leave
 		// every page showing a stale number until somebody happens to save it.
-		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.12.1', '<' )
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.12.5', '<' )
 			&& ! wp_next_scheduled( 'dfseo_rescore_scored_posts', array( 1 ) ) ) {
 			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'dfseo_rescore_scored_posts', array( 1 ) );
 		}
@@ -65,6 +65,9 @@ final class DFSEO_Core {
 		// those two start again at 0.5 rather than staying switched off.
 		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.12.2', '<' ) && class_exists( 'DFSEO_Brain' ) ) {
 			DFSEO_Brain::reset_trust( array( 'alt', 'keyword' ) );
+		} elseif ( '' !== (string) $stored && version_compare( (string) $stored, '2.12.5', '<' ) && class_exists( 'DFSEO_Brain' ) ) {
+			// 2.12.5 changed how keywords are picked and matched.
+			DFSEO_Brain::reset_trust( array( 'keyword' ) );
 		}
 
 		update_option( 'dfseo_version', DFSEO_VERSION );

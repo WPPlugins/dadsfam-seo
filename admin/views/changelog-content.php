@@ -17,6 +17,27 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.12.5 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.12.5</span>
+            <span class="dfseo-cl-date">5 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--improved">Improved</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">Improved</span>
+                <ul>
+                    <li><strong>Autopilot never lowers a score.</strong> If a change would leave a page&#x27;s SEO score lower, it is undone on the spot and kept for you instead, and Autopilot does not try it again.</li>
+                    <li><strong>Keywords match the way search engines read.</strong> Punctuation no longer hides a keyword: &quot;Super Slush - Red&quot; contains &quot;super slush red&quot;, and &quot;Dive &amp; Discover&quot; contains &quot;dive discover&quot;. Scores refresh in the background after the update.</li>
+                    <li><strong>Better product keywords.</strong> The Brain no longer starts a keyword with the brand that is on every product (&quot;acorn kids …&quot;), or picks half a name (&quot;day gift set&quot; from &quot;Teacher&#x27;s Day Gift Set&quot;).</li>
+                    <li><strong>WordPress sample content is left alone.</strong> The &quot;Sample Page&quot; and &quot;Hello world!&quot; post every new site starts with get no keyword or description. They are for deleting.</li>
+                    <li><strong>One-word page names wait for you.</strong> A page called &quot;Shop&quot; or &quot;Home&quot; no longer gives its picture the alt text &quot;Shop&quot; by itself.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.12.4 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

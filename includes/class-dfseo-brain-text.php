@@ -570,7 +570,7 @@ class DFSEO_Brain_Text {
 	 * @param array $rejected Phrases the owner turned down for this page.
 	 * @return array[] Each: phrase, score, confidence, reason.
 	 */
-	public static function rank_keyphrases( array $fp, array $df, int $docs, array $taken = array(), array $len_pref = array(), array $rejected = array() ): array {
+	public static function rank_keyphrases( array $fp, array $df, int $docs, array $taken = array(), array $len_pref = array(), array $rejected = array(), array $brands = array() ): array {
 		$out  = array();
 		$docs = max( 1, $docs );
 		foreach ( (array) ( $fp['p'] ?? array() ) as $phrase => $row ) {
@@ -615,6 +615,34 @@ class DFSEO_Brain_Text {
 			}
 			if ( false !== strpos( $flags, 'q' ) ) {
 				$score *= 1.6; // The title asks what people search: "what is signal".
+			}
+			// Led by the brand that starts many titles ("acorn kids …",
+			// "ray tac …"): the product is what comes after it.
+			foreach ( $brands as $brand ) {
+				if ( $phrase === $brand ) {
+					$score *= 0.3;
+					break;
+				}
+				if ( 0 === strpos( $phrase . ' ', $brand . ' ' ) ) {
+					$score *= 0.5;
+					break;
+				}
+			}
+			// Half a name ("day gift set" from "Teacher's Day Gift Set",
+			// "heads bedtime combo" from "Sleepy Heads Bedtime Combo"): the
+			// title carries on to the left with a word that belongs to it.
+			if ( $in_main ) {
+				$left_str = trim( (string) substr( $main, 0, (int) strpos( $main, ' ' . $phrase . ' ' ) ) );
+				$left     = explode( ' ', $left_str );
+				$prev     = (string) end( $left );
+				// Starting straight after the brand is the product name, not
+				// half of it ("dive discover" after "acorn kids").
+				if ( in_array( $left_str, $brands, true ) ) {
+					$prev = '';
+				}
+				if ( '' !== $prev && ! self::is_stop( $prev ) && ! self::is_dateish( $prev ) && ! self::is_measure( $prev ) && (int) ( $df[ $prev ] ?? 0 ) <= 0.3 * max( 1, $docs ) ) {
+					$score *= 0.5;
+				}
 			}
 			$dates    = count( array_filter( $parts, array( __CLASS__, 'is_dateish' ) ) );
 			$measures = count( array_filter( $parts, array( __CLASS__, 'is_measure' ) ) );
@@ -932,9 +960,12 @@ class DFSEO_Brain_Text {
 		}
 		$title = self::clean_title( $page_title );
 		if ( '' !== $title && ( 'product' === $context || 'featured' === $context ) ) {
+			// A one-word page name ("Shop", "Home") says nothing about the
+			// picture: offered for you to check, never applied on its own.
+			$one_word = 'featured' === $context && str_word_count( $title ) < 2;
 			return array(
 				'text'       => self::clip( $title, 125 ),
-				'confidence' => 'product' === $context ? 0.88 : 0.78,
+				'confidence' => $one_word ? 0.55 : ( 'product' === $context ? 0.88 : 0.78 ),
 				'from'       => $context,
 			);
 		}

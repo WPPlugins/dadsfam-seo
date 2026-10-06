@@ -650,12 +650,29 @@ class DFSEO_Brain {
 				return ( (int) ( $graph[ $b ][0] ?? 0 ) ) <=> ( (int) ( $graph[ $a ][0] ?? 0 ) );
 			}
 		);
+		// Brand names: the same first two words at the start of many titles
+		// ("Acorn Kids …", "Ray Tac …"). A keyword led by them is usually
+		// the brand, not the product.
+		$prefix = array();
+		foreach ( $pages as $pg ) {
+			$w = explode( ' ', trim( (string) ( $pg['fp']['m'] ?? '' ) ) );
+			if ( count( $w ) >= 3 ) {
+				$k            = $w[0] . ' ' . $w[1];
+				$prefix[ $k ] = ( $prefix[ $k ] ?? 0 ) + 1;
+			}
+		}
+		$brands = array();
+		foreach ( $prefix as $k => $n ) {
+			if ( $n >= 5 && $n >= 0.03 * count( $pages ) ) {
+				$brands[] = (string) $k;
+			}
+		}
 		$blocked = array();
 		foreach ( array_keys( $taken ) as $k ) {
 			$blocked += self::subphrases( (string) $k );
 		}
 		foreach ( $ids as $pid ) {
-			foreach ( $this->proposals_for( (int) $pid, $pages[ $pid ], $seo[ $pid ] ?? array(), $model, $taken, $fb, $graph, $blocked ) as $p ) {
+			foreach ( $this->proposals_for( (int) $pid, $pages[ $pid ], $seo[ $pid ] ?? array(), $model, $taken, $fb, $graph, $blocked, $brands ) as $p ) {
 				$queue[] = $p;
 				if ( 'keyword' === $p['type'] ) {
 					$taken[ (string) $p['after'] ] = (int) $pid;
@@ -830,7 +847,7 @@ class DFSEO_Brain {
 	 * @param array $graph Rank and inbound links.
 	 * @return array[]
 	 */
-	private function proposals_for( int $pid, array $page, array $meta, array $model, array $taken, array $fb, array $graph, array $blocked = array() ): array {
+	private function proposals_for( int $pid, array $page, array $meta, array $model, array $taken, array $fb, array $graph, array $blocked = array(), array $brands = array() ): array {
 		$out   = array();
 		$post  = get_post( $pid );
 		$rank  = (int) ( $graph[ $pid ][0] ?? 0 );
@@ -839,13 +856,16 @@ class DFSEO_Brain {
 			return $out;
 		}
 		$weight = 1 + $rank / 100;
+		if ( self::is_demo_content( $post ) ) {
+			return array(); // WordPress's own sample text: to delete, not to optimise.
+		}
 		$seo_ok = ! self::is_utility_page( $post, $meta ) && (int) ( $page['fp']['w'] ?? 0 ) >= 20;
 
 		// 1. Focus keyword.
 		$keyword = DFSEO_Analysis::normalise_text( trim( (string) ( $meta['_dfseo_focus_keyword'] ?? '' ) ) );
 		if ( '' === $keyword && $seo_ok ) {
 			$rejected = (array) ( $fb['rejected'][ $pid ] ?? array() );
-			$ranked   = DFSEO_Brain_Text::rank_keyphrases( (array) $page['fp'], (array) $model['df'], (int) $model['docs'], $taken, (array) ( $fb['len_pref'] ?? array() ), $rejected );
+			$ranked   = DFSEO_Brain_Text::rank_keyphrases( (array) $page['fp'], (array) $model['df'], (int) $model['docs'], $taken, (array) ( $fb['len_pref'] ?? array() ), $rejected, $brands );
 			// Never a keyword another page already targets, nor a piece of
 			// one ("south africa" when "south africa news today" is taken):
 			// two pages chasing one keyword both rank lower.
@@ -1073,6 +1093,20 @@ class DFSEO_Brain {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * WordPress's own sample content — the "Sample Page" and the "Hello
+	 * world!" post every new site starts with — still published.
+	 *
+	 * @param WP_Post $post The page.
+	 * @return bool
+	 */
+	public static function is_demo_content( WP_Post $post ): bool {
+		$c = (string) $post->post_content;
+		return false !== strpos( $c, 'This is an example page. It' )
+			|| false !== strpos( $c, 'Welcome to WordPress. This is your first post.' )
+			|| ( 'sample-page' === $post->post_name && false !== stripos( $c, 'example page' ) );
 	}
 
 	/**
@@ -1447,6 +1481,7 @@ class DFSEO_Brain {
 	 * @return int Fixes applied.
 	 */
 	public function act(): int {
+		$held    = (array) ( self::feedback()['held'] ?? array() );
 		$s       = self::settings();
 		$applied = 0;
 		foreach ( self::queue() as $p ) {
@@ -1462,6 +1497,9 @@ class DFSEO_Brain {
 			}
 			if ( 'keyword' === $type && false === strpos( trim( (string) $p['after'] ), ' ' ) ) {
 				continue; // One word ("policy") is too broad to set without you.
+			}
+			if ( in_array( (string) $p['id'], $held, true ) ) {
+				continue; // Tried before and it would have lowered the score.
 			}
 			$r = $this->apply( (string) $p['id'], 'autopilot' );
 			if ( ! empty( $r['ok'] ) ) {
@@ -1508,6 +1546,23 @@ class DFSEO_Brain {
 		$before_score = $found['post'] ? (int) get_post_meta( (int) ( $found['page'] ?? $found['post'] ), '_dfseo_score', true ) : 0;
 		$this->write_value( $found, (string) $found['before'], $after );
 		$delta = $this->rescore( $found, $before_score );
+
+		// Autopilot never leaves a page worse off. If this change lowered the
+		// page's score, the old value goes straight back and the fix waits
+		// for you instead — Autopilot will not try it again.
+		if ( 'autopilot' === $by && $delta < 0 && 'link' !== $found['type'] ) {
+			$this->write_value( $found, $after, (string) $found['before'] );
+			$this->rescore( $found, $before_score );
+			$fb         = self::feedback();
+			$fb['held'] = array_slice( array_values( array_unique( array_merge( (array) ( $fb['held'] ?? array() ), array( (string) $proposal_id ) ) ) ), -500 );
+			update_option( self::OPT_FEEDBACK, $fb, false );
+			$queue[] = $found;
+			update_option( self::OPT_QUEUE, array_values( $queue ), false );
+			return array(
+				'ok'      => false,
+				'message' => __( 'Kept for you: this would have lowered the page\'s score.', 'dadsfam-seo' ),
+			);
+		}
 
 		$entry     = array(
 			'id'     => 'j' . substr( md5( $proposal_id . microtime() ), 0, 10 ),

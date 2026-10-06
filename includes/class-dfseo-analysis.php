@@ -481,7 +481,7 @@ class DFSEO_Analysis {
 
 			case 'keyword_in_title':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$ok = strpos( $d['plain_title'], $kw ) !== false;
+				$ok = self::contains_kw( $d['plain_title'], $kw );
 				$result = $this->check( $id, $weight, $ok,
 					$ok
 						? sprintf( __( 'Focus keyword "%s" found in SEO title.', 'dadsfam-seo' ), esc_html( $kw ) )
@@ -491,7 +491,7 @@ class DFSEO_Analysis {
 
 			case 'keyword_in_meta_desc':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$ok = ! empty( $d['plain_desc'] ) && strpos( $d['plain_desc'], $kw ) !== false;
+				$ok = ! empty( $d['plain_desc'] ) && self::contains_kw( $d['plain_desc'], $kw );
 				$result = $this->check( $id, $weight, $ok,
 					$ok
 						? sprintf( __( 'Focus keyword found in meta description.', 'dadsfam-seo' ) )
@@ -532,7 +532,7 @@ class DFSEO_Analysis {
 
 			case 'keyword_in_intro':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$ok = strpos( self::normalise_text( $d['first_para'] ), $kw ) !== false;
+				$ok = self::contains_kw( (string) $d['first_para'], $kw );
 				$result = $this->check( $id, $weight, $ok,
 					$ok
 						? __( 'Focus keyword used in the opening paragraph. Great!', 'dadsfam-seo' )
@@ -544,7 +544,7 @@ class DFSEO_Analysis {
 				if ( ! $has_kw || $d['word_count'] < 50 ) { return $this->na_check( $id, $weight ); }
 				$kw_words = count( explode( ' ', $kw ) );
 				$content_words = $d['word_count'];
-				$kw_count = substr_count( $d['plain_content'], $kw );
+				$kw_count = self::count_kw( $d['plain_content'], $kw );
 				$density  = $content_words > 0 ? ( $kw_count * $kw_words / $content_words ) * 100 : 0;
 				if ( $density >= 0.5 && $density <= 2.5 ) {
 					$msg = sprintf( __( 'Keyword density is %.1f%% — perfect range (0.5–2.5%%).', 'dadsfam-seo' ), $density );
@@ -563,7 +563,7 @@ class DFSEO_Analysis {
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
 				$ok = false;
 				foreach ( $d['page_h1s'] as $h1_text ) {
-					if ( false !== strpos( self::normalise_text( wp_strip_all_tags( (string) $h1_text ) ), $kw ) ) {
+					if ( self::contains_kw( wp_strip_all_tags( (string) $h1_text ), $kw ) ) {
 						$ok = true;
 						break;
 					}
@@ -584,7 +584,7 @@ class DFSEO_Analysis {
 				foreach ( [ $d['h2s'], $d['h3s'] ] as $nodelist ) {
 					if ( ! $nodelist ) continue;
 					foreach ( $nodelist as $node ) {
-						if ( strpos( self::normalise_text( (string) $node->nodeValue ), $kw ) !== false ) {
+						if ( self::contains_kw( (string) $node->nodeValue, $kw ) ) {
 							$found = true;
 							break 2;
 						}
@@ -603,7 +603,7 @@ class DFSEO_Analysis {
 				}
 				$found = false;
 				foreach ( $d['page_imgs'] as $page_img ) {
-					if ( false !== strpos( self::normalise_text( (string) $page_img['alt'] ), $kw ) ) {
+					if ( self::contains_kw( (string) $page_img['alt'], $kw ) ) {
 						$found = true;
 						break;
 					}
@@ -750,7 +750,7 @@ class DFSEO_Analysis {
 
 			case 'no_keyword_stuffing':
 				if ( ! $has_kw || $d['word_count'] < 50 ) { return $this->na_check( $id, $weight ); }
-				$kw_count = substr_count( $d['plain_content'], $kw );
+				$kw_count = self::count_kw( $d['plain_content'], $kw );
 				$ok = $kw_count <= 8 || ( $kw_count / $d['word_count'] ) < 0.03;
 				$result = $this->check( $id, $weight, $ok,
 					$ok
@@ -1162,6 +1162,48 @@ class DFSEO_Analysis {
 		);
 
 		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $text, 'UTF-8' ) : strtolower( $text );
+	}
+
+	/**
+	 * Text reduced to words for keyword matching. Punctuation becomes a
+	 * space, the way search engines read it: "Super Slush - Red" contains
+	 * "super slush red", "Dive & Discover" contains "dive discover", and
+	 * version numbers such as 7.1.2 read the same on both sides.
+	 * Apostrophes inside words stay ("teacher's").
+	 *
+	 * @since 2.12.5
+	 * @param string $text Any text.
+	 * @return string
+	 */
+	public static function match_form( string $text ): string {
+		$text = (string) preg_replace( "/[^\\p{L}\\p{N}'\\s]+/u", ' ', self::normalise_text( $text ) );
+		return trim( (string) preg_replace( '/\\s+/u', ' ', $text ) );
+	}
+
+	/**
+	 * Whether the keyword appears in the text, punctuation aside.
+	 *
+	 * @since 2.12.5
+	 * @param string $haystack Text to search.
+	 * @param string $kw       Keyword.
+	 * @return bool
+	 */
+	public static function contains_kw( string $haystack, string $kw ): bool {
+		$k = self::match_form( $kw );
+		return '' !== $k && false !== strpos( self::match_form( $haystack ), $k );
+	}
+
+	/**
+	 * How many times the keyword appears in the text, punctuation aside.
+	 *
+	 * @since 2.12.5
+	 * @param string $haystack Text to search.
+	 * @param string $kw       Keyword.
+	 * @return int
+	 */
+	public static function count_kw( string $haystack, string $kw ): int {
+		$k = self::match_form( $kw );
+		return '' === $k ? 0 : substr_count( self::match_form( $haystack ), $k );
 	}
 
 	/**

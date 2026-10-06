@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.12.4
+Stable tag: 2.12.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -144,6 +144,14 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 7. The SEO Brain: how well it knows your site, the fixes it has ready, and the Ask me first / Autopilot / Paused switch.
 
 == Changelog ==
+
+= 2.12.5 =
+
+* Improved: autopilot never lowers a score. If a change would leave a page's SEO score lower, it is undone on the spot and kept for you instead, and Autopilot does not try it again.
+* Improved: keywords match the way search engines read. Punctuation no longer hides a keyword: "Super Slush - Red" contains "super slush red", and "Dive & Discover" contains "dive discover". Scores refresh in the background after the update.
+* Improved: better product keywords. The Brain no longer starts a keyword with the brand that is on every product ("acorn kids …"), or picks half a name ("day gift set" from "Teacher's Day Gift Set").
+* Improved: wordPress sample content is left alone. The "Sample Page" and "Hello world!" post every new site starts with get no keyword or description. They are for deleting.
+* Improved: one-word page names wait for you. A page called "Shop" or "Home" no longer gives its picture the alt text "Shop" by itself.
 
 = 2.12.4 =
 
@@ -575,6 +583,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.12.5 =
+Autopilot never lowers a page's score, keywords match the way search engines read punctuation, and better product keywords.
 
 = 2.12.4 =
 One alt text suggestion per picture, and update steps that run even on sites nobody logs into.
