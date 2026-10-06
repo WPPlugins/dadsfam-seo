@@ -2,14 +2,14 @@
 # This file is distributed under the GPL v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DadsFam SEO 2.12.5\n"
+"Project-Id-Version: DadsFam SEO 2.12.6\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dadsfam-seo\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-05T19:06:59+00:00\n"
+"POT-Creation-Date: 2026-10-06T13:37:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.11.0\n"
 "X-Domain: dadsfam-seo\n"
@@ -635,7 +635,7 @@ msgstr ""
 #: admin/views/health.php:11
 #: admin/views/settings.php:9
 #: admin/views/support.php:13
-#: includes/class-dfseo-brain.php:2177
+#: includes/class-dfseo-brain.php:2195
 #: includes/class-dfseo-health.php:45
 #: includes/class-dfseo-health.php:72
 #: includes/class-dfseo-setup.php:147
@@ -643,12 +643,12 @@ msgid "Permission denied."
 msgstr ""
 
 #: admin/views/brain.php:30
-#: includes/class-dfseo-brain.php:1136
+#: includes/class-dfseo-brain.php:1154
 msgid "Focus keyword"
 msgstr ""
 
 #: admin/views/brain.php:31
-#: includes/class-dfseo-brain.php:1137
+#: includes/class-dfseo-brain.php:1155
 msgid "Meta description"
 msgstr ""
 
@@ -928,7 +928,7 @@ msgstr ""
 #: admin/views/brain.php:373
 #: admin/views/dashboard.php:416
 #: admin/views/dashboard.php:434
-#: includes/class-dfseo-brain.php:837
+#: includes/class-dfseo-brain.php:855
 msgid "(no title)"
 msgstr ""
 
@@ -3306,308 +3306,308 @@ msgstr ""
 msgid "Define your subject early, in plain terms (\"X is a…\"). AI engines need an explicit definition to answer about the right thing."
 msgstr ""
 
-#: includes/class-dfseo-brain-text.php:702
+#: includes/class-dfseo-brain-text.php:715
 msgid "your title"
 msgstr ""
 
-#: includes/class-dfseo-brain-text.php:705
+#: includes/class-dfseo-brain-text.php:718
 msgid "the web address"
 msgstr ""
 
-#: includes/class-dfseo-brain-text.php:708
+#: includes/class-dfseo-brain-text.php:721
 msgid "the opening paragraph"
 msgstr ""
 
-#: includes/class-dfseo-brain-text.php:711
+#: includes/class-dfseo-brain-text.php:724
 msgid "a heading"
 msgstr ""
 
 #. translators: %s: list of places on the page, e.g. "your title, the web address".
-#: includes/class-dfseo-brain-text.php:716
+#: includes/class-dfseo-brain-text.php:729
 msgid "It is in %s."
 msgstr ""
 
 #. translators: %d: how many times the phrase appears on the page.
-#: includes/class-dfseo-brain-text.php:719
+#: includes/class-dfseo-brain-text.php:732
 msgid "Used %d time on the page."
 msgid_plural "Used %d times on the page."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfseo-brain-text.php:721
+#: includes/class-dfseo-brain-text.php:734
 msgid "No other page on your site is about it, so this page can own it."
 msgstr ""
 
 #. translators: %d: number of pages that use the phrase.
-#: includes/class-dfseo-brain-text.php:724
+#: includes/class-dfseo-brain-text.php:737
 msgid "Only %d of your pages use it, so it stands out."
 msgstr ""
 
-#: includes/class-dfseo-brain-text.php:727
+#: includes/class-dfseo-brain-text.php:740
 msgid "Careful: another page already targets it."
 msgstr ""
 
 #. translators: %s: a topic phrase from the page.
-#: includes/class-dfseo-brain-text.php:905
+#: includes/class-dfseo-brain-text.php:918
 msgid "What is %s?"
 msgstr ""
 
 #. translators: %s: a topic phrase from the page.
-#: includes/class-dfseo-brain-text.php:907
+#: includes/class-dfseo-brain-text.php:920
 msgid "How does %s work?"
 msgstr ""
 
 #. translators: %d: number of characters.
-#: includes/class-dfseo-brain.php:900
+#: includes/class-dfseo-brain.php:918
 msgid "Taken word for word from your own page, %d characters long, and it includes the keyword."
 msgstr ""
 
 #. translators: %d: number of characters.
-#: includes/class-dfseo-brain.php:902
+#: includes/class-dfseo-brain.php:920
 msgid "Taken word for word from your own page and %d characters long — the length Google shows in full."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:959
+#: includes/class-dfseo-brain.php:977
 msgid "This is a photo of the product, so its alt text is the product's own name — what screen readers and image search need."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:960
+#: includes/class-dfseo-brain.php:978
 msgid "This is the page's main picture, so its alt text is the page's own title."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:961
+#: includes/class-dfseo-brain.php:979
 msgid "Built from the picture's file name. Every word of it also appears on your page, so it is spelled right and on topic."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:962
+#: includes/class-dfseo-brain.php:980
 msgid "Taken from the caption you wrote for this picture."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:963
+#: includes/class-dfseo-brain.php:981
 msgid "The picture's file name does not match your page, so this uses the page title. Worth a quick look before you apply it."
 msgstr ""
 
 #. translators: %s: the current alt text, made from the file name.
-#: includes/class-dfseo-brain.php:968
+#: includes/class-dfseo-brain.php:986
 msgid "The current alt text was filled in automatically from the file name (\"%s\")."
 msgstr ""
 
 #. translators: 1: broken address, 2: page title it should point to.
-#: includes/class-dfseo-brain.php:989
+#: includes/class-dfseo-brain.php:1007
 msgid "%1$s leads nowhere. The closest page on your site is \"%2$s\"."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1139
+#: includes/class-dfseo-brain.php:1157
 msgid "The SEO Brain suggests"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1139
+#: includes/class-dfseo-brain.php:1157
 msgid "Why?"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1146
+#: includes/class-dfseo-brain.php:1164
 msgid "Use it"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1148
+#: includes/class-dfseo-brain.php:1166
 msgid "Fills the field for you to check. Nothing changes until you save the page."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1163
+#: includes/class-dfseo-brain.php:1181
 msgid "The page is clearly your contact page, and ContactPage schema tells Google exactly that."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1166
+#: includes/class-dfseo-brain.php:1184
 msgid "The page is clearly your about page, and AboutPage schema tells Google exactly that."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1229
+#: includes/class-dfseo-brain.php:1247
 msgid "Business name for Google"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1229
+#: includes/class-dfseo-brain.php:1247
 msgid "Google shows your business name in results and the knowledge panel. Your site title is the best guess."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1232
+#: includes/class-dfseo-brain.php:1250
 msgid "Logo for Google"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1232
+#: includes/class-dfseo-brain.php:1250
 msgid "Your theme already has a logo (or site icon). Telling Google about it lets it show next to your name."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1235
+#: includes/class-dfseo-brain.php:1253
 msgid "Picture when shared"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1235
+#: includes/class-dfseo-brain.php:1253
 msgid "Pages without their own picture show this one when shared on WhatsApp, Facebook or LinkedIn, instead of a blank box."
 msgstr ""
 
 #. translators: %s: comma-separated topics the site covers.
-#: includes/class-dfseo-brain.php:1270
+#: includes/class-dfseo-brain.php:1288
 msgid "Topics covered include %s."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1274
+#: includes/class-dfseo-brain.php:1292
 msgid "Site summary for AI assistants (llms.txt)"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1274
+#: includes/class-dfseo-brain.php:1292
 msgid "AI assistants read llms.txt to learn what your site is. This summary is built from your site title, tagline and the topics your pages cover most."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1408
+#: includes/class-dfseo-brain.php:1426
 msgid "Search engines are being told to stay away"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1409
+#: includes/class-dfseo-brain.php:1427
 msgid "\"Discourage search engines\" is ticked in Settings → Reading, so Google is asked not to list this site at all. That is right for a test site, and a disaster for a live one."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1417
+#: includes/class-dfseo-brain.php:1435
 msgid "Your web addresses are plain numbers"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1418
+#: includes/class-dfseo-brain.php:1436
 msgid "Addresses like ?p=123 say nothing to Google or to people. Choose \"Post name\" in Settings → Permalinks."
 msgstr ""
 
 #. translators: %s: name of another SEO plugin.
-#: includes/class-dfseo-brain.php:1436
+#: includes/class-dfseo-brain.php:1454
 msgid "%s is also running"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1437
+#: includes/class-dfseo-brain.php:1455
 msgid "Two SEO plugins both write titles, descriptions and schema, so pages end up with two of each and Google has to guess. Keep one."
 msgstr ""
 
 #. translators: %s: page title.
-#: includes/class-dfseo-brain.php:1448
+#: includes/class-dfseo-brain.php:1466
 msgid "\"%s\" is hidden from Google"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1449
+#: includes/class-dfseo-brain.php:1467
 msgid "It is one of the pages your own site links to most, but it is set to \"noindex\". If that is a mistake, untick it on the page."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1516
+#: includes/class-dfseo-brain.php:1534
 msgid "That fix is no longer waiting — it may already be done."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1526
+#: includes/class-dfseo-brain.php:1544
 msgid "Left alone: this was changed since the Brain looked at it, and it never overwrites your own work."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1546
+#: includes/class-dfseo-brain.php:1564
 msgid "Kept for you: this would have lowered the page's score."
 msgstr ""
 
 #. translators: %d: score points gained.
-#: includes/class-dfseo-brain.php:1581
+#: includes/class-dfseo-brain.php:1599
 msgid "Done. The page gained %d points."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1582
-#: includes/class-dfseo-brain.php:1621
+#: includes/class-dfseo-brain.php:1600
+#: includes/class-dfseo-brain.php:1639
 msgid "Done."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1713
+#: includes/class-dfseo-brain.php:1731
 msgid "Not undone automatically: this page already linked to that address before the fix. Edit the link on the page if you want it back."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1720
+#: includes/class-dfseo-brain.php:1738
 msgid "Not undone: it has been changed again since, and your later change wins."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1734
+#: includes/class-dfseo-brain.php:1752
 msgid "Undone — put back exactly as it was."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:1739
+#: includes/class-dfseo-brain.php:1757
 msgid "Nothing to undo there."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2215
+#: includes/class-dfseo-brain.php:2233
 #: includes/class-dfseo-site-health.php:255
 msgid "Search engines allowed"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2223
+#: includes/class-dfseo-brain.php:2241
 msgid "Unknown action."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2274
+#: includes/class-dfseo-brain.php:2292
 msgid "SEO Brain: status"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2275
+#: includes/class-dfseo-brain.php:2293
 msgid "What the self-learning SEO Brain knows and is doing: its mode (ask / autopilot / off), how much of the site it has learned, fixes waiting by type, fixes made, score points gained, how much the owner trusts each fix type, alerts that could hurt search traffic, and insights (main topics, most important pages, orphan pages, keyword cannibalisation)."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2284
+#: includes/class-dfseo-brain.php:2302
 msgid "SEO Brain: fixes waiting"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2285
+#: includes/class-dfseo-brain.php:2303
 msgid "List the fixes the SEO Brain has prepared, highest impact first. Each has an id, type (keyword, description, alt, schema, setting, link), the page, the value before and after, a confidence and a plain-English reason."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2314
+#: includes/class-dfseo-brain.php:2332
 msgid "SEO Brain: apply fixes"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2315
+#: includes/class-dfseo-brain.php:2333
 msgid "Apply waiting fixes by id, or all of them (optionally of one type). With all=true it works for up to 20 seconds and reports how many remain; call again until remaining is 0. The Brain only fills in empty fields and never overwrites the owner's work; every change can be undone with brain-undo."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2341
+#: includes/class-dfseo-brain.php:2359
 msgid "SEO Brain: turn fixes down"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2342
+#: includes/class-dfseo-brain.php:2360
 msgid "Turn down waiting fixes by id. The Brain learns from it and will not suggest them again."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2360
+#: includes/class-dfseo-brain.php:2378
 msgid "SEO Brain: undo changes"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2361
+#: includes/class-dfseo-brain.php:2379
 msgid "Undo changes the Brain made, by journal entry id, or all of them. A value changed again since is left alone. Also returns the journal when called with no ids and all=false."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2384
+#: includes/class-dfseo-brain.php:2402
 msgid "Undo restores the exact previous value. Ask the owner before undoing everything."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2388
+#: includes/class-dfseo-brain.php:2406
 msgid "SEO Brain: learn now"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2389
+#: includes/class-dfseo-brain.php:2407
 msgid "Run a learning cycle now instead of waiting for the background run: read more pages, rebuild the model when a full pass completes, refresh the fixes and (on Autopilot) apply the safe ones. Set relearn=true to forget the model and start fresh."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2408
+#: includes/class-dfseo-brain.php:2426
 msgid "SEO Brain: settings"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2409
+#: includes/class-dfseo-brain.php:2427
 msgid "Change how the Brain works: mode \"ask\" (prepares fixes, waits for approval), \"autopilot\" (applies safe fixes itself) or \"off\"; learning on/off; and which fix types it may make (keyword, description, alt, schema, setting, link)."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2425
+#: includes/class-dfseo-brain.php:2443
 msgid "SEO Brain: what it knows about a page"
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2426
+#: includes/class-dfseo-brain.php:2444
 msgid "For one post or page: the phrases it is about, the focus keyword the Brain would pick and why, a meta description written from the page's own sentences, three key takeaways, question headings worth adding for AI answers, related pages to link to, how important the page is in the site's own link structure, and any broken links on it."
 msgstr ""
 
-#: includes/class-dfseo-brain.php:2430
+#: includes/class-dfseo-brain.php:2448
 msgid "No such page, or not a type the Brain reads."
 msgstr ""
 

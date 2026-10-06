@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.12.5
+Stable tag: 2.12.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -144,6 +144,11 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 7. The SEO Brain: how well it knows your site, the fixes it has ready, and the Ask me first / Autopilot / Paused switch.
 
 == Changelog ==
+
+= 2.12.6 =
+
+* Improved: "Fix all for me" follows the same rule as Autopilot. A fix that would lower a page's score is put straight back and left for you to look at; one you apply by hand is always applied.
+* Fixed: titles that simply start the same way ("How to …", "What is …") are no longer mistaken for a brand name when choosing keywords.
 
 = 2.12.5 =
 
@@ -583,6 +588,9 @@ Improved:
 * Initial release and early iterations: on-page analysis, sitemaps, schema, OpenGraph, redirects, breadcrumbs, image SEO, import, and the freemium licensing system
 
 == Upgrade Notice ==
+
+= 2.12.6 =
+Autopilot and "Fix all" never lower a page's score, keywords match punctuation the way search engines do, and better product keywords.
 
 = 2.12.5 =
 Autopilot never lowers a page's score, keywords match the way search engines read punctuation, and better product keywords.

@@ -656,7 +656,8 @@ class DFSEO_Brain {
 		$prefix = array();
 		foreach ( $pages as $pg ) {
 			$w = explode( ' ', trim( (string) ( $pg['fp']['m'] ?? '' ) ) );
-			if ( count( $w ) >= 3 ) {
+			// Two real words ("acorn kids"), not "how to" or "what is".
+			if ( count( $w ) >= 3 && ! DFSEO_Brain_Text::is_stop( $w[0] ) && ! DFSEO_Brain_Text::is_stop( $w[1] ) && ! DFSEO_Brain_Text::is_dateish( $w[0] ) && ! DFSEO_Brain_Text::is_dateish( $w[1] ) ) {
 				$k            = $w[0] . ' ' . $w[1];
 				$prefix[ $k ] = ( $prefix[ $k ] ?? 0 ) + 1;
 			}
@@ -1550,7 +1551,7 @@ class DFSEO_Brain {
 		// Autopilot never leaves a page worse off. If this change lowered the
 		// page's score, the old value goes straight back and the fix waits
 		// for you instead — Autopilot will not try it again.
-		if ( 'autopilot' === $by && $delta < 0 && 'link' !== $found['type'] ) {
+		if ( in_array( $by, array( 'autopilot', 'all' ), true ) && $delta < 0 && 'link' !== $found['type'] ) {
 			$this->write_value( $found, $after, (string) $found['before'] );
 			$this->rescore( $found, $before_score );
 			$fb         = self::feedback();
@@ -1572,10 +1573,10 @@ class DFSEO_Brain {
 			'object' => (int) $found['post'],
 			'page'   => (int) ( $found['page'] ?? $found['post'] ),
 			'key'    => (string) $found['key'],
-			'label'  => (string) $found['label'],
+			'label'  => (string) ( $found['label'] ?? '' ),
 			'before' => (string) $found['before'],
 			'after'  => $after,
-			'by'     => $by,
+			'by'     => 'all' === $by ? 'you' : $by,
 			'delta'  => $delta,
 			'pre'    => $pre,
 			'undone' => false,
@@ -1585,7 +1586,7 @@ class DFSEO_Brain {
 		update_option( self::OPT_JOURNAL, array_slice( $journal, -self::MAX_JOURNAL ), false );
 		update_option( self::OPT_QUEUE, array_values( $queue ), false );
 
-		$this->learn_from( 'applied', $found, $by, $after );
+		$this->learn_from( 'applied', $found, 'all' === $by ? 'you' : $by, $after );
 		$state                           = self::state();
 		$state['made'][ $found['type'] ] = (int) ( $state['made'][ $found['type'] ] ?? 0 ) + 1;
 		$state['points']                 = (int) ( $state['points'] ?? 0 ) + max( 0, $delta );
@@ -1660,7 +1661,7 @@ class DFSEO_Brain {
 			if ( $deadline && microtime( true ) > $deadline ) {
 				break;
 			}
-			$r = $this->apply( (string) $p['id'], 'you' );
+			$r = $this->apply( (string) $p['id'], 'all' );
 			if ( ! empty( $r['ok'] ) ) {
 				++$applied;
 			} else {
