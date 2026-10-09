@@ -7,7 +7,7 @@ $feature = $feature ?? 'this feature';
 	<div class="dfseo-premium-overlay">
 		<div class="dfseo-premium-overlay-inner">
 			<div class="dfseo-premium-icon">🔒</div>
-			<h2><?php printf( esc_html__( '%s — Pro Feature', 'dadsfam-seo' ), esc_html( $feature ) ); ?></h2>
+			<h2><?php printf( /* translators: %s: name of the Pro feature. */ esc_html__( '%s — Pro Feature', 'dadsfam-seo' ), esc_html( $feature ) ); ?></h2>
 			<p><?php echo dfseo_pro_active()
 				? esc_html__( 'Activate your DadsFam SEO Pro licence to unlock this feature and more.', 'dadsfam-seo' )
 				: esc_html__( 'Install the DadsFam SEO Pro add-on to unlock this feature and more.', 'dadsfam-seo' ); ?></p>

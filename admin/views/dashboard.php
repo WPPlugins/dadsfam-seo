@@ -19,16 +19,33 @@ if ( ! current_user_can( 'manage_options' ) ) {
 $dfseo_premium = dfseo_is_premium();
 $dfseo_set_url = admin_url( 'admin.php?page=dfseo-settings' );
 
-// Content: the same count the dashboard has always used.
-$dfseo_ids = ( new WP_Query(
-	array(
-		'post_type'      => array( 'post', 'page' ),
-		'post_status'    => 'publish',
-		'posts_per_page' => 500,
-		'fields'         => 'ids',
-		'no_found_rows'  => true,
-	)
-) )->posts;
+// Content: published content of every public post type that is meant to be
+// found. Pages set to noindex and the shop's cart, checkout and account
+// pages have nothing to rank, so they are not counted (2.13.0).
+$dfseo_ids = array_map(
+	'intval',
+	( new WP_Query(
+		array(
+			'post_type'      => DFSEO_Content::query_post_types(),
+			'post_status'    => 'publish',
+			'post__not_in'   => DFSEO_Content::hidden_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- a short list: the shop's system pages and pages found hidden from search.
+			'posts_per_page' => 500,
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+		)
+	) )->posts
+);
+if ( $dfseo_ids ) {
+	update_meta_cache( 'post', $dfseo_ids );
+	$dfseo_ids = array_values(
+		array_filter(
+			$dfseo_ids,
+			static function ( $dfseo_pid ) {
+				return '1' !== (string) get_post_meta( $dfseo_pid, '_dfseo_noindex', true );
+			}
+		)
+	);
+}
 
 $dfseo_great   = 0;
 $dfseo_ok      = 0;
@@ -80,8 +97,11 @@ if ( file_exists( ABSPATH . 'robots.txt' ) ) {
 	$dfseo_robots      = ! preg_match( '#^\s*disallow:\s*/\s*$#mi', $dfseo_robots_body );
 }
 $dfseo_home_title = trim( (string) get_option( 'dfseo_home_title', '' ) );
+// The title the homepage really sends, and whether it says more than the
+// site's name (2.13.0): a new install fills the box with the name alone.
+$dfseo_home_state = DFSEO_Meta::home_title_state();
 $dfseo_home_desc  = trim( (string) get_option( 'dfseo_home_description', '' ) );
-$dfseo_verified   = '' !== (string) get_option( 'dfseo_google_verify', '' ) || '' !== (string) get_option( 'dfseo_bing_verify', '' );
+$dfseo_verified   = '' !== (string) get_option( 'dfseo_google_verify', '' ) || '' !== (string) get_option( DFSEO_Meta::GOOGLE_FILE_OPTION, '' ) || '' !== (string) get_option( 'dfseo_bing_verify', '' );
 $dfseo_llms_on    = '1' === (string) get_option( 'dfseo_geo_llms_enable', '1' );
 $dfseo_summary    = trim( (string) get_option( 'dfseo_geo_llms_summary', '' ) );
 $dfseo_ai_blocked = '1' === (string) get_option( 'dfseo_geo_ai_control', '1' ) && 'block' === (string) get_option( 'dfseo_geo_ai_mode', 'allow' );
@@ -117,10 +137,10 @@ $dfseo_steps = array(
 		'fix'    => $dfseo_visible ? admin_url( 'admin.php?page=dfseo-health' ) : admin_url( 'options-reading.php' ),
 	),
 	array(
-		'done'   => '' !== $dfseo_home_title,
+		'done'   => ! $dfseo_home_state['is_site_name'],
 		'weight' => 8,
 		'title'  => __( 'Write your homepage title', 'dadsfam-seo' ),
-		'detail' => '' !== $dfseo_home_title ? __( 'This is the blue headline Google shows for your site.', 'dadsfam-seo' ) : __( 'Google is making one up from your site name.', 'dadsfam-seo' ),
+		'detail' => ! $dfseo_home_state['is_site_name'] ? __( 'This is the blue headline Google shows for your site.', 'dadsfam-seo' ) : __( 'It is only your site name, so Google learns nothing about what you do from it.', 'dadsfam-seo' ),
 		'fix'    => add_query_arg( 'tab', 'general', $dfseo_set_url ),
 	),
 	array(
@@ -207,10 +227,12 @@ if ( ! $dfseo_let_in ) {
 }
 
 // How the homepage is seen.
-$dfseo_name    = trim( (string) get_option( 'dfseo_schema_org_name', '' ) );
-$dfseo_name    = '' !== $dfseo_name ? $dfseo_name : get_bloginfo( 'name' );
-$dfseo_host    = (string) wp_parse_url( home_url(), PHP_URL_HOST );
-$dfseo_g_title = '' !== $dfseo_home_title ? $dfseo_home_title : trim( get_bloginfo( 'name' ) . ' - ' . get_bloginfo( 'description' ), ' -' );
+$dfseo_name = trim( (string) get_option( 'dfseo_schema_org_name', '' ) );
+$dfseo_name = '' !== $dfseo_name ? $dfseo_name : get_bloginfo( 'name' );
+$dfseo_host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+// The title the homepage really sends (its own SEO title, then the Homepage
+// Title setting, then the site name), not just the setting (2.13.0).
+$dfseo_g_title = $dfseo_home_state['title'];
 $dfseo_g_desc  = $dfseo_desc_set ? $dfseo_home_desc : (string) get_bloginfo( 'description' );
 $dfseo_t_len   = function_exists( 'mb_strlen' ) ? mb_strlen( $dfseo_g_title ) : strlen( $dfseo_g_title );
 $dfseo_d_len   = function_exists( 'mb_strlen' ) ? mb_strlen( $dfseo_home_desc ) : strlen( $dfseo_home_desc );

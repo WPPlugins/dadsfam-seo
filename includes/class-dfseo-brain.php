@@ -64,8 +64,14 @@ class DFSEO_Brain {
 	const MAX_JOURNAL = 800;
 
 	/** Fix types the Brain can apply, and the ones Autopilot may apply alone. */
-	const FIX_TYPES  = array( 'keyword', 'description', 'alt', 'schema', 'setting', 'link' );
-	const AUTO_TYPES = array( 'keyword', 'description', 'alt', 'schema', 'setting' );
+	const FIX_TYPES  = array( 'keyword', 'description', 'title', 'alt', 'schema', 'setting', 'link', 'redirect', 'interlink', 'noindex' );
+	const AUTO_TYPES = array( 'keyword', 'description', 'title', 'alt', 'schema', 'setting', 'redirect', 'interlink', 'noindex' );
+
+	/**
+	 * Fix types Autopilot leaves to you until you switch them on (2.17.0):
+	 * an SEO title is what people see in Google, so changing it is your call.
+	 */
+	const AUTO_OFF = array( 'title' );
 
 	/** Minimum confidence before Autopilot applies a fix of each type. */
 	const AUTO_CONFIDENCE = array(
@@ -74,6 +80,10 @@ class DFSEO_Brain {
 		'alt'         => 0.7,
 		'schema'      => 0.8,
 		'setting'     => 0.7,
+		'redirect'    => 0.9, // Only when every word of the dead address is in one page.
+		'interlink'   => 0.9, // The exact keyword, in a related page or three words long.
+		'title'       => 0.85,
+		'noindex'     => 0.9, // A log-in, account or messages page a plugin put there.
 	);
 
 	/**
@@ -98,6 +108,20 @@ class DFSEO_Brain {
 	private $slug_index = null;
 
 	/**
+	 * DadsFam AI's context per page, for one think (2.17.0).
+	 *
+	 * @var array<int,array>
+	 */
+	private $ai_pages = array();
+
+	/**
+	 * Every page's title as Google shows it, for one think (2.17.0).
+	 *
+	 * @var array<int,string>|null
+	 */
+	private $title_index = null;
+
+	/**
 	 * The one Brain.
 	 *
 	 * @return DFSEO_Brain
@@ -118,6 +142,35 @@ class DFSEO_Brain {
 		add_action( 'save_post', array( $this, 'mark_dirty' ), 30, 2 );
 		add_action( 'wp_ajax_dfseo_brain', array( $this, 'ajax' ) );
 		add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_abilities' ) );
+		if ( class_exists( 'DFSEO_Brain_Report' ) ) {
+			DFSEO_Brain_Report::init();
+		}
+	}
+
+	/**
+	 * What each kind of fix is called, for people.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function type_labels(): array {
+		return array(
+			'keyword'        => __( 'Focus keyword', 'dadsfam-seo' ),
+			'description'    => __( 'Meta description', 'dadsfam-seo' ),
+			'title'          => __( 'SEO title', 'dadsfam-seo' ),
+			'alt'            => __( 'Image alt text', 'dadsfam-seo' ),
+			'schema'         => __( 'Schema type', 'dadsfam-seo' ),
+			'setting'        => __( 'Site setting', 'dadsfam-seo' ),
+			'link'           => __( 'Broken link', 'dadsfam-seo' ),
+			'redirect'       => __( 'Dead address', 'dadsfam-seo' ),
+			'interlink'      => __( 'Internal link', 'dadsfam-seo' ),
+			'noindex'        => __( 'Keep out of Google', 'dadsfam-seo' ),
+			// Chosen by you from DadsFam AI's suggestions in the editor or the
+			// AI assistant (DadsFam SEO Pro).
+			'ai_title'       => __( 'SEO title (DadsFam AI)', 'dadsfam-seo' ),
+			'ai_description' => __( 'Meta description (DadsFam AI)', 'dadsfam-seo' ),
+			'ai_keyword'     => __( 'Focus keyword (DadsFam AI)', 'dadsfam-seo' ),
+			'ai_alt'         => __( 'Image alt text (DadsFam AI)', 'dadsfam-seo' ),
+		);
 	}
 
 	// ─── Settings ──────────────────────────────────────────────────────────
@@ -135,7 +188,7 @@ class DFSEO_Brain {
 		$defaults     = array(
 			'learning' => true,
 			'mode'     => 'ask',
-			'fixes'    => array_fill_keys( self::FIX_TYPES, true ),
+			'fixes'    => array_merge( array_fill_keys( self::FIX_TYPES, true ), array_fill_keys( self::AUTO_OFF, false ) ),
 		);
 		$out          = array_merge( $defaults, $saved );
 		$out['fixes'] = array_merge( $defaults['fixes'], is_array( $saved['fixes'] ?? null ) ? $saved['fixes'] : array() );
@@ -174,12 +227,14 @@ class DFSEO_Brain {
 	}
 
 	/**
-	 * Post types the Brain reads: every public type that is not an attachment.
+	 * Post types the Brain reads: the same public types the rest of the
+	 * plugin scores (2.13.0), so a type registered "public" but with no pages
+	 * anyone can open is no longer learned from or "fixed".
 	 *
 	 * @return string[]
 	 */
 	public static function post_types(): array {
-		$types = array_values( array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) ) );
+		$types = DFSEO_Content::scorable_post_types();
 		/**
 		 * Filter the post types the SEO Brain learns from and fixes.
 		 *
@@ -260,11 +315,33 @@ class DFSEO_Brain {
 		if ( get_transient( self::LOCK ) ) {
 			return $this->progress();
 		}
+		// Thinking about every page at once needs more memory on a big site
+		// than a page view does (about 140 MB for 1,600 pages): ask for what
+		// WordPress allows its own heavy work, WP_MAX_MEMORY_LIMIT (2.17.0).
+		wp_raise_memory_limit( 'dfseo_brain' );
 		set_transient( self::LOCK, 1, 5 * MINUTE_IN_SECONDS );
 
 		$deadline = microtime( true ) + max( 1.0, $budget );
+		// Someone is waiting on "Learn now": use the front page as last read
+		// rather than loading it now.
+		if ( 'now' === $why ) {
+			DFSEO_Content::pause_fetch( true );
+		}
 		$touched  = $this->learn_dirty( $deadline );
 		$complete = $this->learn_batch( $deadline );
+
+		// Read a few sitemap pages the way Google does (2.13.0). Background
+		// runs only: a click on "Learn now" should not wait on page loads.
+		if ( 'now' !== $why && class_exists( 'DFSEO_Live_Check' ) ) {
+			DFSEO_Live_Check::run( max( $deadline, microtime( true ) + 4.0 ) );
+		}
+		// Judge earlier changes against real search results, and read what
+		// people search for (2.14.0). Background runs only, not while paused.
+		if ( 'now' !== $why && 'off' !== $s['mode'] && class_exists( 'DFSEO_Brain_Results' ) ) {
+			DFSEO_Brain_Results::run( microtime( true ) + 8.0 );
+			DFSEO_Brain_Demand::refresh();
+			DFSEO_Brain_Demand::refresh_decay();
+		}
 
 		if ( $complete ) {
 			$this->think();
@@ -274,6 +351,9 @@ class DFSEO_Brain {
 		if ( 'autopilot' === $s['mode'] ) {
 			$this->act();
 		}
+		if ( class_exists( 'DFSEO_Brain_Report' ) ) {
+			DFSEO_Brain_Report::schedule(); // Back after a deactivation.
+		}
 
 		$state               = self::state();
 		$state['last_cycle'] = time();
@@ -281,6 +361,9 @@ class DFSEO_Brain {
 		update_option( self::OPT_STATE, $state, false );
 
 		delete_transient( self::LOCK );
+		if ( 'now' === $why ) {
+			DFSEO_Content::pause_fetch( false );
+		}
 
 		// Mid-pass: come back in a minute rather than wait an hour.
 		if ( ! $complete && ! wp_next_scheduled( self::CRON, array( 'continue' ) ) ) {
@@ -399,7 +482,7 @@ class DFSEO_Brain {
 					}
 					$post = get_post( (int) $id );
 					if ( $post instanceof WP_Post ) {
-						foreach ( DFSEO_Brain_Text::unique_words( $post ) as $w ) {
+						foreach ( DFSEO_Brain_Text::unique_words( self::readable_post( $post ) ) as $w ) {
 							$build['df'][ $w ] = ( $build['df'][ $w ] ?? 0 ) + 1;
 						}
 					}
@@ -459,23 +542,65 @@ class DFSEO_Brain {
 	 */
 	public function learn_post( int $post_id ): ?array {
 		$post = get_post( $post_id );
-		if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || ! in_array( $post->post_type, self::post_types(), true ) ) {
+		// Never a password-protected page (2.13.0): a description or keyword
+		// written from its words would publish what the password guards.
+		if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || '' !== (string) $post->post_password || ! in_array( $post->post_type, self::post_types(), true ) ) {
 			delete_post_meta( $post_id, self::META );
 			return null;
 		}
-		$hash = md5( $post->post_title . "\n" . $post->post_name . "\n" . $post->post_content . "\n" . $post->post_excerpt . "\n" . 'v3' );
+		$read = self::readable_post( $post );
+		$hash = md5( $read->post_title . "\n" . $read->post_name . "\n" . $read->post_content . "\n" . $read->post_excerpt . "\n" . 'v5' );
 		$old  = get_post_meta( $post_id, self::META, true );
 		if ( is_array( $old ) && ( $old['h'] ?? '' ) === $hash && isset( $old['p'] ) ) {
 			return $old;
 		}
-		$fp      = DFSEO_Brain_Text::fingerprint( $post );
-		$links   = $this->read_links( (string) $post->post_content, $post_id );
+		$fp      = DFSEO_Brain_Text::fingerprint( $read );
+		$links   = $this->read_links( (string) $read->post_content, $post_id );
 		$fp['h'] = $hash;
 		$fp['l'] = $links['to'];
-		$fp['b'] = $links['broken'];
+		// Broken links are only ever the ones in the editor: those are the
+		// ones the Brain can fix. A theme's own links are the theme's.
+		$fp['b'] = $read === $post ? $links['broken'] : $this->read_links( (string) $post->post_content, $post_id )['broken'];
+		// A sample of its five-word phrases, so DadsFam AI can tell when two
+		// pages say nearly the same thing (2.17.0). From the editor's text: a
+		// theme-built front page is the theme's, not the owner's words.
+		if ( class_exists( 'DFSEO_AI_Engine' ) ) {
+			list( $fp['k'], $fp['n'] ) = DFSEO_AI_Engine::sketch( (string) $post->post_content );
+			// And its most used words, so DadsFam AI can tell which pages are
+			// about the same thing even when they phrase it differently.
+			$fp['v'] = DFSEO_AI_Engine::word_bag( $read );
+		}
 		$fp['t'] = time();
 		update_post_meta( $post_id, self::META, $fp );
 		return $fp;
+	}
+
+	/**
+	 * The page as the Brain should read it.
+	 *
+	 * A front page laid out by the theme has little or nothing in the
+	 * editor, so the Brain learned nothing from the most important page on
+	 * the site: no phrases, no links to the pages it features, no keyword or
+	 * description ideas. It now reads the live front page instead (2.13.0),
+	 * the same way the score does. Every other page is read as stored.
+	 *
+	 * @param WP_Post $post The page.
+	 * @return WP_Post The same post, or a copy holding the live page's text.
+	 */
+	public static function readable_post( WP_Post $post ): WP_Post {
+		if ( DFSEO_Content::front_page_id() !== (int) $post->ID ) {
+			return $post;
+		}
+		if ( str_word_count( wp_strip_all_tags( (string) $post->post_content ) ) >= DFSEO_Content::FRONT_MIN_WORDS ) {
+			return $post;
+		}
+		$html = DFSEO_Content::front_page_html( true );
+		if ( '' === $html || str_word_count( wp_strip_all_tags( $html ) ) <= str_word_count( wp_strip_all_tags( (string) $post->post_content ) ) ) {
+			return $post;
+		}
+		$copy               = clone $post;
+		$copy->post_content = $html;
+		return $copy;
 	}
 
 	/**
@@ -614,12 +739,22 @@ class DFSEO_Brain {
 	 * @param int[] $only When given, only re-think these pages (after a save).
 	 */
 	public function think( array $only = array() ): void {
-		$this->slug_index = null; // Pages may have been added since the last think.
-		$model            = self::model();
-		$pages            = $this->load_pages();
-		$graph            = $only ? self::graph() : $this->build_graph( $pages );
-		$seo              = $this->load_seo_meta( array_keys( $pages ) );
-		$fb               = self::feedback();
+		$this->slug_index  = null; // Pages may have been added since the last think.
+		$this->ai_pages    = array();
+		$this->title_index = null;
+		if ( class_exists( 'DFSEO_AI_Writer' ) ) {
+			DFSEO_AI_Writer::reset();
+		}
+		$model = self::model();
+		$pages = $this->load_pages();
+		$graph = $only ? self::graph() : $this->build_graph( $pages );
+		$seo   = $this->load_seo_meta( array_keys( $pages ) );
+		$fb    = self::feedback();
+		// DadsFam AI learns from the whole site after each full pass: its map
+		// of ideas and topics, and what earns clicks here (2.17.0).
+		if ( ! $only && class_exists( 'DFSEO_AI_Engine' ) ) {
+			DFSEO_AI_Engine::learn( $pages, $graph, $model );
+		}
 
 		$taken = array();
 		foreach ( $seo as $pid => $m ) {
@@ -686,6 +821,40 @@ class DFSEO_Brain {
 			foreach ( $this->setting_proposals( $pages, $graph, $model, $taken ) as $p ) {
 				$queue[] = $p;
 			}
+			// Dead addresses people still visit, sent to the right page (2.15.0).
+			foreach ( $this->redirect_proposals() as $p ) {
+				$queue[] = $p;
+			}
+			// Links to the pages that need them, from pages that mention
+			// their keyword (2.15.0).
+			foreach ( $this->interlink_proposals( $pages, $graph, $seo ) as $p ) {
+				$queue[] = $p;
+			}
+			// Pages Google shows as often but fewer people click: a fresh
+			// description for what people search now (2.15.0). It replaces
+			// a plain "fill in the empty description" idea for the same page.
+			$decay = $this->decay_proposals( $seo );
+			if ( $decay ) {
+				$fresh = array_flip( array_map( 'intval', array_column( $decay, 'post' ) ) );
+				$queue = array_values(
+					array_filter(
+						$queue,
+						static function ( $p ) use ( $fresh ) {
+							return ! ( 'description' === $p['type'] && isset( $fresh[ (int) $p['post'] ] ) );
+						}
+					)
+				);
+				foreach ( $decay as $p ) {
+					$queue[] = $p;
+				}
+			}
+		}
+		// Changes real search results showed did harm, waiting for you to
+		// change them back (2.14.0).
+		if ( class_exists( 'DFSEO_Brain_Results' ) ) {
+			foreach ( DFSEO_Brain_Results::offers() as $p ) {
+				$queue[] = $p;
+			}
 		}
 
 		// Never suggest what you already turned down.
@@ -723,6 +892,17 @@ class DFSEO_Brain {
 		}
 		$state['last_think'] = time();
 		update_option( self::OPT_STATE, $state, false );
+	}
+
+	/**
+	 * Every learned page, for DadsFam AI outside the Brain's own cycle.
+	 *
+	 * @since 2.17.0
+	 *
+	 * @return array<int,array>
+	 */
+	public function learned_pages(): array {
+		return $this->load_pages();
 	}
 
 	/**
@@ -857,16 +1037,42 @@ class DFSEO_Brain {
 		if ( ! $post instanceof WP_Post ) {
 			return $out;
 		}
-		$weight = 1 + $rank / 100;
+		// Pages people see most in Google come first (2.14.0).
+		$weight = 1 + $rank / 100 + ( class_exists( 'DFSEO_Brain_Demand' ) ? log10( 1 + DFSEO_Brain_Demand::impressions_for( $pid ) ) / 2 : 0 );
 		if ( self::is_demo_content( $post ) ) {
 			return array(); // WordPress's own sample text: to delete, not to optimise.
 		}
-		$seo_ok = ! self::is_utility_page( $post, $meta ) && (int) ( $page['fp']['w'] ?? 0 ) >= 20;
+		// A log-in, account or messages page (2.17.0): offered to be kept out
+		// of Google, and given no keyword or description.
+		$app = 'page' === $post->post_type && class_exists( 'DFSEO_Content' ) ? ( DFSEO_Content::app_pages()[ $pid ] ?? null ) : null;
+		if ( $app && '1' !== (string) ( $meta['_dfseo_noindex'] ?? '' ) && ! self::noindexed_elsewhere( $pid ) ) {
+			$out[] = self::proposal(
+				'noindex',
+				$pid,
+				$title,
+				'_dfseo_noindex',
+				'',
+				'1',
+				(float) $app['confidence'],
+				(string) $app['why'],
+				5 * $weight,
+				array(
+					'show_before' => __( 'Shown in Google', 'dadsfam-seo' ),
+					'show_after'  => __( 'Kept out of Google (noindex); people can still open it', 'dadsfam-seo' ),
+				)
+			);
+		}
+		$seo_ok = ! self::is_utility_page( $post, $meta ) && ! $app && (int) ( $page['fp']['w'] ?? 0 ) >= 20;
 
-		// 1. Focus keyword.
-		$keyword = DFSEO_Analysis::normalise_text( trim( (string) ( $meta['_dfseo_focus_keyword'] ?? '' ) ) );
-		if ( '' === $keyword && $seo_ok ) {
+		// 1. Focus keyword. A short page people find by your name (Contact,
+		// the forum) still gets one: "dadsfam contact" (2.17.0).
+		$keyword  = DFSEO_Analysis::normalise_text( trim( (string) ( $meta['_dfseo_focus_keyword'] ?? '' ) ) );
+		$nav_page = ! $seo_ok && ! $app && ! self::is_utility_page( $post, $meta ) && class_exists( 'DFSEO_AI_Writer' ) && '' !== DFSEO_AI_Writer::nav_keyword( DFSEO_AI_Writer::page( $post ) );
+		if ( '' === $keyword && ( $seo_ok || $nav_page ) ) {
+			// What people really search for, when a source of searches is
+			// connected, beats a phrase picked from the text (2.14.0).
 			$rejected = (array) ( $fb['rejected'][ $pid ] ?? array() );
+			$demand   = class_exists( 'DFSEO_Brain_Demand' ) ? DFSEO_Brain_Demand::keyword_for( $pid, $post, $taken, $blocked, $rejected ) : null;
 			$ranked   = DFSEO_Brain_Text::rank_keyphrases( (array) $page['fp'], (array) $model['df'], (int) $model['docs'], $taken, (array) ( $fb['len_pref'] ?? array() ), $rejected, $brands );
 			// Never a keyword another page already targets, nor a piece of
 			// one ("south africa" when "south africa news today" is taken):
@@ -879,6 +1085,65 @@ class DFSEO_Brain {
 					}
 				)
 			);
+			// Never an everyday word on its own ("home", "page"), and only a
+			// real thing the page is about: not half a sentence ("uptime
+			// allows"), a describing word ("south african"), a piece of a
+			// name ("hosting vs") or something to do (2.17.0).
+			$ctx  = class_exists( 'DFSEO_AI_Writer' ) ? DFSEO_AI_Writer::page( $post ) : null;
+			$free = array_values(
+				array_filter(
+					$free,
+					static function ( $r ) use ( $ctx ) {
+						if ( class_exists( 'DFSEO_AI_Mind' ) && DFSEO_AI_Mind::weak_phrase( (string) $r['phrase'] ) ) {
+							return false;
+						}
+						return null === $ctx || DFSEO_AI_Writer::keyword_ok( (string) $r['phrase'], $ctx );
+					}
+				)
+			);
+			// A page people find by your name ("dadsfam contact") or your
+			// front page (your name), when the page itself offers nothing
+			// better than one everyday word.
+			$weak = ! $free || (float) $free[0]['confidence'] < 0.45 || false === strpos( (string) $free[0]['phrase'], ' ' );
+			if ( $weak && $ctx && ! $demand ) {
+				$nav = DFSEO_AI_Writer::nav_keyword( $ctx );
+				if ( '' === $nav && 'home' === $ctx['kind'] ) {
+					$nav = strtolower( trim( DFSEO_AI_Lang::normal( (string) DFSEO_AI_Writer::site_style()['brand'] ) ) );
+				}
+				// Only the exact phrase can be taken: "dadsfam" stays free for the
+				// front page when a product is called "DadsFam Backups PRO".
+				if ( '' !== $nav && ! isset( $taken[ $nav ] ) && ! in_array( $nav, $rejected, true ) ) {
+					array_unshift(
+						$free,
+						array(
+							'phrase'     => $nav,
+							'score'      => 1.0,
+							'confidence' => 0.72,
+							'reason'     => 'home' === $ctx['kind']
+								? __( 'Your name: the front page is where people who search for you should land.', 'dadsfam-seo' )
+								/* translators: %s: the keyword. */
+								: sprintf( __( 'People who already know you search your name with the page they want, like "%s".', 'dadsfam-seo' ), $nav ),
+						)
+					);
+				}
+			}
+			// A piece of a title that tells you to do something ("website to
+			// a new host" from "Moving Your Website to a New Host"): the whole
+			// task, the way people search it (2.17.0).
+			if ( $free && class_exists( 'DFSEO_AI_Writer' ) ) {
+				$task = DFSEO_AI_Writer::title_keyword( (string) $post->post_title, true );
+				if ( '' !== $task && $task !== $free[0]['phrase'] && ! isset( $blocked[ $task ] ) && ! isset( $taken[ $task ] ) && ! in_array( $task, $rejected, true ) && DFSEO_AI_Lang::uses( $task, $free[0]['phrase'] ) ) {
+					/* translators: %s: the keyword. */
+					$free[0] = array_merge(
+						$free[0],
+						array(
+							'phrase' => $task,
+							/* translators: %s: the keyword. */
+							'reason' => sprintf( __( 'The title says what the page helps people do, and people search for that as "%s".', 'dadsfam-seo' ), $task ),
+						)
+					);
+				}
+			}
 			// A single word only wins when no phrase from the page's own title
 			// that contains it comes close: "returns policy", not "policy".
 			if ( $free && false === strpos( $free[0]['phrase'], ' ' ) ) {
@@ -902,17 +1167,50 @@ class DFSEO_Brain {
 					}
 				}
 			}
-			if ( $free && $free[0]['confidence'] >= 0.45 ) {
+			if ( $demand ) {
+				$keyword = $demand['phrase'];
+				$alts    = array_slice( array_values( array_diff( array_column( $free, 'phrase' ), array( $keyword ) ) ), 0, 3 );
+				$out[]   = self::proposal(
+					'keyword',
+					$pid,
+					$title,
+					'_dfseo_focus_keyword',
+					'',
+					$keyword,
+					$demand['confidence'],
+					$demand['reason'],
+					9 * $weight,
+					array(
+						'alternatives' => $alts,
+						'from'         => 'search',
+					)
+				);
+			} elseif ( $free && $free[0]['confidence'] >= 0.45 ) {
 				$best    = $free[0];
 				$keyword = $best['phrase'];
 				$out[]   = self::proposal( 'keyword', $pid, $title, '_dfseo_focus_keyword', '', $best['phrase'], $best['confidence'], $best['reason'], 9 * $weight, array( 'alternatives' => array_slice( array_column( $free, 'phrase' ), 1, 3 ) ) );
 			}
 		}
 
-		// 2. Meta description.
-		if ( '' === trim( (string) ( $meta['_dfseo_meta_desc'] ?? '' ) ) && $seo_ok ) {
-			$desc = DFSEO_Brain_Text::write_description( $post, $keyword );
-			if ( $desc ) {
+		// 2. Meta description. Not for the front page when the Homepage
+		// Description setting is filled in: a description on the page itself
+		// would replace the one written for the homepage (2.13.0).
+		$home_desc_set = DFSEO_Content::front_page_id() === $pid && '' !== trim( (string) get_option( 'dfseo_home_description', '' ) );
+		// A page where the Brain's descriptions twice cost clicks is left to
+		// Google's own snippet (2.14.0).
+		$desc_missed = class_exists( 'DFSEO_Brain_Results' ) && DFSEO_Brain_Results::is_blocked( $pid, 'description' );
+		if ( '' === trim( (string) ( $meta['_dfseo_meta_desc'] ?? '' ) ) && $seo_ok && ! $home_desc_set && ! $desc_missed ) {
+			// DadsFam AI writes it from the page's own sentences, scored by
+			// what earned clicks on this site (2.17.0). A developer's own
+			// writer (the dfseo_brain_ai_text filter) comes first.
+			$ai   = self::ai_text( 'description', $pid, $pid, $keyword, '' );
+			$own  = $ai ? null : $this->ai_description( $post, $keyword );
+			$desc = $ai || $own ? null : DFSEO_Brain_Text::write_description( self::readable_post( $post ), $keyword, class_exists( 'DFSEO_Brain_Results' ) ? DFSEO_Brain_Results::style_weights() : array() );
+			if ( $ai ) {
+				$out[] = self::proposal( 'description', $pid, $title, '_dfseo_meta_desc', '', $ai['text'], $ai['confidence'], $ai['reason'], 8 * $weight, array( 'origin' => 'ai' ) );
+			} elseif ( $own ) {
+				$out[] = self::proposal( 'description', $pid, $title, '_dfseo_meta_desc', '', $own['text'], $own['confidence'], $own['why'], 8 * $weight, array( 'origin' => 'ai' ) );
+			} elseif ( $desc ) {
 				$len = function_exists( 'mb_strlen' ) ? mb_strlen( $desc['text'] ) : strlen( $desc['text'] );
 				$why = '' !== $keyword && false !== strpos( DFSEO_Analysis::normalise_text( $desc['text'] ), $keyword )
 					/* translators: %d: number of characters. */
@@ -920,6 +1218,16 @@ class DFSEO_Brain {
 					/* translators: %d: number of characters. */
 					: sprintf( __( 'Taken word for word from your own page and %d characters long — the length Google shows in full.', 'dadsfam-seo' ), $len );
 				$out[] = self::proposal( 'description', $pid, $title, '_dfseo_meta_desc', '', $desc['text'], $desc['confidence'], $why, 8 * $weight );
+			}
+		}
+
+		// 2b. SEO title (2.17.0): only where the title is a problem — cut off
+		// in Google, the same as another page's, missing the focus keyword,
+		// or not saying what people search — and never one you wrote.
+		if ( $seo_ok ) {
+			$t = $this->title_proposal( $post, $pid, $title, DFSEO_Analysis::normalise_text( trim( (string) ( $meta['_dfseo_focus_keyword'] ?? '' ) ) ), $meta, $graph, $weight );
+			if ( $t ) {
+				$out[] = $t;
 			}
 		}
 
@@ -965,6 +1273,36 @@ class DFSEO_Brain {
 			$current = trim( (string) get_post_meta( $att, '_wp_attachment_image_alt', true ) );
 			$machine = '' !== $current && self::is_machine_alt( (int) $att, $current );
 			if ( '' !== $current && ! $machine ) {
+				continue;
+			}
+			// DadsFam AI (2.17.0): the logo, a decoration, the caption, what
+			// the camera saved in the picture, the product and its variation,
+			// the caption under it, the heading above it. A developer's own
+			// writer (the dfseo_brain_ai_text filter) comes first.
+			$ai = self::ai_text( 'alt', (int) $att, $pid, '', '' );
+			if ( ! $ai && class_exists( 'DFSEO_AI_Writer' ) ) {
+				$w = DFSEO_AI_Writer::alt( (int) $att, $post );
+				if ( $w && ! ( $machine && 'file' === $w['from'] ) ) {
+					$ai = array(
+						'text'       => (string) $w['text'],
+						'confidence' => (float) $w['confidence'],
+						'reason'     => (string) $w['why'],
+						'decorative' => ! empty( $w['decorative'] ),
+					);
+				}
+			}
+			if ( $ai && ! empty( $ai['decorative'] ) ) {
+				continue; // Decoration only: no alt text is right for it.
+			}
+			if ( $ai && '' !== $ai['text'] && ( ! $machine || 0 !== strcasecmp( $ai['text'], $current ) ) ) {
+				$why_ai = $machine
+					/* translators: %s: the current alt text, made from the file name. */
+					? sprintf( __( 'The current alt text was filled in automatically from the file name ("%s").', 'dadsfam-seo' ), $current ) . ' ' . $ai['reason']
+					: $ai['reason'];
+				$p           = self::proposal( 'alt', (int) $att, $title, '_wp_attachment_image_alt', $machine ? $current : '', $ai['text'], $ai['confidence'], $why_ai, 3 * $weight, array( 'origin' => 'ai' ) );
+				$p['target'] = 'attachment';
+				$p['page']   = $pid;
+				$out[]       = $p;
 				continue;
 			}
 			if ( 'content' === $context && null === $vocab ) {
@@ -1123,12 +1461,249 @@ class DFSEO_Brain {
 		if ( '1' === (string) ( $meta['_dfseo_noindex'] ?? get_post_meta( $post->ID, '_dfseo_noindex', true ) ) ) {
 			return true;
 		}
-		if ( 'page' === $post->post_type && function_exists( 'wc_get_page_id' ) ) {
-			foreach ( array( 'cart', 'checkout', 'myaccount' ) as $wc_page ) {
-				if ( (int) wc_get_page_id( $wc_page ) === (int) $post->ID ) {
+		// The shop's cart, checkout and account pages, and (2.13.0) pages the
+		// live index check found telling Google "noindex" from somewhere else
+		// (a theme, a membership or forum plugin), or moved, or gone.
+		return in_array( (int) $post->ID, DFSEO_Content::hidden_ids(), true );
+	}
+
+	/**
+	 * Is a page already kept out of Google by something else: WooCommerce
+	 * (its cart, checkout and account pages), or a noindex the live check
+	 * found on the page?
+	 *
+	 * @param int $pid Page.
+	 * @return bool
+	 */
+	private static function noindexed_elsewhere( int $pid ): bool {
+		if ( function_exists( 'wc_get_page_id' ) ) {
+			foreach ( array( 'cart', 'checkout', 'myaccount' ) as $wc ) {
+				if ( (int) wc_get_page_id( $wc ) === $pid ) {
 					return true;
 				}
 			}
+		}
+		return class_exists( 'DFSEO_Live_Check' ) && in_array( $pid, array_map( 'intval', DFSEO_Live_Check::excluded_ids() ), true );
+	}
+
+	/**
+	 * DadsFam AI's description for a page, with how sure it is (2.17.0).
+	 *
+	 * @param WP_Post $post    The page.
+	 * @param string  $keyword Focus keyword (saved, or the one being proposed).
+	 * @return array{text:string,confidence:float,why:string}|null
+	 */
+	private function ai_description( WP_Post $post, string $keyword ): ?array {
+		if ( ! class_exists( 'DFSEO_AI_Writer' ) ) {
+			return null;
+		}
+		$list = DFSEO_AI_Writer::descriptions( $post, 1, $keyword );
+		if ( ! $list ) {
+			return null;
+		}
+		$d      = $list[0];
+		$has_kw = '' === $keyword || false !== strpos( DFSEO_Analysis::normalise_text( $d['text'] ), $keyword );
+		switch ( $d['source'] ) {
+			case 'excerpt':
+				$conf = 0.9;
+				break;
+			case 'tight':
+				$conf = 0.72;
+				break;
+			case 'product':
+				$conf = 0.82;
+				break;
+			default:
+				$conf = $d['len'] >= 120 ? ( $has_kw ? 0.88 : 0.8 ) : 0.7;
+		}
+		if ( ! preg_match( '/[.!?]["\')\]]*$/u', $d['text'] ) ) {
+			$conf = min( $conf, 0.65 );
+		}
+		return array(
+			'text'       => (string) $d['text'],
+			'confidence' => $conf,
+			'why'        => (string) $d['why'],
+		);
+	}
+
+	/**
+	 * Every page's title as Google shows it, for this think.
+	 *
+	 * @return array<int,string>
+	 */
+	private function title_index(): array {
+		if ( null === $this->title_index ) {
+			$this->title_index = class_exists( 'DFSEO_AI_Writer' ) ? DFSEO_AI_Writer::all_titles() : array();
+		}
+		return $this->title_index;
+	}
+
+	/**
+	 * Is a value one the Brain itself wrote (and nobody changed since)?
+	 *
+	 * @param int    $pid   Page.
+	 * @param string $key   Field.
+	 * @param string $value Value now.
+	 * @return bool
+	 */
+	private function is_own_change( int $pid, string $key, string $value ): bool {
+		foreach ( array_reverse( self::journal() ) as $e ) {
+			if ( (int) $e['object'] !== $pid || (string) $e['key'] !== $key ) {
+				continue;
+			}
+			// The latest change to the field decides: one of the Brain's own
+			// fixes, still exactly as it made it. A value you chose in the AI
+			// assistant (ai_title, ai_description) is yours.
+			return empty( $e['undone'] ) && (string) $e['after'] === $value && in_array( (string) $e['type'], array( 'title', 'description' ), true );
+		}
+		return false;
+	}
+
+	/**
+	 * An SEO title for a page whose title is a problem (2.17.0): cut off in
+	 * Google, the same as another page's, missing the focus keyword the page
+	 * is about, not saying what people search to find it, or so short that
+	 * most of the line Google gives it stays empty. Never one you wrote,
+	 * never the homepage (it has its own setting).
+	 *
+	 * @param WP_Post $post    The page.
+	 * @param int     $pid     Page ID.
+	 * @param string  $label   Page title, for people.
+	 * @param string  $keyword Saved focus keyword, normalised.
+	 * @param array   $meta    SEO fields.
+	 * @param array   $graph   Brain graph.
+	 * @param float   $weight  Priority weight.
+	 * @return array|null
+	 */
+	private function title_proposal( WP_Post $post, int $pid, string $label, string $keyword, array $meta, array $graph, float $weight ): ?array {
+		if ( ! class_exists( 'DFSEO_AI_Writer' ) || DFSEO_Content::front_page_id() === $pid ) {
+			return null;
+		}
+		if ( class_exists( 'DFSEO_Brain_Results' ) && DFSEO_Brain_Results::is_blocked( $pid, 'title' ) ) {
+			return null; // Twice it cost clicks here: Google's own choice stays.
+		}
+		$raw = trim( (string) ( $meta['_dfseo_title'] ?? '' ) );
+		if ( '' !== $raw && ! $this->is_own_change( $pid, '_dfseo_title', $raw ) ) {
+			return null; // Yours.
+		}
+		$now     = DFSEO_AI_Writer::effective_title( $post );
+		$px      = DFSEO_AI_Lang::px( $now );
+		$key     = DFSEO_Analysis::normalise_text( $now );
+		$problem = '';
+		$detail  = '';
+		$query   = '';
+		if ( $px > 600 ) {
+			$problem = 'long';
+			/* translators: %d: width in pixels. */
+			$detail = sprintf( __( 'Google cuts this title off: it is %d pixels wide and only about 580 fit, so people see "…" where it should say what the page is.', 'dadsfam-seo' ), $px );
+		}
+		if ( '' === $problem ) {
+			foreach ( $this->title_index() as $other => $t ) {
+				if ( (int) $other !== $pid && $t === $key ) {
+					if ( (int) ( $graph[ $pid ][0] ?? 0 ) <= (int) ( $graph[ $other ][0] ?? 0 ) ) {
+						$problem = 'duplicate';
+						/* translators: %s: the other page's title. */
+						$detail = sprintf( __( 'Another page, "%s", goes out with exactly the same title, so in Google the two look like one page and neither shows well.', 'dadsfam-seo' ), html_entity_decode( wp_strip_all_tags( get_the_title( (int) $other ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+					}
+					break;
+				}
+			}
+		}
+		$ctx = DFSEO_AI_Writer::page( $post );
+		if ( '' === $problem && '' !== $keyword && ! DFSEO_AI_Lang::uses( $now, $keyword ) && DFSEO_AI_Writer::on_page( $keyword, $ctx ) ) {
+			$problem = 'keyword';
+			/* translators: %s: focus keyword. */
+			$detail = sprintf( __( 'The title does not say "%s", the focus keyword this page is about — the first place Google and people look for it.', 'dadsfam-seo' ), $keyword );
+		}
+		if ( '' === $problem && $ctx['queries'] ) {
+			$pull  = DFSEO_AI_Learn::data()['pages'][ $pid ][0] ?? null;
+			$brand = array();
+			foreach ( DFSEO_AI_Lang::stems_of( (string) get_bloginfo( 'name' ) ) as $b ) {
+				$brand[ $b ] = true;
+			}
+			foreach ( $ctx['queries'] as $q ) {
+				if ( (int) $q['impressions'] < 100 || (float) $q['position'] > 15 || count( DFSEO_AI_Lang::words( (string) $q['query'] ) ) < 2 || DFSEO_AI_Learn::is_brand( (string) $q['query'], $brand ) ) {
+					continue;
+				}
+				if ( ! DFSEO_AI_Lang::uses( $now, (string) $q['query'] ) && ( null === $pull || (float) $pull < 0 ) && DFSEO_AI_Writer::on_page( (string) $q['query'], $ctx ) ) {
+					$problem = 'search';
+					$query   = (string) $q['query'];
+					$detail  = sprintf(
+						/* translators: 1: search, 2: times shown, 3: position. */
+						__( 'People find this page by searching "%1$s" (shown %2$s times in four weeks, at position %3$s), but the title does not say it, so fewer of them click.', 'dadsfam-seo' ),
+						$query,
+						number_format_i18n( (int) $q['impressions'] ),
+						number_format_i18n( (float) $q['position'], 1 )
+					);
+				}
+				break;
+			}
+		}
+		// A short title: Google shows 60 characters, it fills 25. Only when
+		// DadsFam AI can say more from the page itself (2.17.0).
+		if ( '' === $problem && DFSEO_AI_Lang::len( $now ) < 40 && '' === DFSEO_AI_Writer::nav_keyword( $ctx ) ) {
+			$problem = 'short';
+			$detail  = sprintf(
+				/* translators: 1: the title Google shows now, 2: its length in characters. */
+				__( 'Google shows "%1$s": %2$d characters where about 60 fit. The rest of the line can say what the page gives people.', 'dadsfam-seo' ),
+				$now,
+				DFSEO_AI_Lang::len( $now )
+			);
+		}
+		if ( '' === $problem ) {
+			return null;
+		}
+		foreach ( DFSEO_AI_Writer::titles( $post, 5, $keyword ) as $c ) {
+			if ( DFSEO_Analysis::normalise_text( $c['title'] ) === $key ) {
+				continue;
+			}
+			if ( ( 'keyword' === $problem && ! DFSEO_AI_Lang::uses( $c['title'], $keyword ) ) || ( 'search' === $problem && ! DFSEO_AI_Lang::uses( $c['title'], $query ) ) ) {
+				continue;
+			}
+			if ( 'short' === $problem && ! in_array( $c['pattern'], array( 'covers', 'question_plus', 'offer', 'recipe_time', 'compare' ), true ) ) {
+				continue; // Only a title that says more than the page's name.
+			}
+			if ( 'short' === $problem && $this->loses_search( $ctx, $now, (string) $c['title'] ) ) {
+				continue; // Never lose the words people already find it by.
+			}
+			$strong = in_array( $c['pattern'], array( 'keyword', 'keyword_first', 'search_first', 'question', 'local', 'steps', 'howto' ), true );
+			$conf   = in_array( $problem, array( 'keyword', 'search' ), true ) ? ( $strong ? 0.86 : 0.8 ) : ( 'short' === $problem ? 0.74 : 0.82 );
+			return self::proposal(
+				'title',
+				$pid,
+				$label,
+				'_dfseo_title',
+				$raw,
+				(string) $c['value'],
+				$conf,
+				$detail . ' ' . $c['why'],
+				( 'search' === $problem ? 8.5 : ( 'short' === $problem ? 4.0 : 6.5 ) ) * $weight,
+				array(
+					'origin'      => 'ai',
+					'problem'     => $problem,
+					'show_before' => $now,
+					'show_after'  => (string) $c['title'],
+				)
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * Would a new title drop the words of the search people find the page by
+	 * most ("spf dkim dmarc explained")?
+	 *
+	 * @param array  $ctx   Page context.
+	 * @param string $now   The title now.
+	 * @param string $fresh The new title.
+	 * @return bool
+	 */
+	private function loses_search( array $ctx, string $now, string $fresh ): bool {
+		foreach ( (array) $ctx['queries'] as $q ) {
+			if ( (int) $q['impressions'] < 20 ) {
+				continue;
+			}
+			return DFSEO_AI_Lang::uses( $now, (string) $q['query'] ) && ! DFSEO_AI_Lang::uses( $fresh, (string) $q['query'] );
 		}
 		return false;
 	}
@@ -1143,7 +1718,7 @@ class DFSEO_Brain {
 	public static function editor_hint( int $post_id ): void {
 		$rows = array();
 		foreach ( self::queue() as $p ) {
-			if ( (int) $p['post'] !== $post_id || ! in_array( $p['type'], array( 'keyword', 'description' ), true ) ) {
+			if ( (int) $p['post'] !== $post_id || ! in_array( $p['type'], array( 'keyword', 'description', 'title' ), true ) ) {
 				continue;
 			}
 			$rows[ $p['type'] ] = $p;
@@ -1153,6 +1728,7 @@ class DFSEO_Brain {
 		}
 		$targets = array(
 			'keyword'     => array( '#dfseo_focus_keyword', __( 'Focus keyword', 'dadsfam-seo' ) ),
+			'title'       => array( '#dfseo_title', __( 'SEO title', 'dadsfam-seo' ) ),
 			'description' => array( '#dfseo_meta_desc', __( 'Meta description', 'dadsfam-seo' ) ),
 		);
 		echo '<div class="dfb-hint" role="note"><div class="dfb-hint-head"><span class="dfb-hint-dot" aria-hidden="true"></span><strong>' . esc_html__( 'The SEO Brain suggests', 'dadsfam-seo' ) . '</strong><a href="' . esc_url( admin_url( 'admin.php?page=dfseo-brain' ) ) . '">' . esc_html__( 'Why?', 'dadsfam-seo' ) . '</a></div>';
@@ -1160,8 +1736,9 @@ class DFSEO_Brain {
 			if ( empty( $rows[ $type ] ) ) {
 				continue;
 			}
-			$p = $rows[ $type ];
-			echo '<div class="dfb-hint-row"><span class="dfb-hint-label">' . esc_html( $t[1] ) . '</span><span class="dfb-hint-value">' . esc_html( $p['after'] ) . '</span>';
+			$p     = $rows[ $type ];
+			$shown = 'title' === $type && ! empty( $p['show_after'] ) ? (string) $p['show_after'] : (string) $p['after'];
+			echo '<div class="dfb-hint-row"><span class="dfb-hint-label">' . esc_html( $t[1] ) . '</span><span class="dfb-hint-value">' . esc_html( $shown ) . '</span>';
 			echo '<button type="button" class="button button-small dfb-use" data-target="' . esc_attr( $t[0] ) . '" data-value="' . esc_attr( $p['after'] ) . '">' . esc_html__( 'Use it', 'dadsfam-seo' ) . '</button></div>';
 		}
 		echo '<p class="dfb-hint-note">' . esc_html__( 'Fills the field for you to check. Nothing changes until you save the page.', 'dadsfam-seo' ) . '</p></div>';
@@ -1302,7 +1879,7 @@ class DFSEO_Brain {
 	 */
 	private function setting_proposals( array $pages, array $graph, array $model, array $taken = array() ): array {
 		$out  = array();
-		$name = trim( wp_strip_all_tags( (string) get_bloginfo( 'name' ) ) );
+		$name = trim( html_entity_decode( wp_strip_all_tags( (string) get_bloginfo( 'name' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 		$logo = '';
 		$cl   = (int) get_theme_mod( 'custom_logo' );
 		if ( $cl ) {
@@ -1336,7 +1913,19 @@ class DFSEO_Brain {
 				}
 			);
 			$topics = array();
-			foreach ( array_keys( $by_rank ) as $rank_pid ) {
+			// DadsFam AI's topics first: the groups of pages the site is
+			// really about, as the pages themselves write them (2.17.0).
+			foreach ( class_exists( 'DFSEO_AI_Mind' ) ? DFSEO_AI_Mind::topics() : array() as $t ) {
+				$label = DFSEO_AI_Lang::lower_first( (string) $t['label'], (string) $t['label'] . ' ' . $name );
+				if ( (int) $t['size'] < 2 || in_array( $label, $topics, true ) || DFSEO_AI_Mind::weak_phrase( strtolower( $label ) ) ) {
+					continue;
+				}
+				$topics[] = $label;
+				if ( count( $topics ) >= 4 ) {
+					break;
+				}
+			}
+			foreach ( $topics ? array() : array_keys( $by_rank ) as $rank_pid ) {
 				$kw = $kw_of[ (int) $rank_pid ] ?? '';
 				if ( '' === $kw || false === strpos( $kw, ' ' ) || in_array( $kw, $topics, true ) ) {
 					continue;
@@ -1350,7 +1939,7 @@ class DFSEO_Brain {
 					break;
 				}
 			}
-			$tag     = trim( wp_strip_all_tags( (string) get_bloginfo( 'description' ) ) );
+			$tag     = trim( html_entity_decode( wp_strip_all_tags( (string) get_bloginfo( 'description' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 			$summary = $name . ( '' !== $tag ? ': ' . rtrim( $tag, '.' ) . '.' : '.' );
 			if ( $topics ) {
 				/* translators: %s: comma-separated topics the site covers. */
@@ -1358,9 +1947,93 @@ class DFSEO_Brain {
 			}
 			// 0.65: below Autopilot's bar on purpose. What AI assistants are told
 			// your site is about is yours to approve.
-			$out[] = self::proposal( 'setting', 0, __( 'Site summary for AI assistants (llms.txt)', 'dadsfam-seo' ), 'dfseo_geo_llms_summary', '', $summary, 0.65, __( 'AI assistants read llms.txt to learn what your site is. This summary is built from your site title, tagline and the topics your pages cover most.', 'dadsfam-seo' ), 5 );
+			$out[] = self::proposal( 'setting', 0, __( 'Site summary for AI assistants (llms.txt)', 'dadsfam-seo' ), 'dfseo_geo_llms_summary', '', $summary, 0.65, __( 'AI assistants read llms.txt to learn what your site is. This summary is built from your site title, tagline and the topics DadsFam AI found your pages are about, biggest first.', 'dadsfam-seo' ), 5 );
+		}
+
+		// Thin tag pages (2.13.0). When tags holding one item or none outnumber
+		// the real pages, keeping them out of search is the fix: they also
+		// leave the sitemap, and visitors can still use them. Reversible, and
+		// confident enough for Autopilot.
+		if ( ! DFSEO_Content::tags_noindexed() && DFSEO_Content::tag_taxonomies() ) {
+			$tags = DFSEO_Content::thin_tag_counts();
+			$real = DFSEO_Content::real_content_count();
+			if ( $tags['thin'] >= 10 && $tags['thin'] > $real ) {
+				$out[] = self::proposal(
+					'setting',
+					0,
+					__( 'Keep thin tag pages out of Google', 'dadsfam-seo' ),
+					'dfseo_noindex_tags',
+					(string) get_option( 'dfseo_noindex_tags', '' ),
+					'1',
+					$tags['thin'] > 2 * max( 1, $real ) ? 0.85 : 0.75,
+					sprintf(
+						/* translators: 1: tag pages with one item or none, 2: real pages. */
+						__( '%1$s of your tag pages hold one item or none — more than your %2$s real pages — so most of what Google finds here is near-empty. This tells Google "noindex, follow" on tag pages and takes them out of your sitemap. Visitors can still use them, and Undo puts it back.', 'dadsfam-seo' ),
+						number_format_i18n( (int) $tags['thin'] ),
+						number_format_i18n( $real )
+					),
+					8
+				);
+			}
+		}
+
+		// A homepage title that is only the site's name (2.13.0). It is your
+		// most valuable title, so the suggestion waits for you (0.65).
+		$home = DFSEO_Meta::home_title_state();
+		if ( $home['is_site_name'] && 'page' !== $home['source'] && '' !== $name ) {
+			$suggest = $this->home_title_suggestion( $name, $taken );
+			if ( '' !== $suggest ) {
+				$out[] = self::proposal(
+					'setting',
+					0,
+					__( 'Homepage title in Google', 'dadsfam-seo' ),
+					'dfseo_home_title',
+					(string) get_option( 'dfseo_home_title', '' ),
+					$suggest,
+					0.65,
+					__( 'Your homepage title is only your name, so Google learns nothing from it about what you do. This puts what your homepage is about first and your name last — the shape that ranks.', 'dadsfam-seo' ),
+					7
+				);
+			}
 		}
 		return $out;
+	}
+
+	/**
+	 * A homepage title: what the homepage is about first, the name last.
+	 *
+	 * Built from the front page's focus keyword (or the keyword the Brain is
+	 * proposing for it), written the way the page itself writes those words;
+	 * failing that, from the site's tagline. Never longer than 60 characters.
+	 *
+	 * @param string $name  Site name.
+	 * @param array  $taken Keyword => post ID, proposals included.
+	 * @return string '' when there is nothing good to suggest.
+	 */
+	private function home_title_suggestion( string $name, array $taken ): string {
+		$front = DFSEO_Content::front_page_id();
+		$kw    = $front ? DFSEO_Analysis::normalise_text( trim( (string) get_post_meta( $front, '_dfseo_focus_keyword', true ) ) ) : '';
+		if ( '' === $kw && $front ) {
+			$found = array_search( $front, $taken, true );
+			$kw    = false !== $found ? (string) $found : '';
+		}
+		$sep = ' | ';
+		if ( '' !== $kw && ! DFSEO_Meta::says_only_site_name( $kw, $name ) ) {
+			$post = $front ? get_post( $front ) : null;
+			$text = $post instanceof WP_Post ? self::readable_post( $post )->post_content . ' ' . $post->post_title : '';
+			$lead = DFSEO_Brain_Text::title_case_from( $kw, $text );
+			$full = $lead . $sep . $name;
+			if ( mb_strlen( $full ) <= 60 ) {
+				return $full;
+			}
+			return mb_strlen( $lead ) <= 60 ? $lead : '';
+		}
+		$tag = trim( html_entity_decode( wp_strip_all_tags( (string) get_bloginfo( 'description' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		if ( '' !== $tag && false === stripos( $tag, 'Just another WordPress site' ) && ! DFSEO_Meta::says_only_site_name( $tag, $name ) ) {
+			$full = rtrim( $tag, '. ' ) . $sep . $name;
+			return mb_strlen( $full ) <= 60 ? $full : '';
+		}
+		return '';
 	}
 
 	/**
@@ -1373,12 +2046,19 @@ class DFSEO_Brain {
 	 * @return array
 	 */
 	private function insights( array $pages, array $graph, array $seo, array $model ): array {
+		// The site's topics as DadsFam AI grouped its pages (2.17.0); the
+		// commonest phrases before it has.
 		$topics = array();
-		foreach ( (array) $model['df'] as $phrase => $n ) {
-			if ( false !== strpos( (string) $phrase, ' ' ) ) {
-				$topics[] = array( (string) $phrase, (int) $n );
-				if ( count( $topics ) >= 12 ) {
-					break;
+		foreach ( class_exists( 'DFSEO_AI_Mind' ) ? array_slice( DFSEO_AI_Mind::topics(), 0, 12 ) : array() as $t ) {
+			$topics[] = array( (string) $t['label'], (int) $t['size'] );
+		}
+		if ( ! $topics ) {
+			foreach ( (array) $model['df'] as $phrase => $n ) {
+				if ( false !== strpos( (string) $phrase, ' ' ) ) {
+					$topics[] = array( (string) $phrase, (int) $n );
+					if ( count( $topics ) >= 12 ) {
+						break;
+					}
 				}
 			}
 		}
@@ -1397,8 +2077,9 @@ class DFSEO_Brain {
 		$front   = (int) get_option( 'page_on_front' );
 		$blog    = (int) get_option( 'page_for_posts' );
 		$orphans = array();
+		$hidden  = array_flip( array_merge( DFSEO_Content::hidden_ids(), array_keys( DFSEO_Content::app_pages() ) ) );
 		foreach ( $pages as $id => $p ) {
-			if ( $id === $front || $id === $blog || '1' === ( $seo[ $id ]['_dfseo_noindex'] ?? '' ) ) {
+			if ( $id === $front || $id === $blog || '1' === ( $seo[ $id ]['_dfseo_noindex'] ?? '' ) || isset( $hidden[ (int) $id ] ) ) {
 				continue;
 			}
 			if ( 0 === (int) ( $graph[ $id ][1] ?? 0 ) ) {
@@ -1408,13 +2089,22 @@ class DFSEO_Brain {
 		$orphan_rows = array();
 		foreach ( array_slice( $orphans, 0, 8 ) as $id ) {
 			$sources = array();
-			foreach ( $pages as $other => $p ) {
-				if ( $other === $id ) {
-					continue;
+			// The pages most like it, by DadsFam AI's map of ideas (2.17.0).
+			$near = class_exists( 'DFSEO_AI_Mind' ) ? DFSEO_AI_Mind::similar_pages( (int) $id, 6 ) : array();
+			foreach ( $near as $other => $sim ) {
+				if ( (int) $other !== (int) $id && isset( $pages[ $other ] ) ) {
+					$sources[ (int) $other ] = $sim * ( 1 + (int) ( $graph[ $other ][0] ?? 0 ) / 100 );
 				}
-				$sim = DFSEO_Brain_Text::similarity( (array) $pages[ $id ]['fp']['p'], (array) $p['fp']['p'] );
-				if ( $sim > 0.02 ) {
-					$sources[ $other ] = $sim * ( 1 + (int) ( $graph[ $other ][0] ?? 0 ) / 100 );
+			}
+			if ( ! $sources ) {
+				foreach ( $pages as $other => $p ) {
+					if ( $other === $id ) {
+						continue;
+					}
+					$sim = DFSEO_Brain_Text::similarity( (array) $pages[ $id ]['fp']['p'], (array) $p['fp']['p'] );
+					if ( $sim > 0.02 ) {
+						$sources[ $other ] = $sim * ( 1 + (int) ( $graph[ $other ][0] ?? 0 ) / 100 );
+					}
 				}
 			}
 			arsort( $sources );
@@ -1435,9 +2125,40 @@ class DFSEO_Brain {
 		$cannibal = array();
 		foreach ( $by_kw as $k => $ids ) {
 			if ( count( $ids ) > 1 ) {
+				// Which page keeps the keyword (the one Google shows most, then
+				// the one your links say matters most), and a keyword of its
+				// own for each of the others, from DadsFam AI (2.17.0).
+				usort(
+					$ids,
+					static function ( $a, $b ) use ( $graph ) {
+						$ia = class_exists( 'DFSEO_Brain_Demand' ) ? DFSEO_Brain_Demand::impressions_for( (int) $a ) : 0;
+						$ib = class_exists( 'DFSEO_Brain_Demand' ) ? DFSEO_Brain_Demand::impressions_for( (int) $b ) : 0;
+						return array( $ib, (int) ( $graph[ $b ][0] ?? 0 ) ) <=> array( $ia, (int) ( $graph[ $a ][0] ?? 0 ) );
+					}
+				);
+				$instead = array();
+				if ( class_exists( 'DFSEO_AI_Writer' ) && count( $cannibal ) < 8 ) {
+					foreach ( array_slice( $ids, 1, 4 ) as $other ) {
+						$post = get_post( (int) $other );
+						if ( ! $post instanceof WP_Post ) {
+							continue;
+						}
+						foreach ( DFSEO_AI_Writer::keywords( $post, 4 ) as $idea ) {
+							if ( empty( $idea['taken'] ) && $idea['phrase'] !== $k ) {
+								$instead[] = array(
+									'id'      => (int) $other,
+									'keyword' => (string) $idea['phrase'],
+								);
+								break;
+							}
+						}
+					}
+				}
 				$cannibal[] = array(
 					'keyword' => $k,
 					'ids'     => array_slice( $ids, 0, 6 ),
+					'keep'    => (int) $ids[0],
+					'instead' => $instead,
 				);
 			}
 		}
@@ -1459,15 +2180,18 @@ class DFSEO_Brain {
 		);
 
 		return array(
-			'topics'     => $topics,
-			'top_pages'  => $top,
-			'orphans'    => $orphan_rows,
-			'orphan_n'   => count( $orphans ),
-			'cannibal'   => array_slice( $cannibal, 0, 8 ),
-			'dupe_descs' => array_slice( $dupes, 0, 8 ),
-			'pages'      => count( $pages ),
-			'vocab'      => count( (array) $model['df'] ),
-			'words'      => array_sum(
+			'topics'      => $topics,
+			'top_pages'   => $top,
+			'orphans'     => $orphan_rows,
+			'orphan_n'    => count( $orphans ),
+			'cannibal'    => array_slice( $cannibal, 0, 8 ),
+			'dupe_descs'  => array_slice( $dupes, 0, 8 ),
+			'dupe_titles' => $this->duplicate_titles( $pages, $seo ),
+			'near_dupes'  => class_exists( 'DFSEO_AI_Engine' ) ? DFSEO_AI_Engine::near_duplicates( 6, $pages, $graph ) : array(),
+			'ai'          => $this->ai_insights(),
+			'pages'       => count( $pages ),
+			'vocab'       => count( (array) $model['df'] ),
+			'words'       => array_sum(
 				array_map(
 					static function ( $p ) {
 						return (int) ( $p['fp']['w'] ?? 0 );
@@ -1475,6 +2199,32 @@ class DFSEO_Brain {
 					$pages
 				)
 			),
+		);
+	}
+
+	/**
+	 * What DadsFam AI knows about the whole site, for the Brain's screen
+	 * (2.17.0): its map of ideas, topics and how well each links to its
+	 * main page, what works on this site, and the gaps.
+	 *
+	 * @return array
+	 */
+	private function ai_insights(): array {
+		if ( ! class_exists( 'DFSEO_AI_Engine' ) ) {
+			return array();
+		}
+		$status = DFSEO_AI_Engine::status();
+		return array(
+			'mind'   => $status['mind'],
+			'topics' => array_slice( $status['topics'], 0, 8 ),
+			'works'  => DFSEO_AI_Learn::what_works( 3 ),
+			'learn'  => array(
+				'ready'       => (bool) $status['learn']['ready'],
+				'impressions' => (int) $status['learn']['impressions'],
+				'pages'       => (int) $status['learn']['pages'],
+				'factor'      => (float) $status['learn']['factor'],
+			),
+			'gaps'   => DFSEO_AI_Engine::gaps( 5 ),
 		);
 	}
 
@@ -1526,6 +2276,76 @@ class DFSEO_Brain {
 				);
 			}
 		}
+		// Regional editions (2.13.0): Google ignores the whole hreflang set
+		// unless every country site lists the same one, and nothing on this
+		// site would otherwise notice when the other one drifts.
+		foreach ( DFSEO_Hreflang::twin_report( false ) as $twin ) {
+			if ( 'match' === $twin['status'] || 'unreachable' === $twin['status'] ) {
+				continue;
+			}
+			$host     = (string) wp_parse_url( $twin['url'], PHP_URL_HOST );
+			$alerts[] = array(
+				'id'     => 'hreflang_twin_' . md5( $twin['url'] ),
+				'level'  => 'warning',
+				/* translators: %s: the other site's name. */
+				'title'  => sprintf( __( '%s does not list the same regional editions', 'dadsfam-seo' ), $host ),
+				'detail' => 'missing' === $twin['status']
+					/* translators: %s: the tags this site shows. */
+					? sprintf( __( 'Its homepage has no hreflang tags, so Google ignores the set on both sites. Save the same list there: %s.', 'dadsfam-seo' ), DFSEO_Hreflang::describe( DFSEO_Hreflang::expected_front_set( DFSEO_Hreflang::editions() ) ) )
+					/* translators: 1: the tags the other site shows, 2: the tags this site shows. */
+					: sprintf( __( 'It shows %1$s; this site shows %2$s. Google ignores the set unless both sites match. Save the same list on both.', 'dadsfam-seo' ), DFSEO_Hreflang::describe( (array) $twin['theirs'] ), DFSEO_Hreflang::describe( DFSEO_Hreflang::expected_front_set( DFSEO_Hreflang::editions() ) ) ),
+				'action' => '',
+				'url'    => admin_url( 'admin.php?page=dfseo-settings&tab=advanced#dfseo-regional-editions' ),
+			);
+		}
+		// What the live index check found (2.13.0).
+		if ( class_exists( 'DFSEO_Live_Check' ) && '1' === (string) get_option( 'blog_public', '1' ) ) {
+			$live = DFSEO_Live_Check::data();
+			if ( 'noindex' === $live['sitewide'] ) {
+				$alerts[] = array(
+					'id'     => 'live_sitewide_noindex',
+					'level'  => 'critical',
+					'title'  => __( 'Your pages are telling Google not to index them', 'dadsfam-seo' ),
+					'detail' => __( 'The homepage, or most pages checked, answer "noindex" — and not because of a DadsFam SEO setting. A coming-soon or maintenance mode, a privacy plugin or a theme setting is hiding the site from Google. Switch it off and the Brain will see the change on its next check.', 'dadsfam-seo' ),
+					'action' => '',
+				);
+			} elseif ( 'redirect' === $live['sitewide'] ) {
+				$alerts[] = array(
+					'id'     => 'live_sitewide_redirect',
+					'level'  => 'warning',
+					'title'  => __( 'Your pages redirect away from their own addresses', 'dadsfam-seo' ),
+					'detail' => __( 'Pages load at a different address than the one WordPress uses for them (http instead of https, or with or without www), so every address in your sitemap and every link redirects first. Make the WordPress Address and Site Address in Settings → General match the address the site really uses.', 'dadsfam-seo' ),
+					'action' => '',
+					'url'    => admin_url( 'options-general.php' ),
+				);
+			} else {
+				$gone = DFSEO_Live_Check::problems()['gone'];
+				if ( $gone ) {
+					$alerts[] = array(
+						'id'     => 'live_gone',
+						'level'  => 'warning',
+						'title'  => sprintf(
+							/* translators: %d: number of pages. */
+							_n( '%d published page does not load', '%d published pages do not load', count( $gone ), 'dadsfam-seo' ),
+							count( $gone )
+						),
+						'detail' => sprintf(
+							/* translators: %s: page titles. */
+							__( 'Visitors and Google get "not found" at: %s. They are kept out of your sitemap until they load again. Something (a plugin or a redirect rule) is hiding them.', 'dadsfam-seo' ),
+							implode( ', ', array_map( 'get_the_title', array_slice( $gone, 0, 5 ) ) )
+						),
+						'action' => '',
+						'post'   => (int) $gone[0],
+					);
+				}
+			}
+		}
+		// The page doctor (2.15.0): conflicts in the HTML pages really send.
+		if ( class_exists( 'DFSEO_Live_Check' ) && '1' === (string) get_option( 'blog_public', '1' ) ) {
+			foreach ( self::doctor_alerts( DFSEO_Live_Check::doctor() ) as $alert ) {
+				$alerts[] = $alert;
+			}
+		}
 		foreach ( $pages as $id => $p ) {
 			if ( '1' === ( $seo[ $id ]['_dfseo_noindex'] ?? '' ) && (int) ( $graph[ $id ][0] ?? 0 ) >= 60 ) {
 				$alerts[] = array(
@@ -1538,6 +2358,418 @@ class DFSEO_Brain {
 					'post'   => (int) $id,
 				);
 			}
+		}
+		return $alerts;
+	}
+
+	/**
+	 * Self-healing 404s (2.15.0): addresses on this site that do not exist
+	 * but that people (and Google) keep visiting — old links, bookmarks, a
+	 * renamed page — each sent with a 301 to the page it most likely meant.
+	 * Needs a log of "not found" visits, such as DadsFam SEO Pro's.
+	 *
+	 * @return array[]
+	 */
+	private function redirect_proposals(): array {
+		/**
+		 * Supply the addresses that answered "not found" lately and have no
+		 * redirect yet.
+		 *
+		 * @since 2.15.0
+		 *
+		 * @param array|null $rows Null when there is nothing to supply.
+		 * @param array      $req  { @type int $days Days to cover. @type int $min_hits Fewest visits. }
+		 * @return array|null Rows of { url: string path, hits: int, last: string date }.
+		 */
+		$rows = apply_filters(
+			'dfseo_broken_urls',
+			null,
+			array(
+				'days'     => 30,
+				'min_hits' => 2,
+			)
+		);
+		if ( ! is_array( $rows ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( array_slice( $rows, 0, 200 ) as $r ) {
+			$path = '/' . ltrim( (string) ( $r['url'] ?? '' ), '/' );
+			$hits = (int) ( $r['hits'] ?? 0 );
+			if ( $hits < 2 || strlen( $path ) > 200 || ! self::looks_broken( home_url( $path ) ) ) {
+				continue; // Not a page address (files, admin, feeds, probes), or one that exists.
+			}
+			$fix = self::old_slug_target( $path );
+			if ( ! $fix ) {
+				$fix = $this->closest_page_for( $path );
+			}
+			if ( ! $fix || untrailingslashit( (string) wp_parse_url( $fix[0], PHP_URL_PATH ) ) === untrailingslashit( $path ) ) {
+				continue;
+			}
+			$out[] = self::proposal(
+				'redirect',
+				0,
+				$path,
+				$path,
+				'',
+				$fix[0],
+				$fix[1],
+				sprintf(
+					/* translators: 1: dead address, 2: visits, 3: page title. */
+					_n( '%1$s does not exist, but it was visited %2$d time in the last 30 days (an old link, a bookmark or Google). "%3$s" is the page it most likely meant. A permanent redirect sends visitors, and the old address\'s ranking, there.', '%1$s does not exist, but it was visited %2$d times in the last 30 days (old links, bookmarks or Google). "%3$s" is the page it most likely meant. A permanent redirect sends visitors, and the old address\'s ranking, there.', $hits, 'dadsfam-seo' ),
+					$path,
+					$hits,
+					html_entity_decode( wp_strip_all_tags( (string) $fix[2] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' )
+				),
+				5 + min( 10.0, 2 * log( 1 + $hits ) ),
+				array(
+					'target'      => 'redirect',
+					'hits'        => $hits,
+					'show_before' => __( 'Page not found', 'dadsfam-seo' ),
+					'show_after'  => html_entity_decode( wp_strip_all_tags( (string) $fix[2] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				)
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Internal links for the pages that need them (2.15.0): a page no other
+	 * page links to, or only a few do, or one close to page one in Google
+	 * gets a link from a page that already mentions its focus keyword —
+	 * those words become the link. Each pair of pages is tried once: a link
+	 * you undo, turn down or delete is never put back.
+	 *
+	 * @param array $pages Learned pages.
+	 * @param array $graph Rank and links in.
+	 * @param array $seo   SEO fields.
+	 * @return array[]
+	 */
+	private function interlink_proposals( array $pages, array $graph, array $seo ): array {
+		if ( ! class_exists( 'DFSEO_Brain_Links' ) ) {
+			return array();
+		}
+		$made = array();
+		$done = array();
+		foreach ( self::journal() as $e ) {
+			if ( 'interlink' !== $e['type'] ) {
+				continue;
+			}
+			$done[ (int) $e['object'] . ':' . (int) ( $e['to'] ?? 0 ) ] = true;
+			if ( empty( $e['undone'] ) ) {
+				$made[ (int) $e['object'] ] = ( $made[ (int) $e['object'] ] ?? 0 ) + 1;
+			}
+		}
+		$out = array();
+		foreach ( DFSEO_Brain_Links::find( $pages, $graph, $seo, $made, $done, microtime( true ) + DFSEO_Brain_Links::BUDGET ) as $f ) {
+			$out[] = self::proposal(
+				'interlink',
+				(int) $f['source'],
+				html_entity_decode( wp_strip_all_tags( (string) $pages[ $f['source'] ]['title'] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'post_content',
+				(string) $f['before'],
+				(string) $f['after'],
+				(float) $f['confidence'],
+				(string) $f['reason'],
+				(float) $f['impact'],
+				array(
+					// One idea per pair of pages, whatever words it uses, so
+					// "Not this one" means never this link.
+					'id'          => substr( md5( 'interlink|' . (int) $f['source'] . '|' . (int) $f['target'] ), 0, 12 ),
+					'target'      => 'interlink',
+					'to'          => (int) $f['target'],
+					'to_url'      => (string) $f['url'],
+					'show_before' => (string) $f['context'],
+					/* translators: 1: the words that become a link, 2: page they link to. */
+					'show_after'  => sprintf( __( '"%1$s" links to "%2$s"', 'dadsfam-seo' ), (string) $f['anchor'], (string) $f['title'] ),
+				)
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Pages that go out with the same title (2.15.0): the title each page
+	 * really has in Google's results — its own SEO title or the site's title
+	 * template filled in — not just its name. Two results with one title
+	 * look like the same page, and Google often shows neither well.
+	 *
+	 * @param array $pages Learned pages.
+	 * @param array $seo   SEO fields.
+	 * @return array[] Each: title, ids, n.
+	 */
+	private function duplicate_titles( array $pages, array $seo ): array {
+		$tpl    = (string) get_option( 'dfseo_title_template', '%title% %sep% %sitename%' );
+		$front  = (int) get_option( 'page_on_front' );
+		$vars   = array(
+			'%sitename%' => (string) get_bloginfo( 'name' ),
+			'%sep%'      => (string) get_option( 'dfseo_separator', '–' ),
+			'%tagline%'  => (string) get_bloginfo( 'description' ),
+			'%page%'     => '',
+		);
+		$meta   = class_exists( 'DFSEO_Core' ) && isset( DFSEO_Core::instance()->meta ) ? DFSEO_Core::instance()->meta : null;
+		$groups = array();
+		$shown  = array();
+		foreach ( $pages as $id => $pg ) {
+			if ( '1' === (string) ( $seo[ $id ]['_dfseo_noindex'] ?? '' ) ) {
+				continue;
+			}
+			$raw = trim( (string) ( $seo[ $id ]['_dfseo_title'] ?? '' ) );
+			if ( '' === $raw ) {
+				$raw = (int) $id === $front ? (string) get_option( 'dfseo_home_title', '' ) : $tpl;
+				$raw = '' === $raw ? '%sitename%' : $raw;
+			}
+			if ( ! preg_match( '/%(?!title%|sitename%|sep%|tagline%|page%)[a-z_]+%/', $raw ) ) {
+				$title = strtr( $raw, array_merge( $vars, array( '%title%' => (string) $pg['title'] ) ) );
+			} elseif ( $meta ) {
+				$post = get_post( (int) $id );
+				if ( ! $post instanceof WP_Post ) {
+					continue;
+				}
+				$title = $meta->parse_template( $raw, $post ); // Other tokens: the real thing.
+			} else {
+				continue;
+			}
+			$title = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( html_entity_decode( $title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) );
+			$key   = DFSEO_Analysis::normalise_text( $title );
+			if ( '' === $key ) {
+				continue;
+			}
+			$groups[ $key ][] = (int) $id;
+			$shown[ $key ]    = $shown[ $key ] ?? $title;
+		}
+		$out = array();
+		foreach ( $groups as $key => $ids ) {
+			if ( count( $ids ) > 1 ) {
+				$out[] = array(
+					'title' => (string) $shown[ $key ],
+					'ids'   => array_slice( $ids, 0, 6 ),
+					'n'     => count( $ids ),
+				);
+			}
+		}
+		usort(
+			$out,
+			static function ( $a, $b ) {
+				return $b['n'] <=> $a['n'];
+			}
+		);
+		return array_slice( $out, 0, 8 );
+	}
+
+	/**
+	 * A fresh meta description for pages losing clicks while Google shows
+	 * them about as often as before (2.15.0) — the one kind of fall a
+	 * description can fix. Written from the page's own words for the search
+	 * it is shown for most. The results loop judges it five weeks later and
+	 * changes it back if it did not help. A description you wrote yourself
+	 * is only ever replaced when you say so.
+	 *
+	 * @param array $seo SEO fields.
+	 * @return array[]
+	 */
+	private function decay_proposals( array $seo ): array {
+		if ( ! class_exists( 'DFSEO_Brain_Demand' ) || ! class_exists( 'DFSEO_Brain_Results' ) ) {
+			return array();
+		}
+		$busy = array();
+		$mine = array();
+		foreach ( self::journal() as $e ) {
+			if ( ! empty( $e['undone'] ) || (int) $e['object'] <= 0 ) {
+				continue;
+			}
+			if ( (int) $e['time'] > time() - 60 * DAY_IN_SECONDS ) {
+				$busy[ (int) $e['page'] ] = true; // Still being measured: one change at a time.
+			}
+			if ( 'description' === $e['type'] ) {
+				$mine[ (int) $e['object'] ] = (string) $e['after'];
+			}
+		}
+		$out = array();
+		foreach ( DFSEO_Brain_Demand::decay( 20 ) as $row ) {
+			$pid = (int) $row['post_id'];
+			if ( 'clicks' !== $row['kind'] || isset( $busy[ $pid ] ) || DFSEO_Brain_Results::is_blocked( $pid, 'description' ) ) {
+				continue;
+			}
+			$post = get_post( $pid );
+			if ( ! $post instanceof WP_Post ) {
+				continue;
+			}
+			$current = (string) ( $seo[ $pid ]['_dfseo_meta_desc'] ?? get_post_meta( $pid, '_dfseo_meta_desc', true ) );
+			$search  = (string) ( $row['searches'][0] ?? '' );
+			$keyword = '' !== $search ? $search : DFSEO_Analysis::normalise_text( (string) ( $seo[ $pid ]['_dfseo_focus_keyword'] ?? '' ) );
+			$ai      = self::ai_text( 'description', $pid, $pid, $keyword, '' );
+			$own     = $ai ? null : $this->ai_description( $post, $keyword );
+			if ( $ai ) {
+				$desc = array( 'text' => $ai['text'] );
+			} elseif ( $own ) {
+				$desc = array( 'text' => $own['text'] );
+			} else {
+				$desc = DFSEO_Brain_Text::write_description( self::readable_post( $post ), $keyword, DFSEO_Brain_Results::style_weights() );
+			}
+			$by_ai = $ai || $own;
+			if ( ! $desc || DFSEO_Analysis::normalise_text( $desc['text'] ) === DFSEO_Analysis::normalise_text( $current ) ) {
+				continue;
+			}
+			// Yours: Autopilot leaves it to you. Empty or the Brain's own: it may.
+			$theirs = '' === trim( $current ) || ( $mine[ $pid ] ?? null ) === $current;
+			$out[]  = self::proposal(
+				'description',
+				$pid,
+				html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'_dfseo_meta_desc',
+				$current,
+				$desc['text'],
+				$theirs ? 0.8 : 0.65,
+				sprintf(
+					$by_ai
+						/* translators: 1: clicks before, 2: clicks now, 3: times shown before, 4: times shown now, 5: the search. */
+						? __( 'Clicks fell from %1$d to %2$d in four weeks while Google showed the page about as often (%3$d times, then %4$d). A description written for what people search now can win them back: DadsFam AI wrote this one from your page for "%5$s". The Brain checks the result five weeks later and changes it back if it did not help.', 'dadsfam-seo' )
+						/* translators: 1: clicks before, 2: clicks now, 3: times shown before, 4: times shown now, 5: the search. */
+						: __( 'Clicks fell from %1$d to %2$d in four weeks while Google showed the page about as often (%3$d times, then %4$d). A description written for what people search now can win them back: this one is taken from your page and answers "%5$s". The Brain checks the result five weeks later and changes it back if it did not help.', 'dadsfam-seo' ),
+					(int) $row['before'],
+					(int) $row['after'],
+					(int) $row['shown'][0],
+					(int) $row['shown'][1],
+					'' !== $keyword ? $keyword : html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' )
+				),
+				10,
+				$by_ai ? array(
+					'from'   => 'search',
+					'origin' => 'ai',
+				) : array( 'from' => 'search' )
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * A page that used to live at this address: WordPress keeps a page's old
+	 * slugs when it is renamed.
+	 *
+	 * @param string $path Dead address.
+	 * @return array|null [ url, confidence, title ]
+	 */
+	private static function old_slug_target( string $path ): ?array {
+		global $wpdb;
+		$slug = sanitize_title( basename( trim( $path, '/' ) ) );
+		if ( '' === $slug ) {
+			return null;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- one indexed look-up per dead address, in a background run.
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_old_slug' AND meta_value = %s", $slug ) );
+		foreach ( array_map( 'intval', (array) $ids ) as $id ) {
+			if ( 'publish' === get_post_status( $id ) && in_array( get_post_type( $id ), self::post_types(), true ) ) {
+				return array( (string) get_permalink( $id ), 0.97, (string) get_the_title( $id ) );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The page doctor's findings as alerts, in plain English, with the fix.
+	 *
+	 * @param array $found From DFSEO_Live_Check::doctor().
+	 * @return array[]
+	 */
+	public static function doctor_alerts( array $found ): array {
+		$alerts = array();
+		foreach ( $found as $code => $f ) {
+			$ids   = array_values( array_unique( array_map( 'intval', (array) $f['pages'] ) ) );
+			$n     = count( $ids );
+			$names = implode(
+				', ',
+				array_map(
+					static function ( $id ) {
+						return 0 === $id ? __( 'your homepage', 'dadsfam-seo' ) : '"' . html_entity_decode( wp_strip_all_tags( get_the_title( $id ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) . '"';
+					},
+					array_slice( $ids, 0, 3 )
+				)
+			);
+			$ex    = (string) ( $f['example'] ?? '' );
+			switch ( $code ) {
+				case 'other_seo':
+					/* translators: %s: name of the other SEO tool. */
+					$title = sprintf( __( '%s is also writing SEO tags on your pages', 'dadsfam-seo' ), $ex );
+					/* translators: 1: name of the other SEO tool, 2: pages. */
+					$detail = sprintf( __( 'Seen on %2$s. Two SEO tools both write titles, descriptions and schema, so Google gets two of each and has to guess. Switch %1$s off — it may be built into your theme or another plugin.', 'dadsfam-seo' ), $ex, $names );
+					$level  = 'critical';
+					break;
+				case 'canonical_other':
+					/* translators: %d: number of pages. */
+					$title = sprintf( _n( '%d page tells Google another address is the real one', '%d pages tell Google another address is the real one', $n, 'dadsfam-seo' ), $n );
+					/* translators: 1: pages, 2: the address the canonical tag points to. */
+					$detail = sprintf( __( 'The canonical tag on %1$s points to %2$s, so Google indexes that address instead. DadsFam SEO did not set it: another plugin or the theme did. If it is a mistake, switch that off; if it is on purpose, set it in the page\'s SEO box so I know.', 'dadsfam-seo' ), $names, $ex );
+					$level  = 'critical';
+					break;
+				case 'canonical_many':
+					/* translators: %d: number of pages. */
+					$title = sprintf( _n( '%d page has two different canonical tags', '%d pages have two different canonical tags', $n, 'dadsfam-seo' ), $n );
+					/* translators: 1: pages, 2: the addresses seen. */
+					$detail = sprintf( __( 'On %1$s (%2$s). Google ignores canonical tags that disagree. Another plugin or the theme adds its own: switch that one off.', 'dadsfam-seo' ), $names, $ex );
+					$level  = 'warning';
+					break;
+				case 'canonical_none':
+					/* translators: %d: number of pages. */
+					$title = sprintf( _n( '%d page has no canonical tag', '%d pages have no canonical tag', $n, 'dadsfam-seo' ), $n );
+					/* translators: %s: pages. */
+					$detail = sprintf( __( 'On %s. DadsFam SEO prints one, so something removes it: a cache or "optimise HTML" plugin, or another SEO tool. Without it Google may treat an address with tracking tags (?utm=…) as a separate page.', 'dadsfam-seo' ), $names );
+					$level  = 'warning';
+					break;
+				case 'title_many':
+					/* translators: %d: number of pages. */
+					$title = sprintf( _n( '%d page has two <title> tags', '%d pages have two <title> tags', $n, 'dadsfam-seo' ), $n );
+					/* translators: %s: pages. */
+					$detail = sprintf( __( 'On %s. Your theme writes its own title as well as the one WordPress prints, and Google often shows the wrong one. Remove the <title> line from the theme\'s header.php, or ask its developer to use WordPress\'s title-tag support.', 'dadsfam-seo' ), $names );
+					$level  = 'warning';
+					break;
+				case 'title_none':
+					/* translators: %d: number of pages. */
+					$title = sprintf( _n( '%d page has no <title> tag', '%d pages have no <title> tag', $n, 'dadsfam-seo' ), $n );
+					/* translators: %s: pages. */
+					$detail = sprintf( __( 'On %s. Your theme does not let WordPress print a title, so Google makes one up. Ask its developer to add title-tag support (one line: add_theme_support( \'title-tag\' )).', 'dadsfam-seo' ), $names );
+					$level  = 'critical';
+					break;
+				case 'robots_many':
+					/* translators: %d: number of pages. */
+					$title = sprintf( _n( '%d page has conflicting robots tags', '%d pages have conflicting robots tags', $n, 'dadsfam-seo' ), $n );
+					/* translators: 1: pages, 2: the robots values seen. */
+					$detail = sprintf( __( 'On %1$s (%2$s). Google obeys the strictest one. Another plugin or the theme adds its own robots tag: switch it off and set noindex in DadsFam SEO instead.', 'dadsfam-seo' ), $names, $ex );
+					$level  = 'warning';
+					break;
+				case 'desc_many':
+					/* translators: %d: number of pages. */
+					$title = sprintf( _n( '%d page has two meta descriptions', '%d pages have two meta descriptions', $n, 'dadsfam-seo' ), $n );
+					/* translators: %s: pages. */
+					$detail = sprintf( __( 'On %s. Another plugin or the theme writes its own description, so Google may show the wrong one. Switch that one off.', 'dadsfam-seo' ), $names );
+					$level  = 'warning';
+					break;
+				case 'schema_dupe':
+					/* translators: 1: number of pages, 2: schema types. */
+					$title = sprintf( _n( '%1$d page describes the same %2$s twice in its schema', '%1$d pages describe the same %2$s twice in their schema', $n, 'dadsfam-seo' ), $n, $ex );
+					/* translators: %s: pages. */
+					$detail = sprintf( __( 'On %s. Two descriptions of one product or business can contradict each other (price, rating, address), and Google may drop the rich result. Another plugin or the theme prints its own structured data: switch that off.', 'dadsfam-seo' ), $names );
+					$level  = 'warning';
+					break;
+				case 'og_many':
+					/* translators: %d: number of pages. */
+					$title = sprintf( _n( '%d page has two sets of social sharing tags', '%d pages have two sets of social sharing tags', $n, 'dadsfam-seo' ), $n );
+					/* translators: %s: pages. */
+					$detail = sprintf( __( 'On %s. Facebook, WhatsApp and LinkedIn may show the wrong title or picture when the page is shared. Another plugin or the theme adds its own Open Graph tags: switch those off.', 'dadsfam-seo' ), $names );
+					$level  = 'info';
+					break;
+				default:
+					continue 2;
+			}
+			$alerts[] = array(
+				'id'     => 'doctor_' . $code,
+				'level'  => $level,
+				'title'  => $title,
+				'detail' => $detail,
+				'action' => '',
+				'post'   => $ids[0] > 0 ? $ids[0] : 0,
+				'pages'  => $ids,
+			);
 		}
 		return $alerts;
 	}
@@ -1561,6 +2793,9 @@ class DFSEO_Brain {
 			$type = (string) $p['type'];
 			if ( ! in_array( $type, self::AUTO_TYPES, true ) || empty( $s['fixes'][ $type ] ) ) {
 				continue;
+			}
+			if ( '' !== (string) ( $p['source'] ?? '' ) ) {
+				continue; // "Change it back" offers are yours to decide.
 			}
 			if ( (float) $p['confidence'] < ( self::AUTO_CONFIDENCE[ $type ] ?? 0.8 ) || self::trust( $type ) < 0.45 ) {
 				continue;
@@ -1603,10 +2838,20 @@ class DFSEO_Brain {
 				'message' => __( 'That fix is no longer waiting — it may already be done.', 'dadsfam-seo' ),
 			);
 		}
-		$after = '' !== $override ? sanitize_text_field( $override ) : (string) $found['after'];
+		$typed = in_array( $found['type'], array( 'keyword', 'description', 'title', 'alt', 'schema', 'setting' ), true );
+		$after = '' !== $override && $typed ? sanitize_text_field( $override ) : (string) $found['after'];
 		$cur   = $this->read_value( $found );
 		$pre   = 'link' === $found['type'] ? self::href_count( $cur, $after ) : 0;
-		if ( 'link' === $found['type'] ? 0 === self::href_count( $cur, (string) $found['before'] ) : (string) $cur !== (string) $found['before'] ) {
+		if ( 'interlink' === $found['type'] ) {
+			// The words must still be there exactly once, and the page must
+			// not have a link to that page by now (yours wins).
+			$changed = 1 !== substr_count( $cur, (string) $found['before'] ) || DFSEO_Brain_Links::links_to( $cur, (string) ( $found['to_url'] ?? '' ), (int) ( $found['to'] ?? 0 ) );
+		} elseif ( 'link' === $found['type'] ) {
+			$changed = 0 === self::href_count( $cur, (string) $found['before'] );
+		} else {
+			$changed = (string) $cur !== (string) $found['before'];
+		}
+		if ( $changed ) {
 			update_option( self::OPT_QUEUE, array_values( $queue ), false );
 			return array(
 				'ok'      => false,
@@ -1619,8 +2864,11 @@ class DFSEO_Brain {
 
 		// Autopilot never leaves a page worse off. If this change lowered the
 		// page's score, the old value goes straight back and the fix waits
-		// for you instead — Autopilot will not try it again.
-		if ( in_array( $by, array( 'autopilot', 'all' ), true ) && $delta < 0 && 'link' !== $found['type'] ) {
+		// for you instead — Autopilot will not try it again. A "change it
+		// back" offer is exempt: real search results already showed the
+		// change did harm, and they outrank the score (2.14.0).
+		$from_results = 'results' === (string) ( $found['source'] ?? '' );
+		if ( in_array( $by, array( 'autopilot', 'all' ), true ) && $delta < 0 && 'link' !== $found['type'] && ! $from_results ) {
 			$this->write_value( $found, $after, (string) $found['before'] );
 			$this->rescore( $found, $before_score );
 			$fb         = self::feedback();
@@ -1634,7 +2882,7 @@ class DFSEO_Brain {
 			);
 		}
 
-		$entry     = array(
+		$entry = array(
 			'id'     => 'j' . substr( md5( $proposal_id . microtime() ), 0, 10 ),
 			'time'   => time(),
 			'type'   => (string) $found['type'],
@@ -1649,11 +2897,42 @@ class DFSEO_Brain {
 			'delta'  => $delta,
 			'pre'    => $pre,
 			'undone' => false,
+			'origin' => $from_results ? 'results' : ( 'ai' === (string) ( $found['origin'] ?? '' ) ? 'ai' : '' ),
 		);
+		// What a person reads in the list, where the raw value is code (2.15.0).
+		foreach ( array( 'to', 'show_before', 'show_after' ) as $extra ) {
+			if ( isset( $found[ $extra ] ) ) {
+				$entry[ $extra ] = $found[ $extra ];
+			}
+		}
 		$journal   = self::journal();
 		$journal[] = $entry;
 		update_option( self::OPT_JOURNAL, array_slice( $journal, -self::MAX_JOURNAL ), false );
 		update_option( self::OPT_QUEUE, array_values( $queue ), false );
+		if ( 'interlink' === $found['type'] ) {
+			self::never_again( (string) $found['id'] ); // One try per pair of pages.
+		}
+		if ( in_array( $found['target'], array( 'interlink', 'post' ), true ) && 'post_content' === $found['key'] ) {
+			$this->learn_post( (int) $found['post'] ); // Its links changed: the graph should know.
+		}
+		self::purge( $found );
+
+		if ( class_exists( 'DFSEO_Brain_Results' ) ) {
+			if ( $from_results ) {
+				DFSEO_Brain_Results::offer_done( $found, 'applied' );
+			} else {
+				DFSEO_Brain_Results::track( $entry );
+			}
+		}
+		if ( $from_results ) {
+			// Changing back is not a vote on this kind of fix: the results
+			// already counted against it.
+			return array(
+				'ok'      => true,
+				'message' => __( 'Changed back.', 'dadsfam-seo' ),
+				'entry'   => $entry,
+			);
+		}
 
 		$this->learn_from( 'applied', $found, 'all' === $by ? 'you' : $by, $after );
 		$state                           = self::state();
@@ -1681,14 +2960,22 @@ class DFSEO_Brain {
 	 * @param string $label What it is, for people.
 	 * @return array{ok:bool,message:string,entry:array}
 	 */
-	public function record_change( string $type, string $key, string $value, string $label ): array {
-		$before = (string) get_option( $key, '' );
-		update_option( $key, $value );
+	public function record_change( string $type, string $key, string $value, string $label, string $target = 'option' ): array {
+		$target = 'option_json' === $target ? 'option_json' : 'option';
+		$p      = array(
+			'target' => $target,
+			'key'    => $key,
+			'post'   => 0,
+		);
+		$before = $this->read_value( $p );
+		$this->write_value( $p, $before, $value );
+		self::purge( $p );
+		$value     = $this->read_value( $p ); // As stored, so undo compares like with like.
 		$entry     = array(
 			'id'     => 'j' . substr( md5( $key . microtime() ), 0, 10 ),
 			'time'   => time(),
 			'type'   => $type,
-			'target' => 'option',
+			'target' => $target,
 			'object' => 0,
 			'page'   => 0,
 			'key'    => $key,
@@ -1703,9 +2990,97 @@ class DFSEO_Brain {
 		$journal   = self::journal();
 		$journal[] = $entry;
 		update_option( self::OPT_JOURNAL, array_slice( $journal, -self::MAX_JOURNAL ), false );
+		if ( class_exists( 'DFSEO_Brain_Results' ) ) {
+			DFSEO_Brain_Results::track( $entry );
+		}
 		return array(
 			'ok'      => true,
 			'message' => __( 'Done.', 'dadsfam-seo' ),
+			'entry'   => $entry,
+		);
+	}
+
+	/**
+	 * Change one field of a page (or a picture's alt text) on your say-so,
+	 * from outside the Brain's own suggestions: the AI assistant's "Apply"
+	 * (2.17.0). It goes in the journal like any fix, so it can be undone,
+	 * the page is re-scored and cleared from the page cache, and real search
+	 * results judge it later (kept apart from the Brain's own fixes by its
+	 * type, so they never change how far the Brain is trusted).
+	 *
+	 * @since 2.17.0
+	 *
+	 * @param string $type    Journal type: ai_title, ai_description,
+	 *                        ai_keyword or ai_alt.
+	 * @param int    $post_id Page (or picture, for alt text).
+	 * @param string $value   New value.
+	 * @param array  $extra   { @type string $by 'you' (default). @type int $page The page a picture is on. }
+	 * @return array{ok:bool,message:string,entry?:array}
+	 */
+	public function record_post_change( string $type, int $post_id, string $value, array $extra = array() ): array {
+		$keys = array(
+			'ai_title'       => '_dfseo_title',
+			'ai_description' => '_dfseo_meta_desc',
+			'ai_keyword'     => '_dfseo_focus_keyword',
+			'ai_alt'         => '_wp_attachment_image_alt',
+		);
+		$post = get_post( $post_id );
+		if ( ! isset( $keys[ $type ] ) || ! $post instanceof WP_Post ) {
+			return array(
+				'ok'      => false,
+				'message' => __( 'That page could not be found.', 'dadsfam-seo' ),
+			);
+		}
+		$value  = 'ai_description' === $type ? sanitize_textarea_field( $value ) : sanitize_text_field( $value );
+		$value  = trim( $value );
+		$page   = 'ai_alt' === $type ? (int) ( $extra['page'] ?? 0 ) : $post_id;
+		$p      = array(
+			'type'   => $type,
+			'target' => 'ai_alt' === $type ? 'attachment' : 'post',
+			'post'   => $post_id,
+			'page'   => $page,
+			'key'    => $keys[ $type ],
+		);
+		$before = $this->read_value( $p );
+		if ( $before === $value ) {
+			return array(
+				'ok'      => false,
+				'message' => __( 'It already says exactly that.', 'dadsfam-seo' ),
+			);
+		}
+		$before_score = $page > 0 ? (int) get_post_meta( $page, '_dfseo_score', true ) : 0;
+		$this->write_value( $p, $before, $value );
+		$delta     = $page > 0 ? $this->rescore( $p, $before_score ) : 0;
+		$entry     = array(
+			'id'     => 'j' . substr( md5( $type . $post_id . $value . microtime() ), 0, 10 ),
+			'time'   => time(),
+			'type'   => $type,
+			'target' => $p['target'],
+			'object' => $post_id,
+			'page'   => $page,
+			'key'    => $p['key'],
+			'label'  => html_entity_decode( wp_strip_all_tags( get_the_title( $page > 0 ? $page : $post_id ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			'before' => $before,
+			'after'  => $value,
+			'by'     => 'you',
+			'delta'  => $delta,
+			'pre'    => 0,
+			'undone' => false,
+			'origin' => 'ai',
+		);
+		$journal   = self::journal();
+		$journal[] = $entry;
+		update_option( self::OPT_JOURNAL, array_slice( $journal, -self::MAX_JOURNAL ), false );
+		self::purge( $p );
+		if ( class_exists( 'DFSEO_Brain_Results' ) && $page > 0 ) {
+			DFSEO_Brain_Results::track( $entry );
+		}
+		return array(
+			'ok'      => true,
+			'message' => $delta > 0
+				/* translators: %d: score points gained. */
+				? sprintf( __( 'Done. The page gained %d points.', 'dadsfam-seo' ), $delta )
+				: __( 'Done.', 'dadsfam-seo' ),
 			'entry'   => $entry,
 		);
 	}
@@ -1762,6 +3137,13 @@ class DFSEO_Brain {
 			if ( $p['id'] === $proposal_id ) {
 				unset( $queue[ $i ] );
 				update_option( self::OPT_QUEUE, array_values( $queue ), false );
+				if ( 'results' === (string) ( $p['source'] ?? '' ) ) {
+					// You chose to keep the Brain's change: not a fix turned down.
+					if ( class_exists( 'DFSEO_Brain_Results' ) ) {
+						DFSEO_Brain_Results::offer_done( $p, 'dismissed' );
+					}
+					return true;
+				}
 				$this->learn_from( 'dismissed', $p, 'you', (string) $p['after'] );
 				return true;
 			}
@@ -1770,13 +3152,55 @@ class DFSEO_Brain {
 	}
 
 	/**
+	 * Never propose this exact fix again (a change real search results
+	 * showed did harm, 2.14.0).
+	 *
+	 * @param string $proposal_id Fix ID.
+	 * @return void
+	 */
+	public static function never_again( string $proposal_id ): void {
+		$fb              = self::feedback();
+		$fb['dismissed'] = array_slice( array_values( array_unique( array_merge( (array) ( $fb['dismissed'] ?? array() ), array( $proposal_id ) ) ) ), -2000 );
+		update_option( self::OPT_FEEDBACK, $fb, false );
+		$queue = array_values(
+			array_filter(
+				self::queue(),
+				static function ( $p ) use ( $proposal_id ) {
+					return (string) $p['id'] !== $proposal_id;
+				}
+			)
+		);
+		update_option( self::OPT_QUEUE, $queue, false );
+	}
+
+	/**
+	 * Put a fix straight into the queue, without waiting for the next
+	 * think (2.14.0: "change it back" offers).
+	 *
+	 * @param array $p Fix.
+	 * @return void
+	 */
+	public static function enqueue( array $p ): void {
+		$queue = self::queue();
+		foreach ( $queue as $q ) {
+			if ( (string) $q['id'] === (string) $p['id'] ) {
+				return;
+			}
+		}
+		array_unshift( $queue, $p );
+		update_option( self::OPT_QUEUE, array_slice( $queue, 0, self::MAX_QUEUE ), false );
+	}
+
+	/**
 	 * Undo one change from the journal. If the value was changed again since,
 	 * it is left alone — your later edit wins.
 	 *
 	 * @param string $entry_id Journal entry ID.
+	 * @param bool   $learn    Count it as you undoing the fix (false when the
+	 *                         Brain changes something back on real results).
 	 * @return array{ok:bool,message:string}
 	 */
-	public function undo( string $entry_id ): array {
+	public function undo( string $entry_id, bool $learn = true ): array {
 		$journal = self::journal();
 		foreach ( $journal as $i => $e ) {
 			if ( $e['id'] !== $entry_id || ! empty( $e['undone'] ) ) {
@@ -1800,7 +3224,13 @@ class DFSEO_Brain {
 					'message' => __( 'Not undone automatically: this page already linked to that address before the fix. Edit the link on the page if you want it back.', 'dadsfam-seo' ),
 				);
 			}
-			$ok = 'link' === $e['type'] ? self::href_count( $cur, (string) $e['after'] ) > 0 : (string) $cur === (string) $e['after'];
+			if ( 'interlink' === $e['type'] ) {
+				$ok = 1 === substr_count( $cur, (string) $e['after'] );
+			} elseif ( 'link' === $e['type'] ) {
+				$ok = self::href_count( $cur, (string) $e['after'] ) > 0;
+			} else {
+				$ok = (string) $cur === (string) $e['after'];
+			}
 			if ( ! $ok ) {
 				return array(
 					'ok'      => false,
@@ -1809,9 +3239,18 @@ class DFSEO_Brain {
 			}
 			$this->write_value( $p, (string) $e['after'], (string) $e['before'] );
 			$this->rescore( $p, 0 );
+			if ( 'post_content' === $p['key'] && in_array( $p['target'], array( 'interlink', 'post' ), true ) ) {
+				$this->learn_post( (int) $p['post'] );
+			}
+			self::purge( $p );
 			$journal[ $i ]['undone'] = true;
 			update_option( self::OPT_JOURNAL, $journal, false );
-			$this->learn_from( 'undone', $p, (string) $e['by'], (string) $e['after'] );
+			if ( class_exists( 'DFSEO_Brain_Results' ) ) {
+				DFSEO_Brain_Results::forget( $entry_id );
+			}
+			if ( $learn ) {
+				$this->learn_from( 'undone', $p, (string) $e['by'], (string) $e['after'] );
+			}
 			$state                       = self::state();
 			$state['made'][ $e['type'] ] = max( 0, (int) ( $state['made'][ $e['type'] ] ?? 0 ) - 1 );
 			$state['points']             = max( 0, (int) ( $state['points'] ?? 0 ) - max( 0, (int) $e['delta'] ) );
@@ -1860,8 +3299,24 @@ class DFSEO_Brain {
 	 */
 	private function read_value( array $p ): string {
 		switch ( $p['target'] ) {
+			case 'redirect':
+				/**
+				 * Where an address redirects to now ('' for nowhere).
+				 *
+				 * @since 2.15.0
+				 *
+				 * @param string $target Target address.
+				 * @param string $source Address (a path on this site).
+				 */
+				return (string) apply_filters( 'dfseo_redirect_target', '', (string) $p['key'] );
+			case 'interlink':
+				return (string) get_post_field( 'post_content', (int) $p['post'], 'raw' );
 			case 'option':
 				return (string) get_option( $p['key'], '' );
+			case 'option_json':
+				// A list setting (such as the sitemap's taxonomies), kept in
+				// the journal as JSON so it can be put back exactly (2.13.0).
+				return (string) wp_json_encode( array_values( array_map( 'strval', (array) get_option( $p['key'], array() ) ) ) );
 			case 'attachment':
 			case 'post':
 				if ( 'post_content' === $p['key'] ) {
@@ -1886,8 +3341,45 @@ class DFSEO_Brain {
 	private function write_value( array $p, string $from, string $to ): void {
 		global $wpdb;
 		switch ( $p['target'] ) {
+			case 'redirect':
+				if ( '' === $to ) {
+					/**
+					 * Remove the redirect the SEO Brain made for an address.
+					 *
+					 * @since 2.15.0
+					 *
+					 * @param string $source Address (a path on this site).
+					 * @param string $target Where it redirected to.
+					 */
+					do_action( 'dfseo_delete_redirect', (string) $p['key'], $from );
+				} else {
+					/**
+					 * Make a permanent redirect for an address.
+					 *
+					 * @since 2.15.0
+					 *
+					 * @param string $source Address (a path on this site).
+					 * @param string $target Where to send it.
+					 * @param string $note   Why, for the redirects list.
+					 */
+					do_action( 'dfseo_create_redirect', (string) $p['key'], $to, __( 'Added by the SEO Brain', 'dadsfam-seo' ) );
+				}
+				break;
+			case 'interlink':
+				// The few words around the link, swapped exactly once.
+				$content = (string) get_post_field( 'post_content', (int) $p['post'], 'raw' );
+				if ( '' !== $from && 1 === substr_count( $content, $from ) ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- exact replacement; see the method comment for why not wp_update_post().
+					$wpdb->update( $wpdb->posts, array( 'post_content' => str_replace( $from, $to, $content ) ), array( 'ID' => (int) $p['post'] ) );
+					clean_post_cache( (int) $p['post'] );
+				}
+				break;
 			case 'option':
 				update_option( (string) $p['key'], $to );
+				break;
+			case 'option_json':
+				$list = json_decode( $to, true );
+				update_option( (string) $p['key'], is_array( $list ) ? array_values( array_map( 'strval', $list ) ) : array() );
 				break;
 			case 'attachment':
 			case 'post':
@@ -1910,6 +3402,71 @@ class DFSEO_Brain {
 				}
 				break;
 		}
+	}
+
+	/**
+	 * Clear a page the Brain just changed from the page cache, so visitors
+	 * and Google see the change now rather than when the cached copy runs
+	 * out (2.15.0). Works with DadsFam Cache and the common caching
+	 * plugins; anything else can listen for 'dfseo_page_changed'.
+	 *
+	 * @param array $p The fix, or the journal entry being undone.
+	 * @return void
+	 */
+	private static function purge( array $p ): void {
+		$id = (int) ( $p['page'] ?? $p['post'] ?? 0 );
+		if ( 'redirect' === (string) ( $p['target'] ?? '' ) ) {
+			$url = home_url( (string) $p['key'] ); // A cached "not found" page would hide the new redirect.
+		} elseif ( $id > 0 ) {
+			$url = (string) get_permalink( $id );
+		} elseif ( in_array( (string) ( $p['key'] ?? '' ), array( 'dfseo_home_title', 'dfseo_home_description' ), true ) ) {
+			$url = home_url( '/' );
+		} else {
+			return; // A site-wide setting: cached pages catch up on their own.
+		}
+		if ( '' === $url ) {
+			return;
+		}
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+		if ( class_exists( 'DadsFam_Cache_Manager' ) && is_callable( array( 'DadsFam_Cache_Manager', 'purge_url' ) ) ) {
+			DadsFam_Cache_Manager::purge_url( '' === $path ? '/' : $path );
+		}
+		if ( $id > 0 ) {
+			if ( function_exists( 'rocket_clean_post' ) ) {
+				rocket_clean_post( $id );
+			}
+			if ( function_exists( 'w3tc_flush_post' ) ) {
+				w3tc_flush_post( $id );
+			}
+			if ( function_exists( 'wpsc_delete_post_cache' ) ) {
+				wpsc_delete_post_cache( $id );
+			}
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own purge hook.
+			do_action( 'litespeed_purge_post', $id );
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Cache Enabler's own purge hook.
+			do_action( 'cache_enabler_clear_page_cache_by_post', $id );
+		} else {
+			if ( function_exists( 'rocket_clean_files' ) ) {
+				rocket_clean_files( array( $url ) );
+			}
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own purge hook.
+			do_action( 'litespeed_purge_url', $url );
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Cache Enabler's own purge hook.
+			do_action( 'cache_enabler_clear_page_cache_by_url', $url );
+		}
+		if ( function_exists( 'sg_cachepress_purge_cache' ) ) {
+			sg_cachepress_purge_cache( $url );
+		}
+		/**
+		 * A page changed by the SEO Brain (or put back by an undo), for
+		 * caches and tools that keep a copy of it.
+		 *
+		 * @since 2.15.0
+		 *
+		 * @param int    $post_id The page, or 0 for an address that is not a post.
+		 * @param string $url     Its address.
+		 */
+		do_action( 'dfseo_page_changed', $id, $url );
 	}
 
 	/**
@@ -2002,7 +3559,12 @@ class DFSEO_Brain {
 	}
 
 	/**
-	 * How much you trust the Brain with a type of fix, 0–1 (starts at 0.5).
+	 * How much the Brain is trusted with a type of fix, 0–1 (starts at 0.5).
+	 *
+	 * Built from what you did with its fixes (applied, turned down, undone)
+	 * and, since 2.14.0, from what real search results showed: a change that
+	 * earned more clicks counts like one you applied, one that cost clicks
+	 * like one you undid.
 	 *
 	 * @param string $type Fix type.
 	 * @return float
@@ -2010,13 +3572,76 @@ class DFSEO_Brain {
 	public static function trust( string $type ): float {
 		$fb = self::feedback();
 		$t  = (array) ( $fb['types'][ $type ] ?? array() );
-		$a  = (int) ( $t['applied'] ?? 0 );
-		$d  = (int) ( $t['dismissed'] ?? 0 );
-		$u  = (int) ( $t['undone'] ?? 0 );
-		return round( ( $a + 1 ) / ( $a + $d + 2 * $u + 2 ), 2 );
+		$a  = (float) ( $t['applied'] ?? 0 );
+		$d  = (float) ( $t['dismissed'] ?? 0 );
+		$u  = (float) ( $t['undone'] ?? 0 );
+		$o  = class_exists( 'DFSEO_Brain_Results' ) ? DFSEO_Brain_Results::outcomes( $type ) : array(
+			'helped' => 0.0,
+			'hurt'   => 0.0,
+		);
+		return round( ( $a + $o['helped'] + 1 ) / ( $a + $o['helped'] + $d + 2 * $u + 2 * $o['hurt'] + 2 ), 2 );
 	}
 
 	// ─── Read helpers ──────────────────────────────────────────────────────
+
+	/**
+	 * Text a developer's own writer supplies for a fix the Brain is about to
+	 * suggest, used in place of DadsFam AI's (2.17.0). Nothing in DadsFam SEO
+	 * uses it: it is a hook for sites that want their own wording.
+	 *
+	 * @param string $field   'description' or 'alt'.
+	 * @param int    $subject Page, or the picture for alt text.
+	 * @param int    $page    The page.
+	 * @param string $keyword What the page is found for, normalised.
+	 * @param string $own     The Brain's own text, or ''.
+	 * @return array|null { text, confidence, reason, decorative }
+	 */
+	private static function ai_text( string $field, int $subject, int $page, string $keyword, string $own ): ?array {
+		/**
+		 * Text the AI wrote for one of the Brain's fixes.
+		 *
+		 * @since 2.17.0
+		 *
+		 * @param array|null $text   Null, or { text: string, confidence: float, reason: string, decorative?: bool }.
+		 * @param string     $field  'description' or 'alt'.
+		 * @param int        $subject Post ID, or the attachment ID for alt text.
+		 * @param int        $page   The page.
+		 * @param array      $ctx    { keyword: string, own: string }.
+		 */
+		$ai = apply_filters(
+			'dfseo_brain_ai_text',
+			null,
+			$field,
+			$subject,
+			$page,
+			array(
+				'keyword' => $keyword,
+				'own'     => $own,
+			)
+		);
+		if ( ! is_array( $ai ) ) {
+			return null;
+		}
+		$text = trim( sanitize_text_field( (string) ( $ai['text'] ?? '' ) ) );
+		if ( 'alt' === $field && ! empty( $ai['decorative'] ) ) {
+			return array(
+				'text'       => '',
+				'confidence' => 0.0,
+				'reason'     => '',
+				'decorative' => true,
+			);
+		}
+		$len = function_exists( 'mb_strlen' ) ? mb_strlen( $text ) : strlen( $text );
+		if ( '' === $text || ( 'description' === $field && ( $len < 70 || $len > 170 ) ) || ( 'alt' === $field && $len > 140 ) ) {
+			return null;
+		}
+		return array(
+			'text'       => $text,
+			'confidence' => max( 0.0, min( 0.95, (float) ( $ai['confidence'] ?? 0.8 ) ) ),
+			'reason'     => sanitize_text_field( (string) ( $ai['reason'] ?? '' ) ),
+			'decorative' => false,
+		);
+	}
 
 	/**
 	 * A fix, ready for the queue.
@@ -2175,7 +3800,42 @@ class DFSEO_Brain {
 			'insights'   => (array) ( $state['insights'] ?? array() ),
 			'last_cycle' => (int) ( $state['last_cycle'] ?? 0 ),
 			'last_think' => (int) ( $state['last_think'] ?? 0 ),
+			'live_check' => self::live_summary(),
+			'results'    => class_exists( 'DFSEO_Brain_Results' ) ? DFSEO_Brain_Results::summary() : array(),
+			'demand'     => class_exists( 'DFSEO_Brain_Demand' ) ? DFSEO_Brain_Demand::summary() : array(),
 		);
+	}
+
+	/**
+	 * What the live index check has found, in short (2.13.0).
+	 *
+	 * @return array
+	 */
+	public static function live_summary(): array {
+		if ( ! class_exists( 'DFSEO_Live_Check' ) ) {
+			return array();
+		}
+		$d   = DFSEO_Live_Check::data();
+		$out = array(
+			'pages_read'     => (int) $d['checked'],
+			'full_passes'    => (int) $d['passes'],
+			'sitewide'       => (string) $d['sitewide'],
+			'left_out'       => array(),
+			'could_not_read' => count( DFSEO_Live_Check::problems()['unreachable'] ),
+		);
+		foreach ( DFSEO_Live_Check::problems() as $why => $ids ) {
+			if ( 'unreachable' === $why ) {
+				continue;
+			}
+			foreach ( $ids as $id ) {
+				$out['left_out'][] = array(
+					'post_id' => (int) $id,
+					'title'   => html_entity_decode( wp_strip_all_tags( get_the_title( $id ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+					'why'     => $why,
+				);
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -2200,17 +3860,22 @@ class DFSEO_Brain {
 		$fb     = self::feedback();
 		$ranked = DFSEO_Brain_Text::rank_keyphrases( $fp, (array) $model['df'], (int) $model['docs'], array(), (array) ( $fb['len_pref'] ?? array() ) );
 		$kw     = DFSEO_Analysis::normalise_text( (string) get_post_meta( $post_id, '_dfseo_focus_keyword', true ) );
-		$desc   = DFSEO_Brain_Text::write_description( $post, '' !== $kw ? $kw : (string) ( $ranked[0]['phrase'] ?? '' ) );
+		$ai     = $this->ai_page_insight( $post );
+		$post   = self::readable_post( $post );
+		$desc   = $ai ? null : DFSEO_Brain_Text::write_description( $post, '' !== $kw ? $kw : (string) ( $ranked[0]['phrase'] ?? '' ), class_exists( 'DFSEO_Brain_Results' ) ? DFSEO_Brain_Results::style_weights() : array() );
 		$graph  = self::graph();
 
-		$related = array();
-		foreach ( $this->load_pages() as $id => $p ) {
-			if ( $id === $post_id ) {
-				continue;
-			}
-			$sim = DFSEO_Brain_Text::similarity( (array) $fp['p'], (array) $p['fp']['p'] );
-			if ( $sim > 0.02 ) {
-				$related[ $id ] = $sim;
+		// The pages most like it, by DadsFam AI's map of ideas (2.17.0).
+		$related = class_exists( 'DFSEO_AI_Mind' ) ? DFSEO_AI_Mind::similar_pages( $post_id, 5 ) : array();
+		if ( ! $related ) {
+			foreach ( $this->load_pages() as $id => $p ) {
+				if ( $id === $post_id ) {
+					continue;
+				}
+				$sim = DFSEO_Brain_Text::similarity( (array) $fp['p'], (array) $p['fp']['p'] );
+				if ( $sim > 0.02 ) {
+					$related[ $id ] = $sim;
+				}
 			}
 		}
 		arsort( $related );
@@ -2229,15 +3894,43 @@ class DFSEO_Brain {
 			'title'       => get_the_title( $post_id ),
 			'keyword'     => $kw,
 			'suggested'   => array_slice( $ranked, 0, 5 ),
-			'description' => $desc ? $desc['text'] : '',
-			'takeaways'   => DFSEO_Brain_Text::summarise( $post, (array) $model['df'], (int) $model['docs'] ),
-			'questions'   => DFSEO_Brain_Text::question_ideas( array_column( $ranked, 'phrase' ), (string) $post->post_content ),
+			'description' => $ai ? (string) ( $ai['descriptions'][0]['text'] ?? '' ) : ( $desc ? $desc['text'] : '' ),
+			'takeaways'   => $ai ? (array) $ai['takeaways'] : DFSEO_Brain_Text::summarise( $post, (array) $model['df'], (int) $model['docs'] ),
+			'questions'   => $ai ? array_column( (array) $ai['questions'], 'question' ) : DFSEO_Brain_Text::question_ideas( array_column( $ranked, 'phrase' ), (string) $post->post_content ),
+			'ai'          => $ai,
 			'related'     => $links,
 			'rank'        => (int) ( $graph[ $post_id ][0] ?? 0 ),
 			'inbound'     => (int) ( $graph[ $post_id ][1] ?? 0 ),
 			'words'       => (int) ( $fp['w'] ?? 0 ),
 			'broken'      => array_values( (array) ( $fp['b'] ?? array() ) ),
 			'schema'      => self::guess_schema( $post ),
+		);
+	}
+
+	/**
+	 * Everything DadsFam AI writes and sees for one page (2.17.0).
+	 *
+	 * @param WP_Post $post The page.
+	 * @return array Empty when DadsFam AI is not loaded.
+	 */
+	private function ai_page_insight( WP_Post $post ): array {
+		if ( ! class_exists( 'DFSEO_AI_Writer' ) ) {
+			return array();
+		}
+		$topic = DFSEO_AI_Mind::topic_of( (int) $post->ID );
+		return array(
+			'topic'        => $topic ? (string) $topic['label'] : '',
+			'pillar'       => $topic && (int) $topic['pillar'] === (int) $post->ID,
+			'pillar_id'    => $topic ? (int) $topic['pillar'] : 0,
+			'titles'       => DFSEO_AI_Writer::titles( $post, 3 ),
+			'descriptions' => DFSEO_AI_Writer::descriptions( $post, 3 ),
+			'keywords'     => DFSEO_AI_Writer::keywords( $post, 5 ),
+			'faqs'         => DFSEO_AI_Writer::faqs( $post, 4 ),
+			'questions'    => DFSEO_AI_Writer::questions( $post, 6 ),
+			'direct'       => DFSEO_AI_Writer::direct_answer( $post ),
+			'takeaways'    => DFSEO_AI_Writer::takeaways( $post, 3 ),
+			'review'       => array_slice( DFSEO_AI_Writer::review( $post )['items'], 0, 6 ),
+			'concepts'     => DFSEO_AI_Mind::concepts_of( (int) $post->ID, 8 ),
 		);
 	}
 
@@ -2251,6 +3944,9 @@ class DFSEO_Brain {
 		delete_option( self::OPT_QUEUE );
 		delete_option( self::OPT_DIRTY );
 		delete_post_meta_by_key( self::META );
+		if ( class_exists( 'DFSEO_AI_Engine' ) ) {
+			DFSEO_AI_Engine::forget(); // DadsFam AI learns the site again with it.
+		}
 	}
 
 	// ─── Admin AJAX ────────────────────────────────────────────────────────
@@ -2295,6 +3991,12 @@ class DFSEO_Brain {
 			case 'fix':
 				$out = self::update_settings( array( 'fixes' => array( sanitize_key( $id ) => '1' === $val ) ) );
 				break;
+			case 'spelling':
+				// How DadsFam AI spells what it writes (2.17.0).
+				$val = in_array( $val, array( 'auto', 'uk', 'us' ), true ) ? $val : 'auto';
+				update_option( 'dfseo_ai_spelling', $val, false );
+				$out = array( 'spelling' => $val );
+				break;
 			case 'page':
 				$out = $this->page_insight( absint( $id ) );
 				break;
@@ -2305,6 +4007,34 @@ class DFSEO_Brain {
 			case 'relearn':
 				$this->relearn();
 				$out = $this->cycle( 'now', 4.0 );
+				break;
+			case 'report':
+				$email          = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
+				$out            = DFSEO_Brain_Report::update(
+					array(
+						'on' => '1' === $val,
+						'to' => $email,
+					)
+				);
+				$out['message'] = $out['on']
+					/* translators: %s: email address. */
+					? sprintf( __( 'Weekly email on: every Monday morning, to %s.', 'dadsfam-seo' ), DFSEO_Brain_Report::recipient() )
+					: __( 'Weekly email off.', 'dadsfam-seo' );
+				break;
+			case 'report_test':
+				$email = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
+				if ( '' !== $email ) {
+					DFSEO_Brain_Report::update( array( 'to' => $email ) );
+				}
+				$to   = DFSEO_Brain_Report::recipient();
+				$sent = DFSEO_Brain_Report::send( $to, true );
+				$out  = array(
+					'ok'      => $sent,
+					'message' => $sent
+						/* translators: %s: email address. */
+						? sprintf( __( 'Sent to %s. It can take a minute to arrive.', 'dadsfam-seo' ), $to )
+						: __( 'Your site could not send the email. Check that WordPress can send email: an SMTP plugin such as DadsFam SMTP fixes most cases.', 'dadsfam-seo' ),
+				);
 				break;
 			default:
 				wp_send_json_error( array( 'message' => __( 'Unknown action.', 'dadsfam-seo' ) ), 400 );
@@ -2367,9 +4097,47 @@ class DFSEO_Brain {
 			true
 		);
 		$add(
+			'brain-results',
+			__( 'SEO Brain: did its changes work?', 'dadsfam-seo' ),
+			__( 'What real search results showed about the SEO Brain\'s own changes. About five weeks after each change to a meta description, SEO title, schema type or the homepage title or description, clicks from Google (or visits from search engines) in the four weeks before and four weeks after are compared, allowing for how the whole site moved. Returns where the numbers come from (empty when no results source is connected), how many changes worked, made no clear difference or cost clicks, which were changed back, how many are still being measured, extra clicks gained every four weeks, the description wording the Brain learned works on this site, and the most recent results with their numbers.', 'dadsfam-seo' ),
+			array(
+				'limit' => array( 'type' => 'integer' ),
+			),
+			static function ( $in ) {
+				return DFSEO_Brain_Results::summary( max( 1, min( 100, (int) ( $in['limit'] ?? 20 ) ) ) );
+			},
+			true
+		);
+		$add(
+			'brain-opportunities',
+			__( 'SEO Brain: what people search for', 'dadsfam-seo' ),
+			__( 'What people really search for in Google, page by page (needs a source of search queries, such as DadsFam SEO Pro with Google Search Console). Returns the pages close to page one — shown for a search at position 4 to 20 — with the search, how often Google showed the page for it in four weeks, its average position, the extra clicks a month it could bring at position 3, and what is missing on the page; searches two or more of the site\'s pages compete for; pages losing search traffic (the last four weeks against the four before, allowing for how the whole site moved) with why each fell and what to do; and, for one page (post_id), every search it is shown for.', 'dadsfam-seo' ),
+			array(
+				'post_id' => array( 'type' => 'integer' ),
+			),
+			static function ( $in ) {
+				$out = DFSEO_Brain_Demand::summary();
+				if ( ! empty( $in['post_id'] ) ) {
+					$out['page_searches'] = DFSEO_Brain_Demand::queries_for( (int) $in['post_id'] );
+				}
+				return $out;
+			},
+			true
+		);
+		$add(
+			'brain-weekly',
+			__( 'SEO Brain: the week in review', 'dadsfam-seo' ),
+			__( 'What the weekly SEO Brain email would say now: changes made in the last seven days by type, whether earlier changes earned more clicks, fixes waiting, alerts, pages close to page one, pages losing traffic, visits from AI assistants and the average SEO score.', 'dadsfam-seo' ),
+			array(),
+			static function () {
+				return DFSEO_Brain_Report::build();
+			},
+			true
+		);
+		$add(
 			'brain-suggestions',
 			__( 'SEO Brain: fixes waiting', 'dadsfam-seo' ),
-			__( 'List the fixes the SEO Brain has prepared, highest impact first. Each has an id, type (keyword, description, alt, schema, setting, link), the page, the value before and after, a confidence and a plain-English reason.', 'dadsfam-seo' ),
+			__( 'List the fixes the SEO Brain has prepared, highest impact first. Each has an id, type (keyword, description, title for an SEO title DadsFam AI wrote where the old one was cut off, repeated, missing the keyword or not saying what people search, alt, schema, setting, link, redirect for a dead address people still visit, interlink for a new internal link, noindex to keep a log-in, account or messages page out of Google), the page, the value before and after, a confidence and a plain-English reason. Descriptions, titles and alt text are written by DadsFam AI, on this server, from the page\'s own words.', 'dadsfam-seo' ),
 			array(
 				'type'  => array(
 					'type' => 'string',
@@ -2493,7 +4261,7 @@ class DFSEO_Brain {
 		$add(
 			'brain-settings',
 			__( 'SEO Brain: settings', 'dadsfam-seo' ),
-			__( 'Change how the Brain works: mode "ask" (prepares fixes, waits for approval), "autopilot" (applies safe fixes itself) or "off"; learning on/off; and which fix types it may make (keyword, description, alt, schema, setting, link).', 'dadsfam-seo' ),
+			__( 'Change how the Brain works: mode "ask" (prepares fixes, waits for approval), "autopilot" (applies safe fixes itself) or "off"; learning on/off; and which fix types it may make (keyword, description, title, alt, schema, setting, link, redirect, interlink, noindex). Autopilot leaves SEO titles to the owner until "title" is switched on.', 'dadsfam-seo' ),
 			array(
 				'mode'     => array(
 					'type' => 'string',
@@ -2515,6 +4283,65 @@ class DFSEO_Brain {
 			static function ( $in ) use ( $brain ) {
 				$r = $brain->page_insight( (int) ( $in['post_id'] ?? 0 ) );
 				return $r ? $r : array( 'error' => __( 'No such page, or not a type the Brain reads.', 'dadsfam-seo' ) );
+			},
+			true
+		);
+		if ( ! class_exists( 'DFSEO_AI_Engine' ) ) {
+			return;
+		}
+		$add(
+			'ai-knowledge',
+			__( 'DadsFam AI: what the site knows', 'dadsfam-seo' ),
+			__( 'DadsFam AI runs on this server and learns from this site alone: no outside service, no key, nothing sent anywhere. Returns its map of the site: how many pages and ideas it knows, the topics the pages group into (each with its main page and how many of its pages link to it), what earns clicks on this site (learned from Search Console when DadsFam SEO Pro connects it), ideas headed on several pages with no page of their own, and groups of pages that say nearly the same thing. Give a phrase to also get how well the site knows it (known, wider, partial or new), the ideas that go with it on this site, the pages most about it, and a brief for a new page on it: questions to answer, sections, length to aim for, title ideas, schema, pages to link to, and whether a page already covers it.', 'dadsfam-seo' ),
+			array(
+				'phrase' => array( 'type' => 'string' ),
+			),
+			static function ( $in ) {
+				$out    = array(
+					'status'     => DFSEO_AI_Engine::status(),
+					'gaps'       => DFSEO_AI_Engine::gaps( 8 ),
+					'near_dupes' => DFSEO_AI_Engine::near_duplicates( 8 ),
+				);
+				$phrase = trim( sanitize_text_field( (string) ( $in['phrase'] ?? '' ) ) );
+				if ( '' !== $phrase ) {
+					$pages = array();
+					foreach ( DFSEO_AI_Mind::pages_about( $phrase, 8 ) as $pid => $w ) {
+						$pages[] = array(
+							'id'     => (int) $pid,
+							'title'  => html_entity_decode( wp_strip_all_tags( get_the_title( (int) $pid ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+							'url'    => (string) get_permalink( (int) $pid ),
+							'weight' => $w,
+						);
+					}
+					$out['phrase'] = array(
+						'phrase'  => $phrase,
+						'knows'   => DFSEO_AI_Mind::knows( $phrase ),
+						'related' => DFSEO_AI_Mind::related( $phrase, 10 ),
+						'pages'   => $pages,
+						'brief'   => DFSEO_AI_Writer::outline( $phrase ),
+					);
+				}
+				return $out;
+			},
+			true
+		);
+		$add(
+			'ai-suggest',
+			__( 'DadsFam AI: suggestions for a page', 'dadsfam-seo' ),
+			__( 'DadsFam AI\'s suggestions for one post or page, written on this server from the page\'s own words and what the site has learned: SEO titles that fit Google\'s width in pixels (with why each one), meta descriptions from the page\'s own sentences, focus keywords people would type, the questions people ask about it and whether the page answers them, FAQs answered from its own sections, a direct answer for answer engines, key takeaways, alt text for its pictures, and a review of what to fix first. Nothing is changed: save a title, description or keyword with update-post-seo, or apply the SEO Brain\'s fixes.', 'dadsfam-seo' ),
+			array(
+				'post_id' => array( 'type' => 'integer' ),
+				'what'    => array(
+					'type' => 'string',
+					'enum' => array( 'all', 'titles', 'descriptions', 'keywords', 'questions', 'faqs', 'answer', 'takeaways', 'alt', 'review' ),
+				),
+			),
+			static function ( $in ) {
+				$post = get_post( (int) ( $in['post_id'] ?? 0 ) );
+				if ( ! $post instanceof WP_Post || ! in_array( $post->post_type, DFSEO_Brain::post_types(), true ) ) {
+					return array( 'error' => __( 'No such page, or not a type the Brain reads.', 'dadsfam-seo' ) );
+				}
+				return DFSEO_AI_Writer::suggest( $post, (string) ( $in['what'] ?? 'all' ) );
 			},
 			true
 		);

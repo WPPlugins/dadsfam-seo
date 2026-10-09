@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class DFSEO_Settings {
 
 	const GROUPS = [
-		'dfseo_general'  => [ 'dfseo_separator', 'dfseo_title_template', 'dfseo_home_title', 'dfseo_home_description', 'dfseo_og_default_image', 'dfseo_google_verify', 'dfseo_bing_verify', 'dfseo_yandex_verify', 'dfseo_pinterest_verify', 'dfseo_norton_verify' ],
+		'dfseo_general'  => [ 'dfseo_separator', 'dfseo_title_template', 'dfseo_home_title', 'dfseo_home_description', 'dfseo_og_default_image', 'dfseo_google_verify', 'dfseo_google_verify_file', 'dfseo_bing_verify', 'dfseo_yandex_verify', 'dfseo_pinterest_verify', 'dfseo_norton_verify' ],
 		'dfseo_social'   => [ 'dfseo_social_facebook', 'dfseo_social_twitter', 'dfseo_social_instagram', 'dfseo_social_linkedin', 'dfseo_social_youtube', 'dfseo_social_tiktok', 'dfseo_social_pinterest', 'dfseo_social_threads', 'dfseo_social_whatsapp', 'dfseo_social_mastodon', 'dfseo_social_github', 'dfseo_social_telegram', 'dfseo_social_custom', 'dfseo_social_fb_app_id', 'dfseo_twitter_site', 'dfseo_twitter_card_type', 'dfseo_og_enable', 'dfseo_twitter_enable' ],
 		'dfseo_sitemap'  => [ 'dfseo_sitemap_post_types', 'dfseo_sitemap_taxonomies', 'dfseo_sitemap_exclude_ids', 'dfseo_ping_engines' ],
 		'dfseo_schema'   => [ 'dfseo_schema_org_type', 'dfseo_schema_org_name', 'dfseo_schema_org_logo', 'dfseo_schema_search_box', 'dfseo_schema_enable' ],
@@ -72,6 +72,24 @@ class DFSEO_Settings {
 	}
 
 	/**
+	 * Settings that keep their line breaks when saved.
+	 *
+	 * @since 2.17.0
+	 *
+	 * @return string[]
+	 */
+	public static function textarea_keys(): array {
+		/**
+		 * Settings saved as multi-line text (their line breaks kept).
+		 *
+		 * @since 2.17.0
+		 *
+		 * @param string[] $keys Option names.
+		 */
+		return (array) apply_filters( 'dfseo_settings_textarea_keys', array( 'dfseo_robots_txt_custom', 'dfseo_geo_llms_summary' ) );
+	}
+
+	/**
 	 * Save settings from a POST.
 	 * Handles the custom settings form (not the Settings API form).
 	 */
@@ -86,7 +104,14 @@ class DFSEO_Settings {
 		$checkbox_keys = self::checkbox_keys();
 		$groups        = self::groups();
 		$options       = $groups[ $group ] ?? [];
+		// A Google file name typed into the meta tag box becomes the file to
+		// serve; the file box on the same form must not then blank it.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only tested against a fixed pattern.
+		$file_in_meta = isset( $_POST['dfseo_google_verify'] ) && '' !== DFSEO_Meta::google_file_from_input( (string) wp_unslash( $_POST['dfseo_google_verify'] ) );
 		foreach ( $options as $key ) {
+			if ( DFSEO_Meta::GOOGLE_FILE_OPTION === $key && $file_in_meta ) {
+				continue;
+			}
 			if ( ! isset( $_POST[ $key ] ) ) {
 				if ( in_array( $key, $checkbox_keys, true ) ) {
 					update_option( $key, '0' );   // explicit "off"
@@ -97,22 +122,57 @@ class DFSEO_Settings {
 			}
 			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			$raw = wp_unslash( $_POST[ $key ] );
+			if ( 'dfseo_ai_api_key' === $key && '' === trim( (string) $raw ) ) {
+				// DadsFam SEO Pro 1.10.0 and older (until it is updated): its
+				// key box is left empty on the screen, so an empty box keeps
+				// the saved key. Pro 1.12.0 has no key and deletes it.
+				continue;
+			}
 			if ( is_array( $raw ) ) {
 				$val = array_map( 'sanitize_text_field', $raw );
-			} elseif ( in_array( $key, [ 'dfseo_robots_txt_custom', 'dfseo_geo_llms_summary' ], true ) ) {
+			} elseif ( in_array( $key, self::textarea_keys(), true ) ) {
 				$val = sanitize_textarea_field( $raw );
 			} elseif ( in_array( $key, [ 'dfseo_og_default_image', 'dfseo_schema_org_logo' ], true ) ) {
 				$val = sanitize_url( $raw );
-			} elseif ( $key === 'dfseo_ai_api_key' ) {
-				// Never overwrite a saved key with an empty submission —
-				// browsers sometimes don't submit pre-filled password fields.
-				if ( empty( $raw ) ) continue;
-				$val = sanitize_text_field( $raw );
+			} elseif ( isset( DFSEO_Meta::verification_services()[ $key ] ) ) {
+				// A whole pasted <meta> tag is fine: its code is kept, and a
+				// Google file name is served as that file (2.13.0).
+				$val = DFSEO_Meta::sanitize_verification( $raw, $key );
 			} else {
 				$val = sanitize_text_field( $raw );
 			}
 			update_option( $key, $val );
 		}
+		// Regional editions (2.13.0): one structured setting from rows of the
+		// Advanced tab, validated as a whole. Problems are reported on the
+		// screen and the saved set is left as it was.
+		if ( 'dfseo_advanced' === $group && isset( $_POST['dfseo_regional_present'] ) ) {
+			$langs    = isset( $_POST['dfseo_regional_lang'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['dfseo_regional_lang'] ) ) : array();
+			$urls     = isset( $_POST['dfseo_regional_url'] ) ? array_map( 'esc_url_raw', (array) wp_unslash( $_POST['dfseo_regional_url'] ) ) : array();
+			$editions = array();
+			foreach ( $langs as $i => $lang ) {
+				$editions[] = array(
+					'lang' => (string) $lang,
+					'url'  => (string) ( $urls[ $i ] ?? '' ),
+				);
+			}
+			// The x-default radio carries its row number on the screen; the
+			// address in that row is what it means (blank rows are dropped
+			// before saving, so the number alone would point at the wrong row).
+			$x_row  = isset( $_POST['dfseo_regional_x_default'] ) ? sanitize_text_field( wp_unslash( $_POST['dfseo_regional_x_default'] ) ) : '';
+			$x_url  = ( '' !== $x_row && ctype_digit( $x_row ) ) ? (string) ( $urls[ (int) $x_row ] ?? '' ) : '';
+			$result = DFSEO_Hreflang::save_editions(
+				array(
+					'editions'  => $editions,
+					'x_default' => $x_url,
+					'same_path' => ! empty( $_POST['dfseo_regional_paths'] ),
+				)
+			);
+			if ( is_wp_error( $result ) ) {
+				add_settings_error( 'dfseo_settings', $result->get_error_code(), __( 'Regional editions were not saved:', 'dadsfam-seo' ) . ' ' . $result->get_error_message(), 'error' );
+			}
+		}
+
 		// Mark that the user has configured the plugin at least once — this
 		// permanently suppresses the "Welcome / configure your settings" notice.
 		update_option( 'dfseo_settings_saved_once', 1, false );

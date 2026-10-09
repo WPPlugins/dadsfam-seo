@@ -261,6 +261,7 @@ class DFSEO_Admin {
 						'undoneAll'    => __( '%d changes undone.', 'dadsfam-seo' ),
 						'fixOn'        => __( 'Switched on.', 'dadsfam-seo' ),
 						'fixOff'       => __( 'Switched off — I will not make that kind of change.', 'dadsfam-seo' ),
+						'spellSaved'   => __( 'Saved. What I write from now on is spelled this way.', 'dadsfam-seo' ),
 						'xraying'      => __( 'Reading the page…', 'dadsfam-seo' ),
 						'noPage'       => __( 'I cannot read that page.', 'dadsfam-seo' ),
 						'keywordIdeas' => __( 'Keywords I would pick', 'dadsfam-seo' ),
@@ -277,6 +278,40 @@ class DFSEO_Admin {
 						'broken'       => __( 'Links on this page that lead nowhere:', 'dadsfam-seo' ),
 						'copy'         => __( 'Copy', 'dadsfam-seo' ),
 						'copied'       => __( 'Copied.', 'dadsfam-seo' ),
+						// DadsFam AI in the X-ray (2.17.0).
+						'aiBadge'      => __( 'DadsFam AI · on your server', 'dadsfam-seo' ),
+						/* translators: %s: topic name. */
+						'aiTopic'      => __( 'Topic: %s', 'dadsfam-seo' ),
+						'aiPillar'     => __( 'the main page of this topic', 'dadsfam-seo' ),
+						'aiNoTopic'    => __( 'Not part of a topic yet', 'dadsfam-seo' ),
+						'aiTitles'     => __( 'SEO titles that fit Google', 'dadsfam-seo' ),
+						'aiDescs'      => __( 'Meta descriptions from your own words', 'dadsfam-seo' ),
+						'aiKeywords'   => __( 'Focus keywords people would type', 'dadsfam-seo' ),
+						'aiFrom'       => array(
+							'search'  => __( 'searched', 'dadsfam-seo' ),
+							'title'   => __( 'your title', 'dadsfam-seo' ),
+							'page'    => __( 'your page', 'dadsfam-seo' ),
+							'topic'   => __( 'topic', 'dadsfam-seo' ),
+							'product' => __( 'product', 'dadsfam-seo' ),
+							'brand'   => __( 'your name', 'dadsfam-seo' ),
+						),
+						'aiTaken'      => __( 'another page uses it', 'dadsfam-seo' ),
+						'aiAnswer'     => __( 'The answer AI engines would quote', 'dadsfam-seo' ),
+						/* translators: %s: the question. */
+						'aiAnswerFor'  => __( 'For: %s', 'dadsfam-seo' ),
+						'aiNoAnswer'   => __( 'This page answers no single question, so there is nothing to quote. That is fine for a front page, a service page or a contact page.', 'dadsfam-seo' ),
+						'aiFaq'        => __( 'FAQ from this page', 'dadsfam-seo' ),
+						'aiFaqNone'    => __( 'No headings here ask a question or say what something is. Headings like "How much does it cost?" with a short answer under them become an FAQ.', 'dadsfam-seo' ),
+						'aiQuestions'  => __( 'What people ask, and whether this page answers', 'dadsfam-seo' ),
+						'aiAnswered'   => __( 'answered', 'dadsfam-seo' ),
+						'aiOpen'       => __( 'not answered', 'dadsfam-seo' ),
+						/* translators: %s: times shown in Google. */
+						'aiSearched'   => __( 'searched · %s views', 'dadsfam-seo' ),
+						'aiFromPage'   => __( 'your heading', 'dadsfam-seo' ),
+						'aiFromIdea'   => __( 'often asked', 'dadsfam-seo' ),
+						'aiReview'     => __( 'Fix first', 'dadsfam-seo' ),
+						'aiReviewNone' => __( 'Nothing important to fix on this page.', 'dadsfam-seo' ),
+						'aiCopyFaq'    => __( 'Copy the FAQ', 'dadsfam-seo' ),
 					),
 				)
 			);
@@ -361,13 +396,20 @@ class DFSEO_Admin {
 			'isPremium'   => dfseo_is_premium(),
 			'siteName'    => get_bloginfo( 'name' ),
 			'separator'   => get_option( 'dfseo_separator', '–' ),
+			'checks'      => class_exists( 'DFSEO_Analysis' ) ? DFSEO_Analysis::check_labels() : array(),
 			'i18n'        => [
+				'nothingToJudge'    => __( 'Nothing to judge on this page yet.', 'dadsfam-seo' ),
+				'needsWork'         => __( 'Needs improvement', 'dadsfam-seo' ),
+				'couldBeBetter'     => __( 'Could be better', 'dadsfam-seo' ),
+				'checksGood'        => __( 'Good', 'dadsfam-seo' ),
+				'notApplicable'     => __( 'Does not apply here', 'dadsfam-seo' ),
+				'noChecks'          => __( 'No checks returned.', 'dadsfam-seo' ),
 				'loading'           => __( 'Analysing…', 'dadsfam-seo' ),
 				'noMatch'           => __( 'Nothing on this tab matches that.', 'dadsfam-seo' ),
 				'tryTab'            => __( 'Try:', 'dadsfam-seo' ),
 				'unsaved'           => __( 'You have unsaved changes on this tab', 'dadsfam-seo' ),
-				'premiumRequired'   => __( 'Upgrade to Pro for AI Tools', 'dadsfam-seo' ),
-				'generating'        => __( 'Generating with AI…', 'dadsfam-seo' ),
+				'premiumRequired'   => __( 'The DadsFam AI tools in the editor come with DadsFam SEO Pro.', 'dadsfam-seo' ),
+				'aiFailed'          => __( 'DadsFam AI could not finish that. Please try again.', 'dadsfam-seo' ),
 				'saved'             => __( 'Saved!', 'dadsfam-seo' ),
 				'errorSaving'       => __( 'Error saving. Please try again.', 'dadsfam-seo' ),
 				'confirmDelete'     => __( 'Are you sure you want to delete this?', 'dadsfam-seo' ),
@@ -414,8 +456,8 @@ class DFSEO_Admin {
 
 		echo '<div class="notice notice-info is-dismissible dfseo-notice" data-notice="welcome" id="dfseo-welcome-notice">';
 		echo '<p>' . sprintf(
-			/* translators: %s: link to settings */
-			esc_html__( 'Welcome to DadsFam SEO! Start by %sconfiguring your settings%s.', 'dadsfam-seo' ),
+			/* translators: 1: opening link tag, 2: closing link tag. */
+			esc_html__( 'Welcome to DadsFam SEO! Start by %1$sconfiguring your settings%2$s.', 'dadsfam-seo' ),
 			'<a href="' . esc_url( admin_url( 'admin.php?page=dfseo-settings' ) ) . '">',
 			'</a>'
 		) . '</p>';

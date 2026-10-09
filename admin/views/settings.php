@@ -69,6 +69,7 @@ if ( isset( $_POST['dfseo_save'] ) && isset( $_POST["dfseo_settings_nonce_{$tab}
 	<?php if ( $saved ) : ?>
 		<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'dadsfam-seo' ); ?></p></div>
 	<?php endif; ?>
+	<?php settings_errors( 'dfseo_settings' ); ?>
 
 	<div class="dfseo-settings-search">
 		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 105.3 14l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0010 2zm0 2a6 6 0 110 12 6 6 0 010-12z"/></svg>

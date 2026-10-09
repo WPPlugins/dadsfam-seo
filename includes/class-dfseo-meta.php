@@ -48,6 +48,15 @@ class DFSEO_Meta {
 		// Our tags
 		add_action( 'wp_head', [ $this, 'output_head_tags' ], 1 );
 
+		// Site verification codes are cleaned however they are saved, and a
+		// Google HTML-file name is served as that file instead of being
+		// printed as a meta tag Google cannot read (2.13.0).
+		foreach ( array_keys( self::verification_services() ) as $verify_option ) {
+			add_filter( "sanitize_option_{$verify_option}", [ __CLASS__, 'filter_sanitize_verification' ], 20, 2 );
+		}
+		add_filter( 'sanitize_option_' . self::GOOGLE_FILE_OPTION, [ __CLASS__, 'sanitize_google_file' ], 20 );
+		add_action( 'template_redirect', [ __CLASS__, 'serve_google_file' ], 0 );
+
 		// Post list columns — specific hooks so we don't bleed into WooCommerce
 		add_filter( 'manage_post_posts_columns',        [ $this, 'add_seo_column' ] );
 		add_filter( 'manage_page_posts_columns',        [ $this, 'add_seo_column' ] );
@@ -195,6 +204,79 @@ class DFSEO_Meta {
 		return 0;
 	}
 
+	/**
+	 * The title the homepage sends, worked out the same way the page itself
+	 * does, and whether it is nothing more than the site's name.
+	 *
+	 * Used by the audit, the dashboard and the SEO Brain. Before 2.13.0 they
+	 * only asked "is the Homepage Title box filled in?", and it is filled in
+	 * with the site name on every new install, so a homepage that told
+	 * Google nothing but "Web Host ZA" passed.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @return array{title:string,source:string,site_name:string,is_site_name:bool}
+	 */
+	public static function home_title_state(): array {
+		$site    = trim( html_entity_decode( wp_strip_all_tags( (string) get_bloginfo( 'name' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		$home_id = 'page' === get_option( 'show_on_front' ) ? (int) get_option( 'page_on_front' ) : 0;
+		$parser  = function_exists( 'dfseo' ) && isset( dfseo()->meta ) ? dfseo()->meta : null;
+		$title   = '';
+		$source  = 'site_name';
+
+		$custom = $home_id ? (string) get_post_meta( $home_id, '_dfseo_title', true ) : '';
+		if ( '' !== $custom ) {
+			$title  = $parser ? $parser->parse_template( $custom, get_post( $home_id ) ) : $custom;
+			$source = 'page';
+		}
+		if ( '' === trim( $title ) ) {
+			$setting = (string) get_option( 'dfseo_home_title', '' );
+			if ( '' !== trim( $setting ) ) {
+				$title  = $parser ? $parser->parse_template( $setting, $home_id ? get_post( $home_id ) : null ) : $setting;
+				$source = 'setting';
+			}
+		}
+		if ( '' === trim( $title ) ) {
+			$title  = $site;
+			$source = 'site_name';
+		}
+		$title = trim( html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+
+		return array(
+			'title'        => $title,
+			'source'       => $source,
+			'site_name'    => $site,
+			'is_site_name' => self::says_only_site_name( $title, $site ),
+		);
+	}
+
+	/**
+	 * Does this title say nothing but the site's name ("Web Host ZA", or
+	 * "Home – Web Host ZA")?
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param string $title Title.
+	 * @param string $site  Site name.
+	 * @return bool
+	 */
+	public static function says_only_site_name( string $title, string $site ): bool {
+		$norm = static function ( string $s ): string {
+			$s = function_exists( 'mb_strtolower' ) ? mb_strtolower( $s, 'UTF-8' ) : strtolower( $s );
+			return trim( (string) preg_replace( '/[^\p{L}\p{N}]+/u', ' ', $s ) );
+		};
+		$t    = $norm( $title );
+		$n    = $norm( $site );
+		if ( '' === $t ) {
+			return true;
+		}
+		if ( '' === $n ) {
+			return false;
+		}
+		$rest = trim( (string) preg_replace( '/\s+/u', ' ', str_replace( $n, ' ', $t ) ) );
+		return '' === $rest || in_array( $rest, array( 'home', 'homepage', 'home page', 'welcome', 'welcome to', 'index', 'start', 'main', 'main page', 'official site', 'official website', 'website', 'site' ), true );
+	}
+
 	// ─── <title> ────────────────────────────────────────────────────────────
 
 	/**
@@ -292,6 +374,7 @@ class DFSEO_Meta {
 		}
 
 		if ( is_search() ) {
+			/* translators: %s: what the visitor searched for. */
 			return sprintf( __( 'Search results for "%s"', 'dadsfam-seo' ), get_search_query() ) . " {$sep} {$sitename}";
 		}
 
@@ -403,8 +486,16 @@ class DFSEO_Meta {
 	 * straight into the meta description tag and the social preview.
 	 */
 	private function auto_description_from_post( WP_Post $post ): string {
+		// A password-protected page's words are for people with the password.
+		// Its content and excerpt used to be copied into the description, the
+		// social preview and the schema of the very page that asks for the
+		// password (2.13.0).
+		if ( '' !== (string) $post->post_password ) {
+			return '';
+		}
+
 		if ( '' !== trim( (string) $post->post_excerpt ) ) {
-			return wp_strip_all_tags( $post->post_excerpt );
+			return DFSEO_Schema::plain_text( (string) $post->post_excerpt );
 		}
 
 		$content = (string) $post->post_content;
@@ -413,11 +504,12 @@ class DFSEO_Meta {
 		if ( function_exists( 'excerpt_remove_blocks' ) ) {
 			$content = excerpt_remove_blocks( $content );
 		}
-		$content = strip_shortcodes( $content );
-		$content = (string) preg_replace( '/<!--.*?-->/s', '', $content );
-		$content = wp_strip_all_tags( $content );
 
-		return (string) wp_trim_words( $content, 30, '…' );
+		// Every heading, paragraph and list item stays its own sentence
+		// (2.13.0). Stripping the tags alone welded them together, so
+		// descriptions read "…for WordPressWe back up…" and "…the 3-2-1
+		// rule.How often…".
+		return (string) wp_trim_words( DFSEO_Schema::description_text( $content, 1500 ), 30, '…' );
 	}
 
 	/**
@@ -657,7 +749,13 @@ class DFSEO_Meta {
 
 		if ( is_author()   && get_option( 'dfseo_noindex_author',   '0' ) === '1' ) $directives[] = 'noindex';
 		if ( is_date()     && get_option( 'dfseo_noindex_archives', '0' ) === '1' ) $directives[] = 'noindex';
-		if ( is_tag()      && get_option( 'dfseo_noindex_tags',     '0' ) === '1' ) $directives[] = 'noindex';
+		// Every tag-type taxonomy, not just post tags (2.13.0): WooCommerce
+		// product tags were left indexable, and a shop tags each product many
+		// times over, so they are where thin one-item pages multiply fastest.
+		if ( DFSEO_Content::tags_noindexed() && DFSEO_Content::is_tag_archive() ) {
+			$directives[] = 'noindex';
+			$directives[] = 'follow';
+		}
 		if ( is_404()      ) { $directives[] = 'noindex'; $directives[] = 'follow'; }
 		if ( is_search()   ) { $directives[] = 'noindex'; $directives[] = 'follow'; }
 		if ( is_paged()    && get_option( 'dfseo_noindex_paged',    '0' ) === '1' ) $directives[] = 'noindex';
@@ -701,19 +799,207 @@ class DFSEO_Meta {
 	}
 
 	private function output_verification_tags(): void {
-		$tags = [
-			'google'    => [ 'name' => 'google-site-verification',    'option' => 'dfseo_google_verify' ],
-			'bing'      => [ 'name' => 'msvalidate.01',               'option' => 'dfseo_bing_verify' ],
-			'yandex'    => [ 'name' => 'yandex-verification',         'option' => 'dfseo_yandex_verify' ],
-			'pinterest' => [ 'name' => 'p:domain_verify',             'option' => 'dfseo_pinterest_verify' ],
-			'norton'    => [ 'name' => 'norton-safeweb-site-verification', 'option' => 'dfseo_norton_verify' ],
-		];
-		foreach ( $tags as $tag ) {
-			$val = (string) get_option( $tag['option'], '' );
-			if ( $val ) {
-				printf( '<meta name="%s" content="%s" />' . "\n", esc_attr( $tag['name'] ), esc_attr( $val ) );
+		foreach ( self::verification_services() as $option => $tag ) {
+			$val = (string) get_option( $option, '' );
+			// A Google HTML-file name stored by an older version is never
+			// printed: Google cannot read it as a meta tag code (2.13.0).
+			if ( '' === $val || ( 'dfseo_google_verify' === $option && '' !== self::google_file_from_input( $val ) ) ) {
+				continue;
 			}
+			printf( '<meta name="%s" content="%s" />' . "\n", esc_attr( $tag['name'] ), esc_attr( $val ) );
 		}
+	}
+
+	// ─── Site verification ───────────────────────────────────────────────────
+
+	/** Option holding the Google HTML verification file this site serves. */
+	const GOOGLE_FILE_OPTION = 'dfseo_google_verify_file';
+
+	/**
+	 * The verification services, keyed by option, with the meta tag name each
+	 * one uses.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @return array<string,array{name:string,label:string}>
+	 */
+	public static function verification_services(): array {
+		return array(
+			'dfseo_google_verify'    => array(
+				'name'  => 'google-site-verification',
+				'label' => 'Google Search Console',
+			),
+			'dfseo_bing_verify'      => array(
+				'name'  => 'msvalidate.01',
+				'label' => 'Bing Webmaster Tools',
+			),
+			'dfseo_yandex_verify'    => array(
+				'name'  => 'yandex-verification',
+				'label' => 'Yandex Webmaster',
+			),
+			'dfseo_pinterest_verify' => array(
+				'name'  => 'p:domain_verify',
+				'label' => 'Pinterest',
+			),
+			'dfseo_norton_verify'    => array(
+				'name'  => 'norton-safeweb-site-verification',
+				'label' => 'Norton Safe Web',
+			),
+		);
+	}
+
+	/**
+	 * Is this Google's HTML-file verification name ("google1234abcd5678ef90"
+	 * or "google1234abcd5678ef90.html") rather than a meta tag code?
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param string $value Value as typed.
+	 * @return bool
+	 */
+	public static function is_google_file_token( string $value ): bool {
+		return (bool) preg_match( '/^google[0-9a-f]{16}(\.html)?$/i', trim( $value ) );
+	}
+
+	/**
+	 * Clean a verification code on its way into the database, wherever it
+	 * comes from (the settings screen, the update-settings ability, WP-CLI,
+	 * a settings import).
+	 *
+	 * - A whole pasted meta tag is reduced to its content="" code.
+	 * - For Google, the name of an HTML verification file is not a meta tag
+	 *   code. Before 2.13.0 it was stored as one, and every page printed a
+	 *   meta tag Google cannot read. It is now kept as the file to serve
+	 *   instead (/google….html, exactly as Google asks), and the meta tag
+	 *   field stays as it was.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param mixed  $value     New value.
+	 * @param string $option    Option name.
+	 * @param mixed  $old_value Value before (only passed by pre_update_option).
+	 * @return string
+	 */
+	public static function sanitize_verification( $value, string $option = '', $old_value = null ): string {
+		$file = 'dfseo_google_verify' === $option ? self::google_file_from_input( (string) $value ) : '';
+		if ( '' !== $file ) {
+			$retired = in_array( $file, self::RETIRED_TOKENS, true );
+			if ( ! $retired && get_option( self::GOOGLE_FILE_OPTION, '' ) !== $file ) {
+				update_option( self::GOOGLE_FILE_OPTION, $file, false );
+			}
+			if ( function_exists( 'add_settings_error' ) ) {
+				add_settings_error(
+					'dfseo_settings',
+					'dfseo_google_file',
+					$retired
+						/* translators: %s: the file name. */
+						? sprintf( __( '"%s" is the example DadsFam SEO used to show in this box, not your site\'s code, so nothing was saved. In Search Console → Settings → Ownership verification, choose "HTML tag" and paste the code it gives you.', 'dadsfam-seo' ), $file )
+						: sprintf(
+							/* translators: 1: the file name, 2: the address it is served at. */
+							__( '"%1$s" is the name of Google\'s HTML verification file, not a meta tag code, so it was not put in a meta tag. DadsFam SEO now serves that file at %2$s — go back to Search Console and press Verify. (To use the meta tag method instead, paste the code from Google\'s "HTML tag" option.)', 'dadsfam-seo' ),
+							$file . '.html',
+							home_url( '/' . $file . '.html' )
+						),
+					$retired ? 'error' : 'warning'
+				);
+			}
+			$keep = null === $old_value ? (string) get_option( $option, '' ) : (string) $old_value;
+			return '' !== self::google_file_from_input( $keep ) ? '' : $keep;
+		}
+
+		$value = trim( (string) $value );
+		if ( preg_match( '/content\s*=\s*["\']([^"\']+)["\']/i', $value, $m ) ) {
+			$value = $m[1]; // A whole pasted <meta> tag: keep its code.
+		}
+		$value = sanitize_text_field( $value );
+		// "google-site-verification=CODE": the DNS record form.
+		$value = trim( (string) preg_replace( '/^[a-z0-9.:_-]*verification\s*[=:]\s*/i', '', $value ) );
+
+		// Codes are letters, digits and a little punctuation — never spaces.
+		return (string) preg_replace( '#[^A-Za-z0-9_\-=.:+/]#', '', $value );
+	}
+
+	/**
+	 * Values that must never be stored or served: DadsFam SEO's own old
+	 * example from this field's help text. A file served under it would let
+	 * whoever owns that Google account verify the site.
+	 */
+	const RETIRED_TOKENS = array( 'google488b50570eb5568d' );
+
+	/**
+	 * The Google HTML-file name in whatever was typed, or ''.
+	 *
+	 * Accepts the bare name, the name with .html, a full address ending in
+	 * it, the file's own text ("google-site-verification: google….html")
+	 * and a pasted tag whose content is a file name.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param string $raw As typed.
+	 * @return string Lower-case name without .html.
+	 */
+	public static function google_file_from_input( string $raw ): string {
+		$value = trim( $raw );
+		if ( preg_match( '/content\s*=\s*["\']([^"\']+)["\']/i', $value, $m ) ) {
+			$value = $m[1];
+		}
+		$value = trim( (string) preg_replace( '/^google-site-verification\s*[:=]\s*/i', '', sanitize_text_field( $value ) ) );
+		$value = (string) preg_replace( '#^.*/#', '', $value );
+		return self::is_google_file_token( $value ) ? strtolower( (string) preg_replace( '/\.html$/i', '', $value ) ) : '';
+	}
+
+	/**
+	 * sanitize_option_{$option} glue for sanitize_verification(). WordPress
+	 * runs it on every add_option() and update_option(), from any screen,
+	 * ability, command or import, so no route can store a bad code.
+	 *
+	 * @param mixed  $value  New value.
+	 * @param string $option Option name.
+	 * @return string
+	 */
+	public static function filter_sanitize_verification( $value, $option = '' ): string {
+		return self::sanitize_verification( $value, (string) $option );
+	}
+
+	/**
+	 * The Google HTML verification file name, or '' (sanitize_option glue).
+	 *
+	 * @param mixed $value New value.
+	 * @return string
+	 */
+	public static function sanitize_google_file( $value ): string {
+		$file = self::google_file_from_input( (string) $value );
+		return in_array( $file, self::RETIRED_TOKENS, true ) ? '' : $file;
+	}
+
+	/**
+	 * Serve Google's HTML verification file when one has been given.
+	 *
+	 * Google asks for a file at /google….html whose only line is
+	 * "google-site-verification: google….html". Served straight from the
+	 * request, before WordPress looks for a page, so it works on any host
+	 * without writing to the server.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @return void
+	 */
+	public static function serve_google_file(): void {
+		$path = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_parse_url( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH ) : '';
+		// Cheap test first, so ordinary page views never touch the database.
+		if ( '' === $path || ! preg_match( '#/(google[0-9a-f]{16})\.html$#i', $path, $m ) ) {
+			return;
+		}
+		$file = (string) get_option( self::GOOGLE_FILE_OPTION, '' );
+		$home = untrailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+		if ( '' === $file || in_array( $file, self::RETIRED_TOKENS, true ) || strtolower( $m[1] ) !== $file || $home . '/' . $m[1] . '.html' !== $path ) {
+			return;
+		}
+		status_header( 200 );
+		header( 'Content-Type: text/html; charset=utf-8' );
+		header( 'X-Robots-Tag: noindex' );
+		echo 'google-site-verification: ' . esc_html( $file ) . '.html';
+		exit;
 	}
 
 	// ─── Template parser ────────────────────────────────────────────────────
@@ -923,10 +1209,16 @@ class DFSEO_Meta {
 
 	public function render_seo_column( string $column, int $post_id ): void {
 		if ( $column !== 'dfseo_score' ) return;
-		$score = (int) get_post_meta( $post_id, '_dfseo_score', true );
+		$raw   = (string) get_post_meta( $post_id, '_dfseo_score', true );
+		$score = (int) $raw;
 		$kw    = (string) get_post_meta( $post_id, '_dfseo_focus_keyword', true );
 		if ( ! $kw ) {
 			echo '<span class="dfseo-col-na" title="' . esc_attr__( 'No focus keyword set', 'dadsfam-seo' ) . '">—</span>';
+			return;
+		}
+		// Drafts and private content are not scored (2.13.0): a dash, not a red 0.
+		if ( '' === $raw ) {
+			echo '<span class="dfseo-col-na" title="' . esc_attr__( 'Scored once published', 'dadsfam-seo' ) . '">—</span>';
 			return;
 		}
 		$color = $score >= 80 ? '#16a34a' : ( $score >= 50 ? '#d97706' : '#dc2626' );

@@ -7,7 +7,7 @@
 		$noindex_opts = [
 			'dfseo_noindex_archives' => [ __( 'Noindex date archive pages', 'dadsfam-seo' ),   __( 'Pages like /2024/03/ — these are rarely useful in search results. Recommended: on.', 'dadsfam-seo' ) ],
 			'dfseo_noindex_author'   => [ __( 'Noindex author archive pages', 'dadsfam-seo' ),  __( 'Pages like /author/admin/ — hide these if you have only one author (they duplicate your homepage). Recommended: on for single-author sites.', 'dadsfam-seo' ) ],
-			'dfseo_noindex_tags'     => [ __( 'Noindex tag archive pages', 'dadsfam-seo' ),     __( 'Tag archives are often very similar to category archives. If your tags are loose or numerous, noindex them to avoid diluting your crawl budget.', 'dadsfam-seo' ) ],
+			'dfseo_noindex_tags'     => [ __( 'Noindex tag archive pages', 'dadsfam-seo' ),     __( 'Post tags and WooCommerce product tags. A tag used once makes a page that only repeats one post or product, and a shop that tags every product makes thousands of them. When on, tag pages tell Google "noindex, follow" and are left out of your sitemap; visitors can still use them. Recommended: on, unless your tag pages are real landing pages.', 'dadsfam-seo' ) ],
 			'dfseo_noindex_paged'    => [ __( 'Noindex paginated pages', 'dadsfam-seo' ),       __( 'Pages 2, 3, 4… of archives. Recommended: on — the canonical first page handles the SEO value.', 'dadsfam-seo' ) ],
 		];
 		foreach ( $noindex_opts as $key => [$label, $tip] ) : ?>
@@ -73,6 +73,60 @@
 				<label class="dfseo-check-label"><input type="checkbox" name="dfseo_hreflang_enable" value="1" <?php checked( get_option( 'dfseo_hreflang_enable', '1' ), '1' ); ?>>
 				<?php esc_html_e( 'Output hreflang tags', 'dadsfam-seo' ); ?></label>
 				<p class="description"><?php esc_html_e( 'Tells Google which language each version of a page is for. Detects Polylang, WPML and TranslatePress automatically, and does nothing at all on single-language sites — so it is safe to leave on.', 'dadsfam-seo' ); ?></p>
+			</td>
+		</tr>
+		<?php
+		$dfseo_ed      = DFSEO_Hreflang::editions();
+		$dfseo_ed_rows = $dfseo_ed['editions'];
+		$dfseo_ed_n    = max( 4, count( $dfseo_ed_rows ) + 2 );
+		$dfseo_twins   = DFSEO_Hreflang::twin_report_cached();
+		?>
+		<tr id="dfseo-regional-editions">
+			<th><?php esc_html_e( 'Regional editions', 'dadsfam-seo' ); ?></th>
+			<td>
+				<input type="hidden" name="dfseo_regional_present" value="1">
+				<p class="description" style="margin-top:0"><?php esc_html_e( 'The same business on separate sites per country, such as example.com and example.co.za. List every edition, this site included, and choose one as the x-default (the one for everyone else). Save exactly the same list on every site in the set: Google ignores hreflang unless all of them agree. The tags go on each front page.', 'dadsfam-seo' ); ?></p>
+				<table class="dfseo-mini-table" style="margin:8px 0">
+					<thead>
+						<tr>
+							<th style="text-align:left;padding:4px 8px 4px 0"><?php esc_html_e( 'Language-region', 'dadsfam-seo' ); ?></th>
+							<th style="text-align:left;padding:4px 8px 4px 0"><?php esc_html_e( 'Site address', 'dadsfam-seo' ); ?></th>
+							<th style="text-align:left;padding:4px 0"><?php esc_html_e( 'x-default', 'dadsfam-seo' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+					<?php for ( $dfseo_i = 0; $dfseo_i < $dfseo_ed_n; $dfseo_i++ ) : ?>
+						<?php $dfseo_row = $dfseo_ed_rows[ $dfseo_i ] ?? array( 'lang' => '', 'url' => '' ); ?>
+						<tr>
+							<td style="padding:2px 8px 2px 0"><input type="text" name="dfseo_regional_lang[<?php echo esc_attr( (string) $dfseo_i ); ?>]" value="<?php echo esc_attr( $dfseo_row['lang'] ); ?>" class="dfseo-input dfseo-input-sm" placeholder="<?php echo esc_attr( 0 === $dfseo_i ? 'en' : ( 1 === $dfseo_i ? 'en-za' : '' ) ); ?>" aria-label="<?php esc_attr_e( 'Language-region', 'dadsfam-seo' ); ?>"></td>
+							<td style="padding:2px 8px 2px 0"><input type="url" name="dfseo_regional_url[<?php echo esc_attr( (string) $dfseo_i ); ?>]" value="<?php echo esc_attr( $dfseo_row['url'] ); ?>" class="dfseo-input" placeholder="<?php echo esc_attr( 1 === $dfseo_i ? home_url( '/' ) : 'https://' ); ?>" aria-label="<?php esc_attr_e( 'Site address', 'dadsfam-seo' ); ?>"></td>
+							<td style="padding:2px 0"><input type="radio" name="dfseo_regional_x_default" value="<?php echo esc_attr( (string) $dfseo_i ); ?>" <?php checked( '' !== $dfseo_row['url'] && $dfseo_row['url'] === $dfseo_ed['x_default'] ); ?> aria-label="<?php esc_attr_e( 'Use as x-default', 'dadsfam-seo' ); ?>"></td>
+						</tr>
+					<?php endfor; ?>
+					</tbody>
+				</table>
+				<label class="dfseo-check-label"><input type="radio" name="dfseo_regional_x_default" value="" <?php checked( '' === $dfseo_ed['x_default'] ); ?>> <?php esc_html_e( 'No x-default', 'dadsfam-seo' ); ?></label><br>
+				<label class="dfseo-check-label"><input type="checkbox" name="dfseo_regional_paths" value="1" <?php checked( $dfseo_ed['same_path'] ); ?>> <?php esc_html_e( 'Also tag other pages that have the same address on every edition (for example /pricing/ on each site)', 'dadsfam-seo' ); ?></label>
+				<p class="dfseo-hint">💡 <?php esc_html_e( 'Use "en" for English for everyone, and a country after the dash for one country: "en-za" South Africa, "en-gb" United Kingdom, "en-us" United States, "af-za" Afrikaans in South Africa. Clear every row and save to switch regional editions off.', 'dadsfam-seo' ); ?></p>
+				<?php if ( count( $dfseo_ed_rows ) > 1 ) : ?>
+					<p class="dfseo-hint">
+						<?php
+						if ( null === $dfseo_twins ) {
+							esc_html_e( 'The SEO Brain checks the other editions carry the same list within the hour, and the Health Check shows the result.', 'dadsfam-seo' );
+						} else {
+							foreach ( $dfseo_twins as $dfseo_tw ) {
+								$dfseo_tw_msg = array(
+									'match'       => __( 'lists the same set. ✓', 'dadsfam-seo' ),
+									'different'   => __( 'lists a different set — save the same list there.', 'dadsfam-seo' ),
+									'missing'     => __( 'has no hreflang tags yet — save the same list there.', 'dadsfam-seo' ),
+									'unreachable' => __( 'could not be read just now.', 'dadsfam-seo' ),
+								);
+								echo esc_html( $dfseo_tw['url'] . ' ' . ( $dfseo_tw_msg[ $dfseo_tw['status'] ] ?? '' ) ) . '<br>';
+							}
+						}
+						?>
+					</p>
+				<?php endif; ?>
 			</td>
 		</tr>
 		<tr>

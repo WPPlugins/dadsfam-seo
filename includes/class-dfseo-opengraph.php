@@ -24,6 +24,21 @@ class DFSEO_Opengraph {
 
 	public function __construct() {
 		add_action( 'wp_head', [ $this, 'output_og_tags' ], 3 );
+		// Jetpack prints its own Open Graph and Twitter tags unless told not
+		// to; with ours on, pages got two sets and shares showed the wrong
+		// title or picture (2.15.0).
+		add_filter( 'jetpack_enable_open_graph', array( __CLASS__, 'jetpack_open_graph' ), 99 );
+	}
+
+	/**
+	 * Let Jetpack print social tags only while DadsFam SEO's are off.
+	 *
+	 * @param bool $enabled Jetpack's own choice.
+	 * @return bool
+	 */
+	public static function jetpack_open_graph( $enabled ) {
+		$ours = '1' === (string) get_option( 'dfseo_og_enable', '1' ) || '1' === (string) get_option( 'dfseo_twitter_enable', '1' );
+		return $ours ? false : $enabled;
 	}
 
 	public function output_og_tags(): void {
@@ -124,9 +139,13 @@ class DFSEO_Opengraph {
 		if ( 'article' === $type && is_singular() ) {
 			$post = get_post();
 			if ( $post ) {
-				$tags['article:published_time'] = mysql2date( 'c', $post->post_date_gmt, false );
-				$tags['article:modified_time']  = mysql2date( 'c', $post->post_modified_gmt, false );
-				$tags['article:author']         = get_author_posts_url( (int) $post->post_author );
+				$tags['article:published_time'] = DFSEO_Core::post_date( $post, 'date' );
+				$tags['article:modified_time']  = DFSEO_Core::post_date( $post, 'modified' );
+				if ( (int) $post->post_author > 0 && get_userdata( (int) $post->post_author ) ) {
+					// A post with no author (imported, or its user deleted) would
+					// point at "/author/", a page that does not exist (2.17.0).
+					$tags['article:author'] = get_author_posts_url( (int) $post->post_author );
+				}
 
 				$cats = wp_get_post_categories( $post->ID, [ 'fields' => 'names' ] );
 				if ( is_array( $cats ) && $cats ) $tags['article:section'] = $cats[0];
@@ -138,7 +157,7 @@ class DFSEO_Opengraph {
 			}
 
 			// article:publisher — the site's Facebook page (helps FB attribute shares)
-			$fb_page = (string) get_option( 'dfseo_social_facebook', '' );
+			$fb_page                                   = (string) get_option( 'dfseo_social_facebook', '' );
 			if ( $fb_page ) $tags['article:publisher'] = $fb_page;
 		}
 
@@ -149,7 +168,7 @@ class DFSEO_Opengraph {
 			if ( $author instanceof WP_User ) {
 				if ( $author->first_name ) $tags['profile:first_name'] = $author->first_name;
 				if ( $author->last_name )  $tags['profile:last_name']  = $author->last_name;
-				$tags['profile:username'] = $author->user_nicename;
+				$tags['profile:username']                              = $author->user_nicename;
 			}
 		}
 
@@ -161,7 +180,7 @@ class DFSEO_Opengraph {
 		}
 
 		// Facebook App ID
-		$fb_app = (string) get_option( 'dfseo_social_fb_app_id', '' );
+		$fb_app                           = (string) get_option( 'dfseo_social_fb_app_id', '' );
 		if ( $fb_app ) $tags['fb:app_id'] = $fb_app;
 
 		return $tags;
@@ -189,8 +208,8 @@ class DFSEO_Opengraph {
 			$tags['product:price:currency'] = get_woocommerce_currency();
 			// og:price:* is the older spelling; Pinterest and several
 			// aggregators still read it, and duplicating costs two lines.
-			$tags['og:price:amount']        = $tags['product:price:amount'];
-			$tags['og:price:currency']      = $tags['product:price:currency'];
+			$tags['og:price:amount']   = $tags['product:price:amount'];
+			$tags['og:price:currency'] = $tags['product:price:currency'];
 		}
 
 		if ( $product->is_on_backorder() ) {
@@ -266,8 +285,8 @@ class DFSEO_Opengraph {
 					$data = $this->image_data( $thumb_id );
 					if ( $data['url'] ) return $data;
 				}
-				// 3. First content image
-				$scraped = $this->first_content_image( (string) $post->post_content );
+				// 3. First content image — never from behind a password.
+				$scraped = '' === (string) $post->post_password ? $this->first_content_image( (string) $post->post_content ) : null;
 				if ( $scraped ) return $scraped;
 			}
 		}
@@ -456,7 +475,7 @@ class DFSEO_Opengraph {
 			$card = 'summary';
 		}
 
-		$tags = [
+		$tags                                = [
 			'twitter:card'        => $card,
 			'twitter:title'       => $title,
 			'twitter:description' => $desc,
@@ -469,7 +488,7 @@ class DFSEO_Opengraph {
 		if ( is_singular() ) {
 			$post = get_post();
 			if ( $post ) {
-				$creator = (string) get_the_author_meta( 'twitter', (int) $post->post_author );
+				$creator                                 = (string) get_the_author_meta( 'twitter', (int) $post->post_author );
 				if ( $creator ) $tags['twitter:creator'] = '@' . ltrim( $creator, '@' );
 			}
 		}

@@ -118,7 +118,7 @@ $ajax_url   = admin_url( 'admin-ajax.php' );
 						<input type="checkbox" name="dfseo_indexing_auto_submit" value="1" <?php checked( $auto ); ?>>
 						<?php esc_html_e( 'Automatically submit to IndexNow whenever a post is published, updated, or removed', 'dadsfam-seo' ); ?>
 					</label>
-					<p class="dfseo-hint">💡 <?php esc_html_e( 'Recommended: on. One submission covers Bing, DuckDuckGo, Yandex, and all IndexNow participants at once.', 'dadsfam-seo' ); ?></p>
+					<p class="dfseo-hint">💡 <?php esc_html_e( 'Recommended: on. One submission covers Bing, DuckDuckGo, Yandex, and all IndexNow participants at once. It is sent in the background a minute after you save, with everything else that changed meanwhile, so saving never waits; and only from your live site, never from a local or staging copy.', 'dadsfam-seo' ); ?></p>
 				</td>
 			</tr>
 		</table>
@@ -131,14 +131,14 @@ $ajax_url   = admin_url( 'admin-ajax.php' );
 
 		<?php if ( ! $premium ) : ?>
 			<div style="padding:16px;background:var(--df-amber-light);border-radius:var(--df-radius);border:1px solid var(--df-amber);font-size:13px">
-				⭐ <?php printf( esc_html__( 'Activate your licence to use the Google Indexing API. %sUnlock Pro →%s', 'dadsfam-seo' ), '<a href="' . esc_url( admin_url( 'admin.php?page=dfseo-license' ) ) . '">', '</a>' ); ?>
+				⭐ <?php printf( /* translators: 1: opening link tag, 2: closing link tag. */ esc_html__( 'Activate your licence to use the Google Indexing API. %1$sUnlock Pro →%2$s', 'dadsfam-seo' ), '<a href="' . esc_url( admin_url( 'admin.php?page=dfseo-license' ) ) . '">', '</a>' ); ?>
 			</div>
 		<?php else : ?>
 			<div class="dfseo-idx-setup-steps">
 				<strong><?php esc_html_e( 'Quick setup:', 'dadsfam-seo' ); ?></strong>
 				<ol style="margin:6px 0 0;padding-left:20px;font-size:13px;line-height:1.9">
-					<li><?php printf( esc_html__( '%sGoogle Cloud Console%s → Enable the Indexing API → Create a Service Account → Download JSON key.', 'dadsfam-seo' ), '<a href="https://console.cloud.google.com" target="_blank">', '</a>' ); ?></li>
-					<li><?php printf( esc_html__( '%sGoogle Search Console%s → Settings → Users → add the service account email as an Owner.', 'dadsfam-seo' ), '<a href="https://search.google.com/search-console" target="_blank">', '</a>' ); ?></li>
+					<li><?php printf( /* translators: 1: opening link tag, 2: closing link tag. */ esc_html__( '%1$sGoogle Cloud Console%2$s → Enable the Indexing API → Create a Service Account → Download JSON key.', 'dadsfam-seo' ), '<a href="https://console.cloud.google.com" target="_blank">', '</a>' ); ?></li>
+					<li><?php printf( /* translators: 1: opening link tag, 2: closing link tag. */ esc_html__( '%1$sGoogle Search Console%2$s → Settings → Users → add the service account email as an Owner.', 'dadsfam-seo' ), '<a href="https://search.google.com/search-console" target="_blank">', '</a>' ); ?></li>
 					<li><?php esc_html_e( 'Paste the full JSON key contents below.', 'dadsfam-seo' ); ?></li>
 				</ol>
 			</div>

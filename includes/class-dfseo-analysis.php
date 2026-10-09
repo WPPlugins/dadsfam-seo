@@ -15,50 +15,50 @@ if ( ! defined( 'ABSPATH' ) ) {
 class DFSEO_Analysis {
 
 	// ─── Score boundaries ───────────────────────────────────────────────────
-	const SCORE_GREAT       = 80;
-	const SCORE_OK          = 50;
-	const SCORE_POOR        = 0;
+	const SCORE_GREAT = 80;
+	const SCORE_OK    = 50;
+	const SCORE_POOR  = 0;
 
 	// ─── Check weights (total ≈ 100) ────────────────────────────────────────
 	const WEIGHTS = [
 		// Keyword checks
-		'keyword_in_title'         => 9,
-		'keyword_in_meta_desc'     => 8,
-		'keyword_in_url'           => 6,
-		'keyword_in_intro'         => 7,
-		'keyword_density'          => 6,
-		'keyword_in_h1'            => 5,
-		'keyword_in_headings'      => 3,
-		'keyword_in_alt'           => 3,
+		'keyword_in_title'          => 9,
+		'keyword_in_meta_desc'      => 8,
+		'keyword_in_url'            => 6,
+		'keyword_in_intro'          => 7,
+		'keyword_density'           => 6,
+		'keyword_in_h1'             => 5,
+		'keyword_in_headings'       => 3,
+		'keyword_in_alt'            => 3,
 
 		// Technical
-		'title_length'             => 5,
-		'meta_desc_length'         => 5,
-		'has_h1'                   => 4,
-		'has_subheadings'          => 3,
-		'content_length'           => 6,
-		'has_images'               => 3,
-		'all_images_have_alt'      => 3,
-		'has_internal_links'       => 4,
-		'has_external_links'       => 2,
-		'no_keyword_stuffing'      => 3,
+		'title_length'              => 5,
+		'meta_desc_length'          => 5,
+		'has_h1'                    => 4,
+		'has_subheadings'           => 3,
+		'content_length'            => 6,
+		'has_images'                => 3,
+		'all_images_have_alt'       => 3,
+		'has_internal_links'        => 4,
+		'has_external_links'        => 2,
+		'no_keyword_stuffing'       => 3,
 
 		// Readability
-		'readability_sentence_len' => 4,
-		'readability_paragraph'    => 3,
-		'readability_transition'   => 2,
-		'readability_passive'      => 2,
-		'readability_fleschkincaid'=> 3,
+		'readability_sentence_len'  => 4,
+		'readability_paragraph'     => 3,
+		'readability_transition'    => 2,
+		'readability_passive'       => 2,
+		'readability_fleschkincaid' => 3,
 
 		// GEO — citability in AI answer engines (ChatGPT, AI Overviews, Perplexity…)
-		'geo_question_heading'     => 3,
-		'geo_has_list_or_table'    => 2,
-		'geo_direct_answer'        => 3,
-		'geo_has_statistics'       => 3,
-		'geo_faq_pairs'            => 3,
-		'geo_tldr_summary'         => 2,
-		'geo_chunkable'            => 2,
-		'geo_entity_definition'    => 2,
+		'geo_question_heading'      => 3,
+		'geo_has_list_or_table'     => 2,
+		'geo_direct_answer'         => 3,
+		'geo_has_statistics'        => 3,
+		'geo_faq_pairs'             => 3,
+		'geo_tldr_summary'          => 2,
+		'geo_chunkable'             => 2,
+		'geo_entity_definition'     => 2,
 	];
 
 	/**
@@ -79,6 +79,51 @@ class DFSEO_Analysis {
 	];
 
 	/**
+	 * What each check is called in the editor's checklist, translatable
+	 * (2.17.0). Five GEO checks had no name there and showed their code
+	 * ("geo_tldr_summary") instead.
+	 *
+	 * @since 2.17.0
+	 *
+	 * @return array<string,string> Check ID => name.
+	 */
+	public static function check_labels(): array {
+		return array(
+			'keyword_in_title'          => __( 'Keyword in SEO title', 'dadsfam-seo' ),
+			'keyword_in_meta_desc'      => __( 'Keyword in meta description', 'dadsfam-seo' ),
+			'keyword_in_url'            => __( 'Keyword in URL/slug', 'dadsfam-seo' ),
+			'keyword_in_intro'          => __( 'Keyword in first paragraph', 'dadsfam-seo' ),
+			'keyword_density'           => __( 'Keyword density (0.5–2.5%)', 'dadsfam-seo' ),
+			'keyword_in_h1'             => __( 'Keyword in H1 heading', 'dadsfam-seo' ),
+			'keyword_in_headings'       => __( 'Keyword in subheadings', 'dadsfam-seo' ),
+			'keyword_in_alt'            => __( 'Keyword in image alt text', 'dadsfam-seo' ),
+			'title_length'              => __( 'SEO title length (40–60 chars)', 'dadsfam-seo' ),
+			'meta_desc_length'          => __( 'Meta description length (120–160 chars)', 'dadsfam-seo' ),
+			'has_h1'                    => __( 'Has an H1 heading', 'dadsfam-seo' ),
+			'has_subheadings'           => __( 'Uses H2/H3 subheadings', 'dadsfam-seo' ),
+			'content_length'            => __( 'Content length (600+ words)', 'dadsfam-seo' ),
+			'has_images'                => __( 'Contains images', 'dadsfam-seo' ),
+			'all_images_have_alt'       => __( 'All images have alt text', 'dadsfam-seo' ),
+			'has_internal_links'        => __( 'Has internal links', 'dadsfam-seo' ),
+			'has_external_links'        => __( 'Has outbound links', 'dadsfam-seo' ),
+			'no_keyword_stuffing'       => __( 'No keyword stuffing', 'dadsfam-seo' ),
+			'readability_sentence_len'  => __( 'Average sentence length', 'dadsfam-seo' ),
+			'readability_paragraph'     => __( 'Paragraph length', 'dadsfam-seo' ),
+			'readability_transition'    => __( 'Transition words used', 'dadsfam-seo' ),
+			'readability_passive'       => __( 'Passive voice not overused', 'dadsfam-seo' ),
+			'readability_fleschkincaid' => __( 'Flesch reading ease', 'dadsfam-seo' ),
+			'geo_question_heading'      => '🤖 ' . __( 'Question-style heading (AI-friendly)', 'dadsfam-seo' ),
+			'geo_has_list_or_table'     => '🤖 ' . __( 'Has list or table (AI-citable)', 'dadsfam-seo' ),
+			'geo_direct_answer'         => '🤖 ' . __( 'Direct answer in opening', 'dadsfam-seo' ),
+			'geo_has_statistics'        => '🤖 ' . __( 'Specific numbers and facts (AI-quotable)', 'dadsfam-seo' ),
+			'geo_faq_pairs'             => '🤖 ' . __( 'Questions with short answers', 'dadsfam-seo' ),
+			'geo_tldr_summary'          => '🤖 ' . __( 'Key takeaways or a short summary', 'dadsfam-seo' ),
+			'geo_chunkable'             => '🤖 ' . __( 'Sections that stand on their own', 'dadsfam-seo' ),
+			'geo_entity_definition'     => '🤖 ' . __( 'Says what its subject is', 'dadsfam-seo' ),
+		);
+	}
+
+	/**
 	 * Block-level tags. plain_text() turns each one into a paragraph break so
 	 * block boundaries survive even when the markup sits on a single line.
 	 */
@@ -86,14 +131,47 @@ class DFSEO_Analysis {
 
 	// Transition words (English) - improves readability score
 	const TRANSITION_WORDS = [
-		'because', 'therefore', 'furthermore', 'however', 'meanwhile',
-		'additionally', 'consequently', 'nevertheless', 'moreover',
-		'accordingly', 'alternatively', 'similarly', 'although',
-		'despite', 'whereas', 'since', 'while', 'unless', 'once',
-		'whenever', 'finally', 'first', 'second', 'third', 'also',
-		'besides', 'specifically', 'notably', 'especially', 'indeed',
-		'generally', 'particularly', 'essentially', 'typically',
+		'because',
+		'therefore',
+		'furthermore',
+		'however',
+		'meanwhile',
+		'additionally',
+		'consequently',
+		'nevertheless',
+		'moreover',
+		'accordingly',
+		'alternatively',
+		'similarly',
+		'although',
+		'despite',
+		'whereas',
+		'since',
+		'while',
+		'unless',
+		'once',
+		'whenever',
+		'finally',
+		'first',
+		'second',
+		'third',
+		'also',
+		'besides',
+		'specifically',
+		'notably',
+		'especially',
+		'indeed',
+		'generally',
+		'particularly',
+		'essentially',
+		'typically',
 	];
+
+	/**
+	 * The post meta that makes up a stored score. A post either has all of
+	 * it or none of it.
+	 */
+	const SCORE_KEYS = array( '_dfseo_score', '_dfseo_score_grade', '_dfseo_geo_score', '_dfseo_geo_grade', '_dfseo_word_count' );
 
 	// ─── Boot ───────────────────────────────────────────────────────────────
 
@@ -101,6 +179,89 @@ class DFSEO_Analysis {
 		add_action( 'save_post', [ $this, 'update_post_score' ], 20 );
 		add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
 		add_action( 'dfseo_rescore_scored_posts', array( $this, 'rescore_scored_posts' ) );
+		add_action( 'dfseo_rescore_post', array( $this, 'rescore_post' ) );
+		add_action( 'dfseo_purge_stray_scores', array( __CLASS__, 'purge_stray_scores' ) );
+	}
+
+	/**
+	 * Re-score one post in the background (used for the front page, whose
+	 * score may depend on loading the live page).
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param int $post_id Post ID.
+	 * @return void
+	 */
+	public function rescore_post( $post_id ): void {
+		$this->update_post_score( (int) $post_id );
+	}
+
+	/**
+	 * Delete the stored scores that should never have existed.
+	 *
+	 * Before 2.13.0 every save of every post type stored a score, so private
+	 * records (registrations, invoices, menu items, Customizer drafts,
+	 * product variations) all carried a "poor, 0 words" score that dragged
+	 * the site average down, and drafts and binned pages kept theirs. Only
+	 * published content of a public post type keeps one now. Works in
+	 * batches; if a very large site has more left after ten of them, the
+	 * rest is cleared in the background.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @return int How many posts had a stray score removed.
+	 */
+	public static function purge_stray_scores(): int {
+		global $wpdb;
+		$types = DFSEO_Content::scorable_post_types();
+		if ( ! $types ) {
+			return 0; // Only a filter emptying the list could do this: touch nothing.
+		}
+		// The SEO Brain's notes on those posts go too: it only reads public,
+		// published content, so they would never be used again.
+		$keys = array_merge( self::SCORE_KEYS, array( '_dfseo_brain' ) );
+		$done = 0;
+
+		$in_keys   = implode( ', ', array_fill( 0, count( $keys ), '%s' ) );
+		$in_status = implode( ', ', array_fill( 0, count( DFSEO_Content::SCORABLE_STATUSES ), '%s' ) );
+		$type_sql  = 'p.post_type NOT IN (' . implode( ', ', array_fill( 0, count( $types ), '%s' ) ) . ')';
+
+		for ( $batch = 0; $batch < 10; $batch++ ) {
+			$sql = "SELECT DISTINCT m.post_id FROM {$wpdb->postmeta} m LEFT JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key IN ($in_keys) AND ( p.ID IS NULL OR $type_sql OR p.post_status NOT IN ($in_status) ) LIMIT 1000";
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- one-off clean-up after an update; the IN lists are only placeholders, prepared here.
+			$ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( $sql, array_merge( $keys, $types, DFSEO_Content::SCORABLE_STATUSES ) ) ) );
+			if ( ! $ids ) {
+				return $done;
+			}
+			$in_ids = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+			$del    = "DELETE FROM {$wpdb->postmeta} WHERE meta_key IN ($in_keys) AND post_id IN ($in_ids)";
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- as above; placeholders only, prepared here.
+			$wpdb->query( $wpdb->prepare( $del, array_merge( $keys, $ids ) ) );
+			foreach ( $ids as $id ) {
+				wp_cache_delete( $id, 'post_meta' );
+			}
+			$done += count( $ids );
+		}
+
+		// Still more on a very large site: carry on in the background.
+		if ( ! wp_next_scheduled( 'dfseo_purge_stray_scores' ) ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'dfseo_purge_stray_scores' );
+		}
+		return $done;
+	}
+
+	/**
+	 * Delete one post's stored score.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param int $post_id Post ID.
+	 * @return void
+	 */
+	public static function forget_score( int $post_id ): void {
+		foreach ( self::SCORE_KEYS as $key ) {
+			delete_post_meta( $post_id, $key );
+		}
 	}
 
 	/**
@@ -119,10 +280,16 @@ class DFSEO_Analysis {
 	 */
 	public function rescore_scored_posts( $page = 1 ): void {
 		$page  = max( 1, (int) $page );
+		$types = DFSEO_Content::scorable_post_types();
+		if ( ! $types ) {
+			return;
+		}
+		// Public, published content only (2.13.0). This used to walk every
+		// post type and status, re-scoring private records as well.
 		$query = new WP_Query(
 			array(
-				'post_type'              => 'any',
-				'post_status'            => 'any',
+				'post_type'              => $types,
+				'post_status'            => DFSEO_Content::SCORABLE_STATUSES,
 				'posts_per_page'         => 25,
 				'paged'                  => $page,
 				'orderby'                => 'ID',
@@ -179,32 +346,61 @@ class DFSEO_Analysis {
 	}
 
 	public function register_rest_routes(): void {
-		register_rest_route( 'dfseo/v1', '/analyse', [
-			'methods'             => 'POST',
-			'callback'            => [ $this, 'rest_analyse' ],
-			'permission_callback' => [ __CLASS__, 'rest_can_edit_requested_post' ],
-			'args'                => [
-				'post_id'       => [ 'type' => 'integer', 'required' => true ],
-				'focus_keyword' => [ 'type' => 'string',  'default'  => '' ],
-				'title'         => [ 'type' => 'string',  'default'  => '' ],
-				'meta_desc'     => [ 'type' => 'string',  'default'  => '' ],
-				'content'       => array( 'type' => 'string' ),
-				'post_title'    => array( 'type' => 'string' ),
-				'featured_id'   => array( 'type' => 'integer' ),
-				'gallery_ids'   => array( 'type' => 'string' ),
-			],
-		] );
+		register_rest_route(
+			'dfseo/v1',
+			'/analyse',
+			[
+				'methods'             => 'POST',
+				'callback'            => [ $this, 'rest_analyse' ],
+				'permission_callback' => [ __CLASS__, 'rest_can_edit_requested_post' ],
+				'args'                => [
+					'post_id'       => [
+						'type'     => 'integer',
+						'required' => true,
+					],
+					'focus_keyword' => [
+						'type'    => 'string',
+						'default' => '',
+					],
+					'title'         => [
+						'type'    => 'string',
+						'default' => '',
+					],
+					'meta_desc'     => [
+						'type'    => 'string',
+						'default' => '',
+					],
+					'content'       => array( 'type' => 'string' ),
+					'post_title'    => array( 'type' => 'string' ),
+					'featured_id'   => array( 'type' => 'integer' ),
+					'gallery_ids'   => array( 'type' => 'string' ),
+				],
+			]
+		);
 
-		register_rest_route( 'dfseo/v1', '/link-suggestions', [
-			'methods'             => 'GET',
-			'callback'            => [ $this, 'rest_link_suggestions' ],
-			'permission_callback' => [ __CLASS__, 'rest_can_edit_requested_post' ],
-			'args'                => [
-				'post_id' => [ 'type' => 'integer', 'required' => true ],
-				'keyword' => [ 'type' => 'string',  'default'  => '' ],
-				'title'   => [ 'type' => 'string',  'default'  => '' ],
-			],
-		] );
+		register_rest_route(
+			'dfseo/v1',
+			'/link-suggestions',
+			[
+				'methods'             => 'GET',
+				'callback'            => [ $this, 'rest_link_suggestions' ],
+				'permission_callback' => [ __CLASS__, 'rest_can_edit_requested_post' ],
+				'args'                => [
+					'post_id' => [
+						'type'     => 'integer',
+						'required' => true,
+					],
+					'keyword' => [
+						'type'    => 'string',
+						'default' => '',
+					],
+					'title'   => [
+						'type'    => 'string',
+						'default' => '',
+					],
+				],
+			]
+		);
 	}
 
 	/**
@@ -217,7 +413,7 @@ class DFSEO_Analysis {
 		$title   = sanitize_text_field( (string) $request['title'] );
 
 		// Build search terms from the focus keyword and title words.
-		$terms = [];
+		$terms                          = [];
 		if ( $keyword !== '' ) $terms[] = $keyword;
 		if ( $title !== '' ) {
 			// pull meaningful words (4+ chars) from the title
@@ -230,69 +426,86 @@ class DFSEO_Analysis {
 		$terms = array_slice( array_unique( $terms ), 0, 6 );
 
 		if ( empty( $terms ) ) {
-			return new WP_REST_Response( [ 'suggestions' => [], 'reason' => 'no_terms' ], 200 );
+			return new WP_REST_Response(
+				[
+					'suggestions' => [],
+					'reason'      => 'no_terms',
+				],
+				200
+			);
 		}
 
 		// Current post permalink so we can detect existing links.
 		$current_content = (string) get_post_field( 'post_content', $post_id );
 
 		$scored = [];
-		$types  = array_values( get_post_types( [ 'public' => true ] ) );
-		unset( $types['attachment'] );
+		// Public content only, and never the shop's machinery (cart,
+		// checkout, account): nobody should be told to link to their cart.
+		// The old list also kept attachments in by mistake (unset() by name
+		// on a list that had already been renumbered).
+		$types = DFSEO_Content::query_post_types();
 
 		foreach ( $terms as $i => $term ) {
-			$q = new WP_Query( [
-				'post_type'           => $types,
-				'post_status'         => 'publish',
-				's'                   => $term,
-				'posts_per_page'      => 8,
-				'post__not_in'        => [ $post_id ],
-				'ignore_sticky_posts' => true,
-				'no_found_rows'       => true,
-				'orderby'             => 'relevance',
-			] );
+			$q = new WP_Query(
+				[
+					'post_type'           => $types,
+					'post_status'         => 'publish',
+					's'                   => $term,
+					'posts_per_page'      => 8,
+					'post__not_in'        => array_merge( [ $post_id ], DFSEO_Content::hidden_ids() ),
+					'ignore_sticky_posts' => true,
+					'no_found_rows'       => true,
+					'orderby'             => 'relevance',
+				]
+			);
 			foreach ( $q->posts as $p ) {
 				$url = get_permalink( $p->ID );
 				if ( ! isset( $scored[ $p->ID ] ) ) {
-					$already = ( $url && strpos( $current_content, $url ) !== false );
+					$already          = ( $url && strpos( $current_content, $url ) !== false );
 					$scored[ $p->ID ] = [
-						'id'            => $p->ID,
-						'title'         => html_entity_decode( get_the_title( $p->ID ), ENT_QUOTES, 'UTF-8' ),
-						'url'           => $url,
-						'type'          => get_post_type( $p->ID ),
-						'already_linked'=> $already,
-						'score'         => 0,
-						'matched'       => [],
+						'id'             => $p->ID,
+						'title'          => html_entity_decode( get_the_title( $p->ID ), ENT_QUOTES, 'UTF-8' ),
+						'url'            => $url,
+						'type'           => get_post_type( $p->ID ),
+						'already_linked' => $already,
+						'score'          => 0,
+						'matched'        => [],
 					];
 				}
 				// earlier terms (focus keyword first) weigh more
-				$scored[ $p->ID ]['score'] += ( 10 - $i );
+				$scored[ $p->ID ]['score']    += ( 10 - $i );
 				$scored[ $p->ID ]['matched'][] = $term;
 			}
 			wp_reset_postdata();
 		}
 
 		// Sort: not-yet-linked first, then by score
-		usort( $scored, static function ( $a, $b ) {
-			if ( $a['already_linked'] !== $b['already_linked'] ) {
-				return $a['already_linked'] ? 1 : -1;
+		usort(
+			$scored,
+			static function ( $a, $b ) {
+				if ( $a['already_linked'] !== $b['already_linked'] ) {
+					return $a['already_linked'] ? 1 : -1;
+				}
+				return $b['score'] <=> $a['score'];
 			}
-			return $b['score'] <=> $a['score'];
-		} );
+		);
 
 		$out = array_slice( array_values( $scored ), 0, 8 );
 		foreach ( $out as &$o ) {
 			$o['matched'] = array_values( array_unique( $o['matched'] ) );
 		}
 
-		return new WP_REST_Response( [
-			'suggestions' => $out,
-			'terms'       => $terms,
-		], 200 );
+		return new WP_REST_Response(
+			[
+				'suggestions' => $out,
+				'terms'       => $terms,
+			],
+			200
+		);
 	}
 
 	public function rest_analyse( WP_REST_Request $request ): WP_REST_Response {
-		$post_id = (int) $request['post_id'];
+		$post_id   = (int) $request['post_id'];
 		$overrides = array(
 			'focus_keyword' => sanitize_text_field( $request['focus_keyword'] ),
 			'title'         => sanitize_text_field( $request['title'] ),
@@ -332,10 +545,33 @@ class DFSEO_Analysis {
 		}
 
 		// Gather data
-		$focus_kw   = $override_data['focus_keyword'] ?? (string) get_post_meta( $post_id, '_dfseo_focus_keyword', true );
-		$seo_title  = $override_data['title']         ?? (string) get_post_meta( $post_id, '_dfseo_title', true );
-		$seo_desc   = $override_data['meta_desc']     ?? (string) get_post_meta( $post_id, '_dfseo_meta_desc', true );
-		$content    = $override_data['content']       ?? $post->post_content;
+		$focus_kw  = $override_data['focus_keyword'] ?? (string) get_post_meta( $post_id, '_dfseo_focus_keyword', true );
+		$seo_title = $override_data['title']         ?? (string) get_post_meta( $post_id, '_dfseo_title', true );
+		$seo_desc  = $override_data['meta_desc']     ?? (string) get_post_meta( $post_id, '_dfseo_meta_desc', true );
+		$content   = $override_data['content']       ?? $post->post_content;
+
+		// 2.13.0: a front page laid out by the theme (front-page.php or a block
+		// template) has little or nothing in the editor, so scoring the editor
+		// scored an empty page: about 34 for a full landing page. When the
+		// editor holds less than a short page's worth of words, the page is
+		// judged by what visitors actually get, read from the live homepage.
+		$source      = 'editor';
+		$source_note = '';
+		$rendered    = false;
+		if ( DFSEO_Content::front_page_id() === $post_id && 'publish' === $post->post_status ) {
+			$editor_words = $this->word_count( self::plain_text( (string) $content ) );
+			if ( $editor_words < DFSEO_Content::FRONT_MIN_WORDS ) {
+				$live = DFSEO_Content::front_page_html( empty( $override_data['no_fetch'] ) );
+				if ( '' !== $live && $this->word_count( self::plain_text( $live ) ) > $editor_words ) {
+					$content     = $live;
+					$rendered    = true;
+					$source      = 'rendered';
+					$source_note = __( 'This page is built by your theme, so it is scored from the live page as visitors see it, not only from the editor.', 'dadsfam-seo' );
+				} elseif ( DFSEO_Content::theme_builds_front_page() ) {
+					$source_note = __( 'This page is built by your theme — scored from the editor only, because the live page could not be read just now. The real page probably scores higher.', 'dadsfam-seo' );
+				}
+			}
+		}
 
 		// The theme prints the page's H1, not the content. Nearly every theme
 		// shows the post title as the H1 on a single post, page or product,
@@ -364,6 +600,9 @@ class DFSEO_Analysis {
 		 * @param WP_Post $post        The post being analysed.
 		 */
 		$title_is_h1 = (bool) apply_filters( 'dfseo_title_is_h1', $title_is_h1, $post );
+		if ( $rendered ) {
+			$title_is_h1 = false; // The live page already carries its real H1.
+		}
 
 		// Derived helpers. Everything a keyword is compared against goes
 		// through the same normalise_text() as the keyword itself: WordPress
@@ -381,23 +620,23 @@ class DFSEO_Analysis {
 			&& (int) get_option( 'page_on_front' ) === $post_id;
 		// A draft's permalink is still ?p=123, which would fail the URL check
 		// on every unpublished post. Judge the slug WordPress will use instead.
-		$plain_slug  = strtolower( urldecode( '' !== (string) $post->post_name ? (string) $post->post_name : sanitize_title( (string) $post->post_title ) ) );
+		$plain_slug = strtolower( urldecode( '' !== (string) $post->post_name ? (string) $post->post_name : sanitize_title( (string) $post->post_title ) ) );
 		if ( '' !== $plain_slug && ! $is_front_page ) {
 			$plain_url .= ' /' . $plain_slug . '/';
 		}
 		$plain_content_raw = $content;
-		$plain_content = self::normalise_text( self::plain_text( $content ) );
-		$word_count  = $this->word_count( $plain_content );
-		$sentences   = $this->get_sentences( $plain_content );
-		$paragraphs  = $this->get_paragraphs( $plain_content );
+		$plain_content     = self::normalise_text( self::plain_text( $content ) );
+		$word_count        = $this->word_count( $plain_content );
+		$sentences         = $this->get_sentences( $plain_content );
+		$paragraphs        = $this->get_paragraphs( $plain_content );
 
 		// DOM parse for heading/image checks
-		$dom    = $this->get_dom( $content );
-		$h1s    = $dom ? $dom->getElementsByTagName( 'h1' ) : null;
-		$h2s    = $dom ? $dom->getElementsByTagName( 'h2' ) : null;
-		$h3s    = $dom ? $dom->getElementsByTagName( 'h3' ) : null;
-		$imgs   = $dom ? $dom->getElementsByTagName( 'img' ) : null;
-		$links  = $dom ? $dom->getElementsByTagName( 'a' )   : null;
+		$dom   = $this->get_dom( $content );
+		$h1s   = $dom ? $dom->getElementsByTagName( 'h1' ) : null;
+		$h2s   = $dom ? $dom->getElementsByTagName( 'h2' ) : null;
+		$h3s   = $dom ? $dom->getElementsByTagName( 'h3' ) : null;
+		$imgs  = $dom ? $dom->getElementsByTagName( 'img' ) : null;
+		$links = $dom ? $dom->getElementsByTagName( 'a' )   : null;
 
 		$page_h1s = array();
 		if ( $title_is_h1 ) {
@@ -417,22 +656,51 @@ class DFSEO_Analysis {
 
 		$first_para = $this->get_first_paragraph_text( $plain_content_raw );
 
+		// The title people see in Google: the page's own SEO title, or the
+		// site's title template filled in, variables and all (2.17.0). The
+		// length check measured the raw SEO title field, so a page with no
+		// title of its own was "too short (0 chars)" while Google showed a
+		// good one, and "Title %sep% %sitename%" counted its variables.
+		$shown_title = $this->shown_title( $post, (string) $seo_title, (string) $post_title, $is_front_page );
+
 		$checks  = [];
 		$total_w = 0;
 		$total_s = 0;
 
 		foreach ( self::WEIGHTS as $id => $weight ) {
-			$result = $this->run_check( $id, $weight, compact(
-				'kw', 'has_kw', 'plain_title', 'plain_desc', 'plain_url',
-				'plain_content', 'word_count', 'sentences', 'paragraphs',
-				'h1s', 'h2s', 'h3s', 'imgs', 'links',
-				'first_para', 'seo_title', 'seo_desc', 'focus_kw', 'dom',
-				'page_h1s', 'page_imgs', 'title_is_h1',
-				'is_front_page'
-			) );
+			$result        = $this->run_check(
+				$id,
+				$weight,
+				compact(
+					'kw',
+					'has_kw',
+					'plain_title',
+					'plain_desc',
+					'plain_url',
+					'plain_content',
+					'word_count',
+					'sentences',
+					'paragraphs',
+					'h1s',
+					'h2s',
+					'h3s',
+					'imgs',
+					'links',
+					'first_para',
+					'seo_title',
+					'seo_desc',
+					'focus_kw',
+					'dom',
+					'page_h1s',
+					'page_imgs',
+					'title_is_h1',
+					'is_front_page',
+					'shown_title'
+				)
+			);
 			$checks[ $id ] = $result;
-			$total_w += $weight;
-			$total_s += $result['score'];
+			$total_w      += $weight;
+			$total_s      += $result['score'];
 		}
 
 		$raw_score = $total_w > 0 ? (int) round( ( $total_s / $total_w ) * 100 ) : 0;
@@ -467,32 +735,56 @@ class DFSEO_Analysis {
 			'word_count'        => $word_count,
 			'checks'            => $checks,
 			'readability_data'  => $readability,
+			// Where the page's text came from: 'editor', or 'rendered' for a
+			// theme-built front page read from the live site (2.13.0).
+			'source'            => $source,
+			'source_note'       => $source_note,
 		];
 	}
 
 	// ─── Individual check runner ────────────────────────────────────────────
 
 	private function run_check( string $id, int $weight, array $d ): array {
-		$kw       = $d['kw'];
-		$has_kw   = $d['has_kw'];
-		$result   = null;
+		$kw     = $d['kw'];
+		$has_kw = $d['has_kw'];
+		$result = null;
 
 		switch ( $id ) {
 
 			case 'keyword_in_title':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$ok = self::contains_kw( $d['plain_title'], $kw );
-				$result = $this->check( $id, $weight, $ok,
+				$found = self::kw_match( $d['plain_title'], $kw );
+				if ( 1 === $found ) {
+					// Every word that matters, not the phrase as typed ("SSL
+					// Certificates Explained" for "what is an ssl certificate").
+					$result = array(
+						'id'      => $id,
+						'score'   => 0.75 * $weight,
+						'weight'  => $weight,
+						'status'  => 'ok',
+						/* translators: %s: the focus keyword. */
+						'message' => sprintf( __( 'The SEO title has the words of "%s", not the phrase itself. That counts; the phrase as people type it, near the start, counts a little more.', 'dadsfam-seo' ), esc_html( $kw ) ),
+					);
+					break;
+				}
+				$ok     = 2 === $found;
+				$result = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
-						? sprintf( __( 'Focus keyword "%s" found in SEO title.', 'dadsfam-seo' ), esc_html( $kw ) )
-						: sprintf( __( 'Add the focus keyword "%s" to the SEO title.', 'dadsfam-seo' ), esc_html( $kw ) )
+						? sprintf( /* translators: %s: the focus keyword. */ __( 'Focus keyword "%s" found in SEO title.', 'dadsfam-seo' ), esc_html( $kw ) )
+						: sprintf( /* translators: %s: the focus keyword. */ __( 'Add the focus keyword "%s" to the SEO title.', 'dadsfam-seo' ), esc_html( $kw ) )
 				);
 				break;
 
 			case 'keyword_in_meta_desc':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$ok = ! empty( $d['plain_desc'] ) && self::contains_kw( $d['plain_desc'], $kw );
-				$result = $this->check( $id, $weight, $ok,
+				$ok     = ! empty( $d['plain_desc'] ) && self::kw_match( $d['plain_desc'], $kw ) > 0;
+				$result = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
 						? sprintf( __( 'Focus keyword found in meta description.', 'dadsfam-seo' ) )
 						: sprintf( __( 'Add the focus keyword to the meta description.', 'dadsfam-seo' ) )
@@ -511,6 +803,11 @@ class DFSEO_Analysis {
 				if ( ! $ok ) {
 					$ok = false !== strpos( $d['plain_url'], rawurlencode( $kw ) ) || false !== strpos( $d['plain_url'], str_replace( ' ', '-', $kw ) );
 				}
+				if ( ! $ok ) {
+					// Slugs drop the small words: what-is-ssl-certificate uses
+					// "what is an ssl certificate" (2.17.0).
+					$ok = self::kw_match( $d['plain_url'], $kw, 'order' ) > 0;
+				}
 				if ( ! $ok && ! empty( $d['is_front_page'] ) ) {
 					// The home page's address is the domain itself. There is
 					// no slug to change, so there is nothing to fix here.
@@ -523,7 +820,10 @@ class DFSEO_Analysis {
 					);
 					break;
 				}
-				$result = $this->check( $id, $weight, $ok,
+				$result = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
 						? __( 'Focus keyword appears in the URL slug.', 'dadsfam-seo' )
 						: __( 'Consider including the focus keyword in the URL/slug.', 'dadsfam-seo' )
@@ -532,8 +832,13 @@ class DFSEO_Analysis {
 
 			case 'keyword_in_intro':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
-				$ok = self::contains_kw( (string) $d['first_para'], $kw );
-				$result = $this->check( $id, $weight, $ok,
+				// One sentence with every word that matters counts: "An SSL
+				// certificate is…" opens a page for "what is an ssl certificate".
+				$ok     = self::kw_match( (string) $d['first_para'], $kw, 'sentence' ) > 0;
+				$result = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
 						? __( 'Focus keyword used in the opening paragraph. Great!', 'dadsfam-seo' )
 						: __( 'Use the focus keyword in the first paragraph of your content.', 'dadsfam-seo' )
@@ -541,29 +846,45 @@ class DFSEO_Analysis {
 				break;
 
 			case 'keyword_density':
+				// A question keyword is not repeated word for word in good
+				// writing ("what is an ssl certificate"); counting it would
+				// only push people to stuff it in (2.17.0).
 				if ( ! $has_kw || $d['word_count'] < 50 ) { return $this->na_check( $id, $weight ); }
-				$kw_words = count( explode( ' ', $kw ) );
+				if ( self::is_question_kw( $kw ) ) {
+					return $this->na_check( $id, $weight, __( 'Not counted for a question: good writing answers it rather than repeating it word for word.', 'dadsfam-seo' ) );
+				}
 				$content_words = $d['word_count'];
-				$kw_count = self::count_kw( $d['plain_content'], $kw );
-				$density  = $content_words > 0 ? ( $kw_count * $kw_words / $content_words ) * 100 : 0;
+				// "web design in Cape Town" counts for "web design cape town",
+				// and density is uses per hundred words, as every other SEO
+				// tool counts it (2.17.0). Multiplying by the keyword's own
+				// length called two uses of "business email" in 120 words
+				// keyword stuffing.
+				$kw_count = self::count_phrase( $d['plain_content'], $kw );
+				$density  = $content_words > 0 ? ( $kw_count / $content_words ) * 100 : 0;
 				if ( $density >= 0.5 && $density <= 2.5 ) {
-					$msg = sprintf( __( 'Keyword density is %.1f%% — perfect range (0.5–2.5%%).', 'dadsfam-seo' ), $density );
+					$msg   = sprintf( /* translators: %.1f: keyword density, in per cent. */ __( 'Keyword density is %.1f%% — perfect range (0.5–2.5%%).', 'dadsfam-seo' ), $density );
 					$score = 1.0;
 				} elseif ( $density < 0.5 ) {
-					$msg = sprintf( __( 'Keyword density is %.1f%% — use the keyword a bit more in your content.', 'dadsfam-seo' ), $density );
+					$msg   = sprintf( /* translators: %.1f: keyword density, in per cent. */ __( 'Keyword density is %.1f%% — use the keyword a bit more in your content.', 'dadsfam-seo' ), $density );
 					$score = 0.5;
 				} else {
-					$msg = sprintf( __( 'Keyword density is %.1f%% — you may be keyword stuffing. Aim for 0.5–2.5%%.', 'dadsfam-seo' ), $density );
+					$msg   = sprintf( /* translators: %.1f: keyword density, in per cent. */ __( 'Keyword density is %.1f%% — you may be keyword stuffing. Aim for 0.5–2.5%%.', 'dadsfam-seo' ), $density );
 					$score = 0.2;
 				}
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'keyword_in_h1':
 				if ( ! $has_kw ) { return $this->na_check( $id, $weight ); }
 				$ok = false;
 				foreach ( $d['page_h1s'] as $h1_text ) {
-					if ( self::contains_kw( wp_strip_all_tags( (string) $h1_text ), $kw ) ) {
+					if ( self::kw_match( wp_strip_all_tags( (string) $h1_text ), $kw ) > 0 ) {
 						$ok = true;
 						break;
 					}
@@ -584,13 +905,16 @@ class DFSEO_Analysis {
 				foreach ( [ $d['h2s'], $d['h3s'] ] as $nodelist ) {
 					if ( ! $nodelist ) continue;
 					foreach ( $nodelist as $node ) {
-						if ( self::contains_kw( (string) $node->nodeValue, $kw ) ) {
+						if ( self::kw_match( (string) $node->nodeValue, $kw ) > 0 ) {
 							$found = true;
 							break 2;
 						}
 					}
 				}
-				$result = $this->check( $id, $weight, $found,
+				$result = $this->check(
+					$id,
+					$weight,
+					$found,
 					$found
 						? __( 'Focus keyword found in a sub-heading (H2/H3).', 'dadsfam-seo' )
 						: __( 'Use the focus keyword in at least one H2 or H3 sub-heading.', 'dadsfam-seo' )
@@ -603,12 +927,15 @@ class DFSEO_Analysis {
 				}
 				$found = false;
 				foreach ( $d['page_imgs'] as $page_img ) {
-					if ( self::contains_kw( (string) $page_img['alt'], $kw ) ) {
+					if ( self::kw_match( (string) $page_img['alt'], $kw ) > 0 ) {
 						$found = true;
 						break;
 					}
 				}
-				$result = $this->check( $id, $weight, $found,
+				$result = $this->check(
+					$id,
+					$weight,
+					$found,
 					$found
 						? __( 'Focus keyword appears in at least one image alt text.', 'dadsfam-seo' )
 						: __( 'Add the focus keyword to an image\'s alt text. The featured image counts.', 'dadsfam-seo' )
@@ -616,28 +943,58 @@ class DFSEO_Analysis {
 				break;
 
 			case 'title_length':
-				$len  = mb_strlen( wp_strip_all_tags( $d['seo_title'] ) );
-				$ok   = $len >= 40 && $len <= 60;
-				$mild = $len > 0 && $len < 70;
+				// Google cuts titles by width, not by letters: about 580 pixels
+				// of 20px Arial. "Up to 60 characters" is the rule of thumb for
+				// that width, so a title of narrow letters that fits is fine at
+				// 64, and one of wide capitals can be cut at 55 (2.17.0).
+				$shown = wp_strip_all_tags( (string) $d['shown_title'] );
+				$len   = mb_strlen( $shown );
+				$fits  = class_exists( 'DFSEO_AI_Lang' ) ? DFSEO_AI_Lang::px( $shown ) <= DFSEO_AI_Lang::TITLE_PX : $len <= 60;
+				$ok    = $len >= 40 && $fits;
+				$mild  = $len > 0 && $len < 70;
 				$score = $ok ? 1.0 : ( $mild ? 0.5 : 0.0 );
-				$msg  = $ok
-					? sprintf( __( 'SEO title is %d characters — ideal length.', 'dadsfam-seo' ), $len )
-					: ( $len < 40 ? sprintf( __( 'SEO title is too short (%d chars). Aim for 40–60.', 'dadsfam-seo' ), $len )
-						: sprintf( __( 'SEO title may be truncated in SERPs (%d chars). Keep it under 60.', 'dadsfam-seo' ), $len ) );
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+				if ( $ok ) {
+					$msg = $len <= 60
+						/* translators: %d: number of characters in the SEO title. */
+						? sprintf( __( 'SEO title is %d characters — ideal length.', 'dadsfam-seo' ), $len )
+						/* translators: %d: number of characters in the SEO title. */
+						: sprintf( __( 'SEO title is %d characters and fits the width Google shows, so it appears in full.', 'dadsfam-seo' ), $len );
+				} elseif ( $len < 40 ) {
+					/* translators: %d: number of characters in the SEO title. */
+					$msg = sprintf( __( 'SEO title is too short (%d chars). Aim for 40–60.', 'dadsfam-seo' ), $len );
+				} elseif ( $len <= 60 ) {
+					/* translators: %d: number of characters in the SEO title. */
+					$msg = sprintf( __( 'SEO title is %d characters, but its letters are wide: Google may cut off the end. Shorten it by a word or two.', 'dadsfam-seo' ), $len );
+				} else {
+					/* translators: %d: number of characters in the SEO title. */
+					$msg = sprintf( __( 'SEO title may be truncated in SERPs (%d chars). Keep it under 60.', 'dadsfam-seo' ), $len );
+				}
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'meta_desc_length':
-				$len  = mb_strlen( wp_strip_all_tags( $d['seo_desc'] ) );
-				$ok   = $len >= 120 && $len <= 160;
-				$mild = $len > 0 && $len < 180;
-				$score = $ok ? 1.0 : ( $mild && $len >= 70 ? 0.5 : 0.0 );
-				$msg  = $len === 0
+				$len    = mb_strlen( wp_strip_all_tags( $d['seo_desc'] ) );
+				$ok     = $len >= 120 && $len <= 160;
+				$mild   = $len > 0 && $len < 180;
+				$score  = $ok ? 1.0 : ( $mild && $len >= 70 ? 0.5 : 0.0 );
+				$msg    = $len === 0
 					? __( 'No meta description set. Add one to improve SERP click-through rates.', 'dadsfam-seo' )
 					: ( $ok
-						? sprintf( __( 'Meta description is %d characters — perfect.', 'dadsfam-seo' ), $len )
-						: sprintf( __( 'Meta description is %d characters. Aim for 120–160.', 'dadsfam-seo' ), $len ) );
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+						? sprintf( /* translators: %d: number of characters in the meta description. */ __( 'Meta description is %d characters — perfect.', 'dadsfam-seo' ), $len )
+						: sprintf( /* translators: %d: number of characters in the meta description. */ __( 'Meta description is %d characters. Aim for 120–160.', 'dadsfam-seo' ), $len ) );
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'has_h1':
@@ -655,26 +1012,41 @@ class DFSEO_Analysis {
 				} else {
 					$msg = __( 'Page has multiple H1 headings. Use only one H1 per page.', 'dadsfam-seo' );
 				}
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'has_subheadings':
-				$count = ( $d['h2s'] ? $d['h2s']->length : 0 ) + ( $d['h3s'] ? $d['h3s']->length : 0 );
-				$ok    = $count > 0;
-				$result = $this->check( $id, $weight, $ok,
+				$count  = ( $d['h2s'] ? $d['h2s']->length : 0 ) + ( $d['h3s'] ? $d['h3s']->length : 0 );
+				$ok     = $count > 0;
+				$result = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
-						? sprintf( _n( 'Found %d sub-heading — great structure.', 'Found %d sub-headings — great structure.', $count, 'dadsfam-seo' ), $count )
+						? sprintf( /* translators: %d: number of sub-headings. */ _n( 'Found %d sub-heading — great structure.', 'Found %d sub-headings — great structure.', $count, 'dadsfam-seo' ), $count )
 						: __( 'Add H2/H3 sub-headings to improve content structure and readability.', 'dadsfam-seo' )
 				);
 				break;
 
 			case 'content_length':
 				$wc = $d['word_count'];
-				if ( $wc >= 900 )       { $score = 1.0; $msg = sprintf( __( 'Excellent content length: %d words.', 'dadsfam-seo' ), $wc ); }
-				elseif ( $wc >= 600 )   { $score = 0.85; $msg = sprintf( __( 'Good content length: %d words.', 'dadsfam-seo' ), $wc ); }
-				elseif ( $wc >= 300 )   { $score = 0.6; $msg = sprintf( __( 'Content is %d words — aim for 600+ for better rankings.', 'dadsfam-seo' ), $wc ); }
-				else                    { $score = 0.2; $msg = sprintf( __( 'Content is too thin: %d words. Add more depth.', 'dadsfam-seo' ), $wc ); }
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+				if ( $wc >= 900 )       { $score = 1.0; $msg = sprintf( /* translators: %d: number of words. */ __( 'Excellent content length: %d words.', 'dadsfam-seo' ), $wc ); }
+				elseif ( $wc >= 600 )   { $score = 0.85; $msg = sprintf( /* translators: %d: number of words. */ __( 'Good content length: %d words.', 'dadsfam-seo' ), $wc ); }
+				elseif ( $wc >= 300 )   { $score = 0.6; $msg = sprintf( /* translators: %d: number of words. */ __( 'Content is %d words — aim for 600+ for better rankings.', 'dadsfam-seo' ), $wc ); }
+				else                    { $score = 0.2; $msg = sprintf( /* translators: %d: number of words. */ __( 'Content is too thin: %d words. Add more depth.', 'dadsfam-seo' ), $wc ); }
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'has_images':
@@ -684,7 +1056,7 @@ class DFSEO_Analysis {
 				if ( ! $ok ) {
 					$msg = __( 'Add images to make your content more engaging. A featured image counts.', 'dadsfam-seo' );
 				} elseif ( $count === $in_body ) {
-					$msg = sprintf( _n( 'Content includes %d image.', 'Content includes %d images.', $count, 'dadsfam-seo' ), $count );
+					$msg = sprintf( /* translators: %d: number of images. */ _n( 'Content includes %d image.', 'Content includes %d images.', $count, 'dadsfam-seo' ), $count );
 				} elseif ( in_array( 'gallery', array_column( $d['page_imgs'], 'from' ), true ) ) {
 					/* translators: %d: number of images the page shows, including the product photos. */
 					$msg = sprintf( _n( 'The page shows %d image, counting the product photos.', 'The page shows %d images, counting the product photos.', $count, 'dadsfam-seo' ), $count );
@@ -705,12 +1077,18 @@ class DFSEO_Analysis {
 						++$missing;
 					}
 				}
-				$ok    = 0 === $missing;
-				$score = $ok ? 1.0 : max( 0, 1 - ( $missing / count( $d['page_imgs'] ) ) ) * 0.5;
-				$msg   = $ok
+				$ok     = 0 === $missing;
+				$score  = $ok ? 1.0 : max( 0, 1 - ( $missing / count( $d['page_imgs'] ) ) ) * 0.5;
+				$msg    = $ok
 					? __( 'All images have alt text — great for accessibility and SEO.', 'dadsfam-seo' )
-					: sprintf( _n( '%d image is missing alt text.', '%d images are missing alt text.', $missing, 'dadsfam-seo' ), $missing );
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+					: sprintf( /* translators: %d: number of images without alt text. */ _n( '%d image is missing alt text.', '%d images are missing alt text.', $missing, 'dadsfam-seo' ), $missing );
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'has_internal_links':
@@ -725,10 +1103,13 @@ class DFSEO_Analysis {
 						if ( 'internal' === self::link_kind( (string) $a->getAttribute( 'href' ) ) ) $int++;
 					}
 				}
-				$ok = $int > 0;
-				$result = $this->check( $id, $weight, $ok,
+				$ok     = $int > 0;
+				$result = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
-						? sprintf( _n( 'Content has %d internal link.', 'Content has %d internal links.', $int, 'dadsfam-seo' ), $int )
+						? sprintf( /* translators: %d: number of internal links. */ _n( 'Content has %d internal link.', 'Content has %d internal links.', $int, 'dadsfam-seo' ), $int )
 						: __( 'Add internal links to related content to improve crawlability.', 'dadsfam-seo' )
 				);
 				break;
@@ -740,10 +1121,13 @@ class DFSEO_Analysis {
 						if ( 'external' === self::link_kind( (string) $a->getAttribute( 'href' ) ) ) $ext++;
 					}
 				}
-				$ok = $ext > 0;
-				$result = $this->check( $id, $weight, $ok,
+				$ok     = $ext > 0;
+				$result = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
-						? sprintf( _n( 'Content has %d external link.', 'Content has %d external outbound links.', $ext, 'dadsfam-seo' ), $ext )
+						? sprintf( /* translators: %d: number of external links. */ _n( 'Content has %d external link.', 'Content has %d external outbound links.', $ext, 'dadsfam-seo' ), $ext )
 						: __( 'Consider linking to authoritative external sources to add credibility.', 'dadsfam-seo' )
 				);
 				break;
@@ -751,40 +1135,52 @@ class DFSEO_Analysis {
 			case 'no_keyword_stuffing':
 				if ( ! $has_kw || $d['word_count'] < 50 ) { return $this->na_check( $id, $weight ); }
 				$kw_count = self::count_kw( $d['plain_content'], $kw );
-				$ok = $kw_count <= 8 || ( $kw_count / $d['word_count'] ) < 0.03;
-				$result = $this->check( $id, $weight, $ok,
+				$ok       = $kw_count <= 8 || ( $kw_count / $d['word_count'] ) < 0.03;
+				$result   = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
 						? __( 'Keyword usage looks natural, no stuffing detected.', 'dadsfam-seo' )
-						: sprintf( __( 'Keyword appears %d times — reduce repetition to avoid a keyword-stuffing penalty.', 'dadsfam-seo' ), $kw_count )
+						: sprintf( /* translators: %d: number of times the keyword appears. */ __( 'Keyword appears %d times — reduce repetition to avoid a keyword-stuffing penalty.', 'dadsfam-seo' ), $kw_count )
 				);
 				break;
 
 			case 'readability_sentence_len':
 				if ( empty( $d['sentences'] ) ) { return $this->na_check( $id, $weight ); }
-				$long  = array_filter( $d['sentences'], fn( $s ) => $this->word_count( $s ) > 20 );
-				$pct   = count( $d['sentences'] ) > 0 ? count( $long ) / count( $d['sentences'] ) : 0;
-				$ok    = $pct < 0.25;
-				$score = $ok ? 1.0 : ( $pct < 0.5 ? 0.5 : 0.0 );
-				$msg   = $ok
+				$long   = array_filter( $d['sentences'], fn( $s ) => $this->word_count( $s ) > 20 );
+				$pct    = count( $d['sentences'] ) > 0 ? count( $long ) / count( $d['sentences'] ) : 0;
+				$ok     = $pct < 0.25;
+				$score  = $ok ? 1.0 : ( $pct < 0.5 ? 0.5 : 0.0 );
+				$msg    = $ok
 					? __( 'Sentence length is good — most sentences are easy to read.', 'dadsfam-seo' )
-					: sprintf( __( '%.0f%% of sentences are too long. Aim to keep sentences under 20 words.', 'dadsfam-seo' ), $pct * 100 );
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+					: sprintf( /* translators: %.0f: share of sentences that are too long, in per cent. */ __( '%.0f%% of sentences are too long. Aim to keep sentences under 20 words.', 'dadsfam-seo' ), $pct * 100 );
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'readability_paragraph':
 				if ( empty( $d['paragraphs'] ) ) { return $this->na_check( $id, $weight ); }
-				$long  = array_filter( $d['paragraphs'], fn( $p ) => $this->word_count( $p ) > 150 );
-				$ok    = count( $long ) === 0;
-				$result = $this->check( $id, $weight, $ok,
+				$long   = array_filter( $d['paragraphs'], fn( $p ) => $this->word_count( $p ) > 150 );
+				$ok     = count( $long ) === 0;
+				$result = $this->check(
+					$id,
+					$weight,
+					$ok,
 					$ok
 						? __( 'Paragraph length is manageable — great for readability.', 'dadsfam-seo' )
-						: sprintf( _n( '%d paragraph is very long. Break it up for better readability.', '%d paragraphs are very long. Break them up.', count( $long ), 'dadsfam-seo' ), count( $long ) )
+						: sprintf( /* translators: %d: number of long paragraphs. */ _n( '%d paragraph is very long. Break it up for better readability.', '%d paragraphs are very long. Break them up.', count( $long ), 'dadsfam-seo' ), count( $long ) )
 				);
 				break;
 
 			case 'readability_transition':
 				if ( $d['word_count'] < 100 ) { return $this->na_check( $id, $weight ); }
-				$sentence_count = count( $d['sentences'] );
+				$sentence_count  = count( $d['sentences'] );
 				$with_transition = 0;
 				// Whole words only. A plain substring search counted "concept"
 				// and "concern" as "once", "seconds" as "second" and
@@ -795,39 +1191,67 @@ class DFSEO_Analysis {
 					$first_words = implode( ' ', array_slice( (array) preg_split( '/\s+/u', trim( $s ) ), 0, 4 ) );
 					if ( preg_match( $transition_re, $first_words ) ) { $with_transition++; }
 				}
-				$pct  = $sentence_count > 0 ? $with_transition / $sentence_count : 0;
-				$ok   = $pct >= 0.3;
-				$score = $ok ? 1.0 : ( $pct >= 0.1 ? 0.5 : 0.0 );
-				$msg  = $ok
-					? sprintf( __( 'Good use of transition words (%.0f%% of sentences).', 'dadsfam-seo' ), $pct * 100 )
-					: sprintf( __( 'Only %.0f%% of sentences use transition words. Aim for 30%% for better flow.', 'dadsfam-seo' ), $pct * 100 );
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+				$pct    = $sentence_count > 0 ? $with_transition / $sentence_count : 0;
+				$ok     = $pct >= 0.3;
+				$score  = $ok ? 1.0 : ( $pct >= 0.1 ? 0.5 : 0.0 );
+				$msg    = $ok
+					? sprintf( /* translators: %.0f: share of sentences that use transition words, in per cent. */ __( 'Good use of transition words (%.0f%% of sentences).', 'dadsfam-seo' ), $pct * 100 )
+					: sprintf( /* translators: %.0f: share of sentences that use transition words, in per cent. */ __( 'Only %.0f%% of sentences use transition words. Aim for 30%% for better flow.', 'dadsfam-seo' ), $pct * 100 );
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'readability_passive':
 				$passive_indicators = [ ' was ', ' were ', ' been ', ' being ', ' is being ', ' are being ', ' were being ', ' has been ', ' have been ', ' will be ' ];
-				$passive_count = 0;
+				$passive_count      = 0;
 				foreach ( $d['sentences'] as $s ) {
 					foreach ( $passive_indicators as $pi ) {
 						if ( stripos( $s, $pi ) !== false ) { $passive_count++; break; }
 					}
 				}
 				$sentence_count = count( $d['sentences'] );
-				$pct   = $sentence_count > 0 ? $passive_count / $sentence_count : 0;
-				$ok    = $pct < 0.1;
-				$score = $ok ? 1.0 : ( $pct < 0.2 ? 0.6 : 0.2 );
-				$msg   = $ok
+				$pct            = $sentence_count > 0 ? $passive_count / $sentence_count : 0;
+				$ok             = $pct < 0.1;
+				$score          = $ok ? 1.0 : ( $pct < 0.2 ? 0.6 : 0.2 );
+				$msg            = $ok
 					? __( 'Great — minimal passive voice detected.', 'dadsfam-seo' )
-					: sprintf( __( '%.0f%% passive voice sentences detected. Use active voice more often.', 'dadsfam-seo' ), $pct * 100 );
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+					: sprintf( /* translators: %.0f: share of sentences in the passive voice, in per cent. */ __( '%.0f%% passive voice sentences detected. Use active voice more often.', 'dadsfam-seo' ), $pct * 100 );
+				$result         = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			case 'readability_fleschkincaid':
-				$fk   = $this->flesch_kincaid( $d['plain_content'] );
-				if ( $fk >= 60 )      { $score = 1.0; $msg = sprintf( __( 'Flesch Reading Ease: %.0f — easy to read.', 'dadsfam-seo' ), $fk ); }
-				elseif ( $fk >= 30 )  { $score = 0.6; $msg = sprintf( __( 'Flesch Reading Ease: %.0f — moderately difficult. Simplify sentence structure.', 'dadsfam-seo' ), $fk ); }
-				else                  { $score = 0.2; $msg = sprintf( __( 'Flesch Reading Ease: %.0f — very difficult to read. Shorten sentences and use simpler words.', 'dadsfam-seo' ), $fk ); }
-				$result = [ 'id' => $id, 'score' => $score * $weight, 'weight' => $weight, 'status' => $this->score_to_status( $score ), 'message' => $msg ];
+				$fk = $this->flesch_kincaid( $d['plain_content'] );
+				if ( $fk >= 60 ) {
+					$score = 1.0;
+					/* translators: %.0f: Flesch Reading Ease score. */
+					$msg = sprintf( __( 'Flesch Reading Ease: %.0f — easy to read.', 'dadsfam-seo' ), $fk );
+				} elseif ( $fk >= 30 ) {
+					$score = 0.6;
+					/* translators: %.0f: Flesch Reading Ease score. */
+					$msg = sprintf( __( 'Flesch Reading Ease: %.0f — moderately difficult. Simplify sentence structure.', 'dadsfam-seo' ), $fk );
+				} else {
+					$score = 0.2;
+					/* translators: %.0f: Flesch Reading Ease score. */
+					$msg = sprintf( __( 'Flesch Reading Ease: %.0f — very difficult to read. Shorten sentences and use simpler words.', 'dadsfam-seo' ), $fk );
+				}
+				$result = [
+					'id'      => $id,
+					'score'   => $score * $weight,
+					'weight'  => $weight,
+					'status'  => $this->score_to_status( $score ),
+					'message' => $msg,
+				];
 				break;
 
 			// ── GEO checks ──────────────────────────────────────────────────
@@ -845,7 +1269,10 @@ class DFSEO_Analysis {
 						}
 					}
 				}
-				$result = $this->check( $id, $weight, $found,
+				$result = $this->check(
+					$id,
+					$weight,
+					$found,
 					$found
 						? __( 'Has a question-style heading — AI answer engines love these.', 'dadsfam-seo' )
 						: __( 'Add a question-style heading (e.g. "What is…?", "How do I…?"). AI engines pull answers from question-shaped sections.', 'dadsfam-seo' )
@@ -859,7 +1286,10 @@ class DFSEO_Analysis {
 						if ( $d['dom']->getElementsByTagName( $tag )->length > 0 ) { $has = true; break; }
 					}
 				}
-				$result = $this->check( $id, $weight, $has,
+				$result = $this->check(
+					$id,
+					$weight,
+					$has,
 					$has
 						? __( 'Contains a list or table — structured data is highly citable by AI.', 'dadsfam-seo' )
 						: __( 'Add a bulleted list, numbered steps, or a comparison table. AI Overviews and Perplexity frequently quote structured content.', 'dadsfam-seo' )
@@ -871,14 +1301,27 @@ class DFSEO_Analysis {
 				$intro = trim( $d['first_para'] ?? '' );
 				$len   = mb_strlen( $intro );
 				if ( $len === 0 ) {
-					$result = $this->check( $id, $weight, false,
-						__( 'Open with a short, direct answer in the first paragraph — AI engines quote concise opening summaries.', 'dadsfam-seo' ) );
+					$result = $this->check(
+						$id,
+						$weight,
+						false,
+						__( 'Open with a short, direct answer in the first paragraph — AI engines quote concise opening summaries.', 'dadsfam-seo' )
+					);
 				} elseif ( $len <= 360 ) {
-					$result = $this->check( $id, $weight, true,
-						__( 'Opens with a concise, quotable answer — ideal for AI citations.', 'dadsfam-seo' ) );
+					$result = $this->check(
+						$id,
+						$weight,
+						true,
+						__( 'Opens with a concise, quotable answer — ideal for AI citations.', 'dadsfam-seo' )
+					);
 				} else {
-					$result = [ 'id' => $id, 'score' => 0.5 * $weight, 'weight' => $weight, 'status' => 'ok',
-						'message' => __( 'Your opening paragraph is long. A tight 2–3 sentence summary up top is easier for AI engines to quote.', 'dadsfam-seo' ) ];
+					$result = [
+						'id'      => $id,
+						'score'   => 0.5 * $weight,
+						'weight'  => $weight,
+						'status'  => 'ok',
+						'message' => __( 'Your opening paragraph is long. A tight 2–3 sentence summary up top is easier for AI engines to quote.', 'dadsfam-seo' ),
+					];
 				}
 				break;
 
@@ -906,14 +1349,27 @@ class DFSEO_Analysis {
 					$stat_hits += (int) preg_match_all( $re, $d['plain_content'], $m );
 				}
 				if ( $stat_hits >= 3 ) {
-					$result = $this->check( $id, $weight, true,
-						__( 'Contains concrete figures — AI engines strongly favour quoting specific data.', 'dadsfam-seo' ) );
+					$result = $this->check(
+						$id,
+						$weight,
+						true,
+						__( 'Contains concrete figures — AI engines strongly favour quoting specific data.', 'dadsfam-seo' )
+					);
 				} elseif ( $stat_hits > 0 ) {
-					$result = [ 'id' => $id, 'score' => 0.5 * $weight, 'weight' => $weight, 'status' => 'ok',
-						'message' => __( 'Only a couple of concrete figures found. Add specific numbers, percentages, prices or dates — these are the passages AI engines quote.', 'dadsfam-seo' ) ];
+					$result = [
+						'id'      => $id,
+						'score'   => 0.5 * $weight,
+						'weight'  => $weight,
+						'status'  => 'ok',
+						'message' => __( 'Only a couple of concrete figures found. Add specific numbers, percentages, prices or dates — these are the passages AI engines quote.', 'dadsfam-seo' ),
+					];
 				} else {
-					$result = $this->check( $id, $weight, false,
-						__( 'No concrete figures found. Add specific numbers, percentages, prices or dates — vague prose is rarely cited by AI engines.', 'dadsfam-seo' ) );
+					$result = $this->check(
+						$id,
+						$weight,
+						false,
+						__( 'No concrete figures found. Add specific numbers, percentages, prices or dates — vague prose is rarely cited by AI engines.', 'dadsfam-seo' )
+					);
 				}
 				break;
 
@@ -924,18 +1380,31 @@ class DFSEO_Analysis {
 				$pairs = self::extract_qa_pairs( $d['dom'] );
 				$n     = count( $pairs );
 				if ( $n >= 2 ) {
-					$result = $this->check( $id, $weight, true,
+					$result = $this->check(
+						$id,
+						$weight,
+						true,
 						sprintf(
 							/* translators: %d: number of question-and-answer pairs found */
 							_n( '%d question-and-answer pair found — highly citable and FAQ-rich-result eligible.', '%d question-and-answer pairs found — highly citable and FAQ-rich-result eligible.', $n, 'dadsfam-seo' ),
 							$n
-						) );
+						)
+					);
 				} elseif ( 1 === $n ) {
-					$result = [ 'id' => $id, 'score' => 0.5 * $weight, 'weight' => $weight, 'status' => 'ok',
-						'message' => __( 'One question-and-answer pair found. Two or more makes the page eligible for FAQ rich results and far easier for AI engines to quote.', 'dadsfam-seo' ) ];
+					$result = [
+						'id'      => $id,
+						'score'   => 0.5 * $weight,
+						'weight'  => $weight,
+						'status'  => 'ok',
+						'message' => __( 'One question-and-answer pair found. Two or more makes the page eligible for FAQ rich results and far easier for AI engines to quote.', 'dadsfam-seo' ),
+					];
 				} else {
-					$result = $this->check( $id, $weight, false,
-						__( 'No question-and-answer pairs. Add question headings, each followed by a short, self-contained answer — the format AI engines quote most.', 'dadsfam-seo' ) );
+					$result = $this->check(
+						$id,
+						$weight,
+						false,
+						__( 'No question-and-answer pairs. Add question headings, each followed by a short, self-contained answer — the format AI engines quote most.', 'dadsfam-seo' )
+					);
 				}
 				break;
 
@@ -964,7 +1433,10 @@ class DFSEO_Analysis {
 					$has_tldr = (bool) preg_match( $summary_re, $d['plain_content'] );
 				}
 
-				$result = $this->check( $id, $weight, $has_tldr,
+				$result = $this->check(
+					$id,
+					$weight,
+					$has_tldr,
 					$has_tldr
 						? __( 'Includes a summary or key-takeaways section — a ready-made extract for AI engines.', 'dadsfam-seo' )
 						: __( 'Add a short "Key takeaways" or "In short" summary. It gives AI engines a block to lift verbatim instead of guessing.', 'dadsfam-seo' )
@@ -981,8 +1453,12 @@ class DFSEO_Analysis {
 					// that is the worst case for retrieval: the whole page is a
 					// single undifferentiated block.
 					if ( $d['word_count'] >= 300 ) {
-						$result = $this->check( $id, $weight, false,
-							__( 'The page has no headings, so AI engines have no way to split it into quotable sections. Add subheadings.', 'dadsfam-seo' ) );
+						$result = $this->check(
+							$id,
+							$weight,
+							false,
+							__( 'The page has no headings, so AI engines have no way to split it into quotable sections. Add subheadings.', 'dadsfam-seo' )
+						);
 					} else {
 						$result = $this->na_check( $id, $weight );
 					}
@@ -990,22 +1466,35 @@ class DFSEO_Analysis {
 				}
 				$longest = max( $section_words );
 				if ( $longest <= 300 ) {
-					$result = $this->check( $id, $weight, true,
-						__( 'Sections are a good length — each one stands alone as a quotable chunk.', 'dadsfam-seo' ) );
+					$result = $this->check(
+						$id,
+						$weight,
+						true,
+						__( 'Sections are a good length — each one stands alone as a quotable chunk.', 'dadsfam-seo' )
+					);
 				} elseif ( $longest <= 500 ) {
-					$result = [ 'id' => $id, 'score' => 0.5 * $weight, 'weight' => $weight, 'status' => 'ok',
+					$result = [
+						'id'      => $id,
+						'score'   => 0.5 * $weight,
+						'weight'  => $weight,
+						'status'  => 'ok',
 						'message' => sprintf(
 							/* translators: %d: word count of the longest section */
 							__( 'Your longest section runs to %d words. Breaking it with another subheading keeps each chunk self-contained for AI retrieval.', 'dadsfam-seo' ),
 							$longest
-						) ];
+						),
+					];
 				} else {
-					$result = $this->check( $id, $weight, false,
+					$result = $this->check(
+						$id,
+						$weight,
+						false,
 						sprintf(
 							/* translators: %d: word count of the longest section */
 							__( 'Your longest section runs to %d words with no subheading. AI engines chunk pages by heading, so long runs get cut mid-thought. Add subheadings.', 'dadsfam-seo' ),
 							$longest
-						) );
+						)
+					);
 				}
 				break;
 
@@ -1017,13 +1506,40 @@ class DFSEO_Analysis {
 					$result = $this->na_check( $id, $weight );
 					break;
 				}
-				$kw_q  = preg_quote( $d['kw'], '/' );
-				$opening = mb_substr( $d['plain_content'], 0, 1200 );
-				$defined = (bool) preg_match(
-					'/\b' . $kw_q . '\b\s+(?:is|are|was|were|means|refers to|stands for|lets you|helps you|gives you)\b/iu',
-					$opening
+				// What the keyword is about, not only the words as typed: "what
+				// is an ssl certificate" is defined by "An SSL certificate is…",
+				// "web design cape town" by "Web design is…" (2.17.0).
+				$opening = self::match_form( mb_substr( $d['plain_content'], 0, 1200 ) );
+				$words   = array_values(
+					array_filter(
+						explode( ' ', self::match_form( $d['kw'] ) ),
+						static function ( $w ) {
+							return '' !== $w && ! in_array( $w, self::SMALL_WORDS, true );
+						}
+					)
 				);
-				$result = $this->check( $id, $weight, $defined,
+				$cands   = array( explode( ' ', self::match_form( $d['kw'] ) ) );
+				for ( $n = count( $words ); $n >= 1; $n-- ) {
+					if ( $n < 2 && count( $words ) > 1 ) {
+						break;
+					}
+					$cands[] = array_slice( $words, 0, $n );
+				}
+				$defined = false;
+				foreach ( $cands as $cand ) {
+					$parts = array();
+					foreach ( $cand as $w ) {
+						$parts[] = preg_quote( $w, '/' ) . '(?:s|es)?';
+					}
+					if ( $parts && preg_match( '/(?:^|\s)(?:an?\s+|the\s+)?' . implode( '\s+', $parts ) . '\s+(?:is|are|was|were|means|refers to|stands for|lets|lets you|helps you|gives you|asks for|allows|keeps|protects|proves)\b/u', $opening ) ) {
+						$defined = true;
+						break;
+					}
+				}
+				$result = $this->check(
+					$id,
+					$weight,
+					$defined,
 					$defined
 						? __( 'Defines its subject in plain terms up top — AI engines can resolve the entity confidently.', 'dadsfam-seo' )
 						: __( 'Define your subject early, in plain terms ("X is a…"). AI engines need an explicit definition to answer about the right thing.', 'dadsfam-seo' )
@@ -1207,6 +1723,322 @@ class DFSEO_Analysis {
 	}
 
 	/**
+	 * Small words a keyword can lose in a slug, an opening sentence or a
+	 * heading without changing what it is about (2.17.0). English, with the
+	 * commonest Afrikaans and Dutch ones.
+	 */
+	const SMALL_WORDS = array(
+		'a',
+		'an',
+		'the',
+		'and',
+		'or',
+		'of',
+		'for',
+		'to',
+		'in',
+		'on',
+		'at',
+		'by',
+		'with',
+		'from',
+		'into',
+		'about',
+		'as',
+		'is',
+		'are',
+		'was',
+		'were',
+		'be',
+		'been',
+		'am',
+		'do',
+		'does',
+		'did',
+		'can',
+		'could',
+		'should',
+		'would',
+		'will',
+		'may',
+		'might',
+		'must',
+		'what',
+		'which',
+		'who',
+		'how',
+		'why',
+		'when',
+		'where',
+		'that',
+		'this',
+		'these',
+		'those',
+		'it',
+		'its',
+		'you',
+		'your',
+		'i',
+		'me',
+		'my',
+		'we',
+		'our',
+		'us',
+		'they',
+		'their',
+		'them',
+		'die',
+		'de',
+		'het',
+		'een',
+		"'n",
+		'n',
+		'en',
+		'van',
+		'vir',
+		'voor',
+		'op',
+		'met',
+		'om',
+		'te',
+		'hoe',
+		'wat',
+		'waarom',
+		'wanneer',
+		'waar',
+		'jou',
+		'je',
+		'jy',
+		'ons',
+		'hulle',
+		'dit',
+	);
+
+	/**
+	 * The words of a keyword that carry its meaning, singular: "what is an
+	 * ssl certificate" gives ssl, certificate (2.17.0).
+	 *
+	 * @since 2.17.0
+	 * @param string $kw Keyword.
+	 * @return string[]
+	 */
+	public static function kw_words( string $kw ): array {
+		$out = array();
+		foreach ( explode( ' ', self::match_form( $kw ) ) as $w ) {
+			if ( '' !== $w && ! in_array( $w, self::SMALL_WORDS, true ) ) {
+				$out[] = self::fold_word( $w );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * One form for singular and plural ("certificates", "companies", "boxes")
+	 * and for "-ing" ("restoring", "restore"), so either matches the other.
+	 *
+	 * @since 2.17.0
+	 * @param string $w A word in match form.
+	 * @return string
+	 */
+	public static function fold_word( string $w ): string {
+		$w = str_replace( "'", '', $w );
+		$n = strlen( $w );
+		if ( $n > 4 && 'ies' === substr( $w, -3 ) ) {
+			$w = substr( $w, 0, -3 ) . 'y';
+		} elseif ( $n > 4 && preg_match( '/(?:ss|sh|ch|x|z)es$/', $w ) ) {
+			$w = substr( $w, 0, -2 );
+		} elseif ( $n > 3 && 's' === substr( $w, -1 ) && ! preg_match( '/(?:ss|us|is)$/', $w ) ) {
+			$w = substr( $w, 0, -1 );
+		}
+		// "Restoring" and "restore", "going" and "go", "setting" and "set":
+		// one word to a searcher.
+		if ( strlen( $w ) >= 5 && 'ing' === substr( $w, -3 ) ) {
+			$w = substr( $w, 0, -3 );
+			if ( preg_match( '/([b-df-hj-km-npqrtv-z])\1$/', $w ) ) {
+				$w = substr( $w, 0, -1 ); // Running is run, shopping is shop.
+			}
+		}
+		if ( strlen( $w ) >= 5 && 'e' === substr( $w, -1 ) ) {
+			$w = substr( $w, 0, -1 );
+		}
+		return $w;
+	}
+
+	/**
+	 * Whether text uses a keyword: the phrase itself, or every word of it
+	 * that matters, singular or plural, the way a reader (and Google) sees it.
+	 * "An SSL certificate is a small data file" uses "what is an ssl
+	 * certificate"; the slug what-is-ssl-certificate does too.
+	 *
+	 * @since 2.17.0
+	 * @param string $haystack Text.
+	 * @param string $kw       Keyword.
+	 * @param string $how      'any': the words anywhere in it; 'order': in the
+	 *                         keyword's order (a slug); 'sentence': all in
+	 *                         one sentence.
+	 * @return int 2 for the phrase itself, 1 for all its words, 0 for neither.
+	 */
+	public static function kw_match( string $haystack, string $kw, string $how = 'any' ): int {
+		if ( self::contains_kw( $haystack, $kw ) ) {
+			return 2;
+		}
+		$need = self::kw_words( $kw );
+		if ( ! $need ) {
+			return 0;
+		}
+		$found = 0;
+		$units = 'sentence' === $how ? (array) preg_split( '/(?<=[.!?])\s+|\n+/u', $haystack ) : array( $haystack );
+		foreach ( $units as $unit ) {
+			$have = self::folded_words( (string) $unit );
+			if ( self::phrase_hits( $have, $need, 1 ) ) {
+				return 2;
+			}
+			if ( 'order' === $how ) {
+				$i = 0;
+				foreach ( $have as $w ) {
+					if ( $need[ $i ] !== $w ) {
+						continue;
+					}
+					++$i;
+					if ( count( $need ) === $i ) {
+						$found = 1;
+						break;
+					}
+				}
+			} elseif ( ! array_diff( $need, $have ) ) {
+				$found = 1;
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * How many times a text uses a keyword as a phrase: as typed, or its
+	 * meaningful words in order with at most two small words between them
+	 * ("web design in Cape Town" for "web design cape town"), singular or
+	 * plural (2.17.0).
+	 *
+	 * @since 2.17.0
+	 * @param string $haystack Text.
+	 * @param string $kw       Keyword.
+	 * @return int
+	 */
+	public static function count_phrase( string $haystack, string $kw ): int {
+		$need = self::kw_words( $kw );
+		$hits = $need ? self::phrase_hits( self::folded_words( $haystack ), $need ) : 0;
+		return max( $hits, self::count_kw( $haystack, $kw ) );
+	}
+
+	/**
+	 * A text as its words in match form, singular.
+	 *
+	 * @param string $text Text.
+	 * @return string[]
+	 */
+	private static function folded_words( string $text ): array {
+		$out = array();
+		foreach ( explode( ' ', self::match_form( $text ) ) as $w ) {
+			if ( '' !== $w ) {
+				$out[] = self::fold_word( $w );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Where a run of words holds the keyword's words in order, each next
+	 * one at most two small words on: "web design in cape town" holds web,
+	 * design, cape, town.
+	 *
+	 * @param string[] $have  The text's words.
+	 * @param string[] $need  The keyword's words.
+	 * @param int      $limit Stop after this many (0: count them all).
+	 * @return int How many times, not overlapping.
+	 */
+	private static function phrase_hits( array $have, array $need, int $limit = 0 ): int {
+		$n    = count( $have );
+		$k    = count( $need );
+		$hits = 0;
+		for ( $start = 0; $start < $n; $start++ ) {
+			if ( $have[ $start ] !== $need[0] ) {
+				continue;
+			}
+			$i = 1;
+			$j = $start + 1;
+			while ( $i < $k && $j < $n ) {
+				$gap = 0;
+				while ( $j < $n && $have[ $j ] !== $need[ $i ] && $gap < 2 && in_array( $have[ $j ], self::SMALL_WORDS, true ) ) {
+					++$j;
+					++$gap;
+				}
+				if ( $j >= $n || $have[ $j ] !== $need[ $i ] ) {
+					break;
+				}
+				++$i;
+				++$j;
+			}
+			if ( $i === $k ) {
+				++$hits;
+				if ( $limit && $hits >= $limit ) {
+					break;
+				}
+				$start = $j - 1;
+			}
+		}
+		return $hits;
+	}
+
+	/**
+	 * Is the keyword a question people type ("what is an ssl certificate",
+	 * "how to set up dkim")?
+	 *
+	 * @since 2.17.0
+	 * @param string $kw Keyword, normalised.
+	 * @return bool
+	 */
+	public static function is_question_kw( string $kw ): bool {
+		return (bool) preg_match( '/^(what|how|why|when|where|who|which|can|do|does|is|are|should|will)\s+\S+\s+\S+/u', self::match_form( $kw ) );
+	}
+
+	/**
+	 * The title Google shows for the page: its own SEO title, or the site's
+	 * title template, with every variable filled in.
+	 *
+	 * @since 2.17.0
+	 * @param WP_Post $post          The page.
+	 * @param string  $seo_title     Its SEO title ('' for none).
+	 * @param string  $post_title    Its title (the editor's, while typing).
+	 * @param bool    $is_front_page Whether it is the static front page.
+	 * @return string
+	 */
+	private function shown_title( WP_Post $post, string $seo_title, string $post_title, bool $is_front_page ): string {
+		$tpl = trim( $seo_title );
+		if ( '' === $tpl ) {
+			$tpl = $is_front_page ? trim( (string) get_option( 'dfseo_home_title', '' ) ) : (string) get_option( 'dfseo_title_template', '%title% %sep% %sitename%' );
+			$tpl = '' === $tpl ? '%sitename%' : $tpl;
+		}
+		if ( false === strpos( $tpl, '%' ) ) {
+			return trim( wp_strip_all_tags( $tpl ) );
+		}
+		$p             = clone $post;
+		$p->post_title = $post_title;
+		if ( class_exists( 'DFSEO_Core' ) && isset( DFSEO_Core::instance()->meta ) ) {
+			$out = DFSEO_Core::instance()->meta->parse_template( $tpl, $p );
+		} else {
+			$out = strtr(
+				$tpl,
+				array(
+					'%title%'    => $post_title,
+					'%sitename%' => (string) get_bloginfo( 'name' ),
+					'%sep%'      => (string) get_option( 'dfseo_separator', '–' ),
+					'%page%'     => '',
+				)
+			);
+		}
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( (string) $out ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+	}
+
+	/**
 	 * Whether a link points at this site, somewhere else, or at nothing that
 	 * counts (an anchor, mailto:, tel:, javascript:).
 	 *
@@ -1365,7 +2197,13 @@ class DFSEO_Analysis {
 			return [];
 		}
 
-		$sections = [ [ 'level' => 0, 'heading' => '', 'text' => '' ] ];
+		$sections = [
+			[
+				'level'   => 0,
+				'heading' => '',
+				'text'    => '',
+			],
+		];
 		$current  = 0;
 
 		foreach ( $nodes as $node ) {
@@ -1411,8 +2249,14 @@ class DFSEO_Analysis {
 		];
 	}
 
-	private function na_check( string $id, int $weight ): array {
-		return [ 'id' => $id, 'score' => $weight * 0.5, 'weight' => $weight, 'status' => 'na', 'message' => '' ];
+	private function na_check( string $id, int $weight, string $message = '' ): array {
+		return [
+			'id'      => $id,
+			'score'   => $weight * 0.5,
+			'weight'  => $weight,
+			'status'  => 'na',
+			'message' => $message,
+		];
 	}
 
 	private function score_to_status( float $score ): string {
@@ -1495,8 +2339,8 @@ class DFSEO_Analysis {
 	}
 
 	private function flesch_kincaid( string $text ): float {
-		$words    = $this->word_count( $text );
-		$sents    = count( $this->get_sentences( $text ) );
+		$words     = $this->word_count( $text );
+		$sents     = count( $this->get_sentences( $text ) );
 		$syllables = $this->count_syllables( $text );
 		if ( $words < 5 || $sents < 1 ) return 50;
 		return 206.835 - ( 1.015 * ( $words / $sents ) ) - ( 84.6 * ( $syllables / $words ) );
@@ -1517,9 +2361,12 @@ class DFSEO_Analysis {
 	}
 
 	private function compute_readability_score( array $sentences, string $plain ): array {
-		$fk     = $this->flesch_kincaid( $plain );
-		$score  = (int) min( 100, max( 0, $fk ) );
-		return [ 'score' => $score, 'flesch_kincaid' => round( $fk, 1 ) ];
+		$fk    = $this->flesch_kincaid( $plain );
+		$score = (int) min( 100, max( 0, $fk ) );
+		return [
+			'score'          => $score,
+			'flesch_kincaid' => round( $fk, 1 ),
+		];
 	}
 
 	private function empty_result(): array {
@@ -1533,13 +2380,35 @@ class DFSEO_Analysis {
 			'word_count'        => 0,
 			'checks'            => [],
 			'readability_data'  => [],
+			'source'            => 'editor',
+			'source_note'       => '',
 		];
 	}
 
 	// ─── Save score to post meta ─────────────────────────────────────────────
 
+	/**
+	 * Score a post and store the result.
+	 *
+	 * Only public, published content keeps a score (2.13.0): a post type
+	 * visitors can open (is_post_type_viewable()), published or scheduled.
+	 * Revisions, autosaves, auto-drafts, private records and drafts are left
+	 * alone, and a page that stops being public (unpublished, made private,
+	 * binned) drops the score it had, so no site-wide number counts it.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return void
+	 */
 	public function update_post_score( int $post_id ): void {
-		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) return;
+		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
+			return;
+		}
+		if ( ! DFSEO_Content::is_scorable( $post_id ) ) {
+			if ( '' !== (string) get_post_meta( $post_id, '_dfseo_score', true ) ) {
+				self::forget_score( $post_id );
+			}
+			return;
+		}
 		$result = $this->analyse_post( $post_id );
 		update_post_meta( $post_id, '_dfseo_score',         $result['seo_score'] );
 		update_post_meta( $post_id, '_dfseo_score_grade',   $result['seo_grade'] );

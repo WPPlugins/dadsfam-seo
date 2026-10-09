@@ -3,7 +3,7 @@
 	<h2><?php esc_html_e( 'XML Sitemap', 'dadsfam-seo' ); ?></h2>
 	<p class="dfseo-hint">💡 <?php esc_html_e( 'Your sitemap is a map of all your pages that you hand directly to Google and Bing. It\'s already live — the settings below let you control exactly what\'s included.', 'dadsfam-seo' ); ?></p>
 	<p>
-		<?php printf( esc_html__( 'Your sitemap: %s', 'dadsfam-seo' ), '<a href="' . esc_url( home_url('/sitemap.xml') ) . '" target="_blank"><strong>' . esc_url( home_url('/sitemap.xml') ) . '</strong></a>' ); ?>
+		<?php printf( /* translators: %s: sitemap address, as a link. */ esc_html__( 'Your sitemap: %s', 'dadsfam-seo' ), '<a href="' . esc_url( home_url('/sitemap.xml') ) . '" target="_blank"><strong>' . esc_url( home_url('/sitemap.xml') ) . '</strong></a>' ); ?>
 		&nbsp;—&nbsp;
 		<a href="https://search.google.com/search-console/sitemaps" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Submit to Google →', 'dadsfam-seo' ); ?></a>
 	</p>
@@ -13,8 +13,9 @@
 			<td>
 				<?php
 				$enabled = (array) get_option( 'dfseo_sitemap_post_types', [ 'post', 'page' ] );
-				foreach ( get_post_types( [ 'public' => true ], 'objects' ) as $pt ) :
-					if ( $pt->name === 'attachment' ) continue;
+				foreach ( DFSEO_Content::scorable_post_types() as $dfseo_pt_name ) :
+					$pt = get_post_type_object( $dfseo_pt_name );
+					if ( ! $pt ) continue;
 				?>
 				<label class="dfseo-check-label">
 					<input type="checkbox" name="dfseo_sitemap_post_types[]" value="<?php echo esc_attr( $pt->name ); ?>" <?php checked( in_array( $pt->name, $enabled, true ) ); ?>>
@@ -28,15 +29,19 @@
 			<th><?php esc_html_e( 'Taxonomies to Include', 'dadsfam-seo' ); ?></th>
 			<td>
 				<?php
-				$enabled_tax = (array) get_option( 'dfseo_sitemap_taxonomies', [ 'category', 'post_tag' ] );
+				$enabled_tax = (array) get_option( 'dfseo_sitemap_taxonomies', DFSEO_Sitemap::default_taxonomies() );
 				foreach ( get_taxonomies( [ 'public' => true ], 'objects' ) as $tax ) :
+					$dfseo_tax_hidden = DFSEO_Content::is_noindexed_taxonomy( $tax->name );
 				?>
 				<label class="dfseo-check-label">
 					<input type="checkbox" name="dfseo_sitemap_taxonomies[]" value="<?php echo esc_attr( $tax->name ); ?>" <?php checked( in_array( $tax->name, $enabled_tax, true ) ); ?>>
 					<?php echo esc_html( $tax->label ); ?>
+					<?php if ( $dfseo_tax_hidden ) : ?>
+						<em class="dfseo-muted"><?php esc_html_e( '(left out while tag pages are set to noindex)', 'dadsfam-seo' ); ?></em>
+					<?php endif; ?>
 				</label>
 				<?php endforeach; ?>
-				<p class="dfseo-hint">💡 <?php esc_html_e( 'Category and tag archive pages can appear in Google. Only include taxonomies that have meaningful archive pages with real content. Disable any that are thin or auto-generated.', 'dadsfam-seo' ); ?></p>
+				<p class="dfseo-hint">💡 <?php esc_html_e( 'Category archive pages can appear in Google. Only include taxonomies whose archive pages have real content. Tags are usually thin — a tag used once makes a page that repeats one post — so they are left out by default, and are never listed while tag pages are set to noindex (Advanced tab).', 'dadsfam-seo' ); ?></p>
 			</td>
 		</tr>
 		<tr>

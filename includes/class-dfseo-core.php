@@ -70,7 +70,85 @@ final class DFSEO_Core {
 			DFSEO_Brain::reset_trust( array( 'keyword' ) );
 		}
 
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.13.0', '<' ) ) {
+			self::upgrade_to_2_13_0();
+		}
+
+		// 2.17.0 (with the work first meant for 2.16.0, never released):
+		// - dates are written in the site's own time zone (they were hours
+		//   off), a homepage that shows the latest posts is listed, and
+		//   log-in and account pages leave the sitemap: sitemaps cached the
+		//   old way are rebuilt now, not in 12 hours;
+		// - DadsFam AI writes the Brain's keywords, descriptions and alt
+		//   text, on this server. What the Brain learned about trusting the
+		//   old way does not apply to the new, so those start again at 0.5,
+		//   and the Brain reads the site again soon to learn it;
+		// - the score reads keywords the way people write them (a slug
+		//   without "an", "web design in Cape Town") and judges the title
+		//   Google really shows, so scores on record are refreshed in the
+		//   background.
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.17.0', '<' ) ) {
+			if ( class_exists( 'DFSEO_Sitemap' ) ) {
+				DFSEO_Sitemap::bust_cache();
+			}
+			if ( ! wp_next_scheduled( 'dfseo_rescore_scored_posts', array( 1 ) ) ) {
+				wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, 'dfseo_rescore_scored_posts', array( 1 ) );
+			}
+			if ( class_exists( 'DFSEO_Brain' ) ) {
+				DFSEO_Brain::reset_trust( array( 'keyword', 'description', 'alt' ) );
+				if ( ! wp_next_scheduled( DFSEO_Brain::CRON, array( 'soon' ) ) ) {
+					wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, DFSEO_Brain::CRON, array( 'soon' ) );
+				}
+			}
+		}
+
 		update_option( 'dfseo_version', DFSEO_VERSION );
+	}
+
+	/**
+	 * One-off clean-up for 2.13.0.
+	 *
+	 *  - Scores stored for private records, drafts and binned pages are
+	 *    deleted: only public, published content is scored now, so the site
+	 *    average stops counting registrations, invoices and menu items.
+	 *  - A Google HTML-file name saved as the meta tag code is moved to the
+	 *    file it names (served at /google….html) and the invalid meta tag
+	 *    stops printing.
+	 *  - The sitemap cache is cleared, so tag sitemaps of noindexed tags and
+	 *    empty sitemaps disappear straight away instead of in 12 hours.
+	 *  - The front page is re-scored from what visitors see, and the SEO
+	 *    Brain looks again soon.
+	 *
+	 * Nothing set by hand is changed: noindex settings, sitemap choices,
+	 * titles, descriptions and schema types all stay exactly as they are.
+	 *
+	 * @return void
+	 */
+	private static function upgrade_to_2_13_0(): void {
+		DFSEO_Analysis::purge_stray_scores();
+
+		// A Google file name in the meta tag box never verified anything: the
+		// tag it printed is not one Google can read. It is removed, not turned
+		// into a served file — it is often this plugin's old example value,
+		// copied in from the help text, and serving another account's file
+		// would hand that account the site in Search Console.
+		if ( '' !== DFSEO_Meta::google_file_from_input( (string) get_option( 'dfseo_google_verify', '' ) ) ) {
+			update_option( 'dfseo_google_verify', '' );
+		}
+
+		DFSEO_Sitemap::bust_cache();
+		DFSEO_Content::forget_front_page();
+		// llms.txt titles and descriptions are plain text now.
+		delete_transient( 'dfseo_llms_txt_cache' );
+		delete_transient( 'dfseo_llms_full_txt_cache' );
+
+		$front = DFSEO_Content::front_page_id();
+		if ( $front && ! wp_next_scheduled( 'dfseo_rescore_post', array( $front ) ) ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'dfseo_rescore_post', array( $front ) );
+		}
+		if ( class_exists( 'DFSEO_Brain' ) && ! wp_next_scheduled( DFSEO_Brain::CRON, array( 'soon' ) ) ) {
+			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, DFSEO_Brain::CRON, array( 'soon' ) );
+		}
 	}
 
 	/**
@@ -166,6 +244,12 @@ final class DFSEO_Core {
 	// ─── Includes ───────────────────────────────────────────────────────────
 
 	private function includes(): void {
+		// 2.13.0: one answer, shared by every engine below, to "which content
+		// is public, which pages are machinery, which archives are tags".
+		require_once DFSEO_PATH . 'includes/class-dfseo-content.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-live-check.php';
+		DFSEO_Content::init();
+
 		// SEO engines
 		require_once DFSEO_PATH . 'includes/class-dfseo-meta.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-analysis.php';
@@ -181,6 +265,16 @@ final class DFSEO_Core {
 		require_once DFSEO_PATH . 'includes/class-dfseo-abilities.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-brain-text.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-brain.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-brain-results.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-brain-demand.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-brain-links.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-brain-report.php';
+		// DadsFam AI (2.17.0): runs on this server, learns from this site.
+		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-lang.php';
+		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-mind.php';
+		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-learn.php';
+		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-writer.php';
+		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-engine.php';
 
 		// Expose the plugin to the WordPress Abilities API so AI assistants
 		// connected through an MCP plugin (e.g. WPVibe) can do real SEO work.
@@ -274,10 +368,12 @@ final class DFSEO_Core {
 			'dfseo_separator'              => '–',
 			'dfseo_title_template'         => '%title% %sep% %sitename%',
 			'dfseo_home_title'             => get_bloginfo( 'name' ),
-			'dfseo_home_description'       => get_bloginfo( 'description' ),
+			// WordPress stores the tagline HTML-escaped; the setting holds plain text.
+			'dfseo_home_description'       => wp_specialchars_decode( (string) get_bloginfo( 'description' ), ENT_QUOTES ),
 			'dfseo_og_default_image'       => '',
 			'dfseo_sitemap_post_types'     => [ 'post', 'page' ],
-			'dfseo_sitemap_taxonomies'     => [ 'category', 'post_tag' ],
+			// Tags left out by default (2.13.0): mostly thin one-item pages.
+			'dfseo_sitemap_taxonomies'     => DFSEO_Sitemap::default_taxonomies(),
 			'dfseo_sitemap_exclude_ids'    => [],
 			'dfseo_noindex_archives'       => '0',
 			'dfseo_noindex_author'         => '0',
@@ -324,6 +420,14 @@ final class DFSEO_Core {
 
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( 'dfseo_daily_cron' );
+		// The Brain's own events too: they come back on the next activation.
+		if ( class_exists( 'DFSEO_Brain' ) ) {
+			wp_clear_scheduled_hook( DFSEO_Brain::CRON );
+			wp_clear_scheduled_hook( DFSEO_Brain::CRON, array( 'soon' ) );
+		}
+		if ( class_exists( 'DFSEO_Brain_Report' ) ) {
+			wp_clear_scheduled_hook( DFSEO_Brain_Report::CRON );
+		}
 		// Same reason: rebuilt on the next load, once this plugin's rules are
 		// no longer being added, so its addresses stop routing anywhere.
 		delete_option( 'rewrite_rules' );
@@ -348,6 +452,61 @@ final class DFSEO_Core {
 	 */
 	public static function premium_overlay( string $feature = '' ): void {
 		require DFSEO_PATH . 'admin/views/premium-overlay.php';
+	}
+
+	/**
+	 * A date WordPress stores in GMT (post_date_gmt, post_modified_gmt,
+	 * comment_date_gmt), written for search engines in the site's own time
+	 * zone with its offset: "2026-01-02T17:42:01+02:00".
+	 *
+	 * Until 2.17.0 these went through mysql2date( 'c', $gmt, false ), which
+	 * reads the value as local time: the GMT clock time came out labelled
+	 * with the site's offset, so on a site two hours ahead of GMT every
+	 * published and modified date in the schema, social tags and sitemaps
+	 * was two hours early.
+	 *
+	 * @since 2.17.0
+	 *
+	 * @param string $gmt    "Y-m-d H:i:s" in GMT.
+	 * @param string $format PHP date format.
+	 * @return string Empty when there is no date (a draft's zero date).
+	 */
+	public static function gmt_date( string $gmt, string $format = 'c' ): string {
+		$gmt = trim( $gmt );
+		if ( '' === $gmt || 0 === strpos( $gmt, '0000-00-00' ) ) {
+			return '';
+		}
+		$date = date_create_immutable_from_format( 'Y-m-d H:i:s', $gmt, new DateTimeZone( 'UTC' ) );
+		if ( false === $date ) {
+			$date = date_create_immutable( $gmt, new DateTimeZone( 'UTC' ) );
+		}
+		return $date ? $date->setTimezone( wp_timezone() )->format( $format ) : '';
+	}
+
+	/**
+	 * A post's published or last-modified date, for search engines. Uses
+	 * the GMT copy, or the local one when the GMT copy was never set (a
+	 * post saved by an importer, say).
+	 *
+	 * @since 2.17.0
+	 *
+	 * @param WP_Post $post   The post.
+	 * @param string  $field  'date' or 'modified'.
+	 * @param string  $format PHP date format.
+	 * @return string
+	 */
+	public static function post_date( WP_Post $post, string $field = 'date', string $format = 'c' ): string {
+		$gmt = 'modified' === $field ? (string) $post->post_modified_gmt : (string) $post->post_date_gmt;
+		$out = self::gmt_date( $gmt, $format );
+		if ( '' !== $out ) {
+			return $out;
+		}
+		$raw = 'modified' === $field ? (string) $post->post_modified : (string) $post->post_date;
+		if ( '' === $raw || 0 === strpos( $raw, '0000-00-00' ) ) {
+			return '';
+		}
+		$local = date_create_immutable_from_format( 'Y-m-d H:i:s', $raw, wp_timezone() );
+		return $local ? $local->format( $format ) : '';
 	}
 }
 

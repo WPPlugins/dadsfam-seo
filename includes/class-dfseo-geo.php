@@ -42,29 +42,29 @@ class DFSEO_GEO {
 	 */
 	const AI_BOTS = [
 		// OpenAI
-		'GPTBot'              => [ 'OpenAI GPTBot',          'Trains ChatGPT / OpenAI foundation models',                    'training' ],
-		'OAI-SearchBot'       => [ 'OpenAI SearchBot',       'Indexes pages so ChatGPT Search can cite them',                'search' ],
-		'ChatGPT-User'        => [ 'ChatGPT-User',           'Fetches a page when a ChatGPT user asks about it',             'fetch' ],
+		'GPTBot'               => [ 'OpenAI GPTBot',          'Trains ChatGPT / OpenAI foundation models',                    'training' ],
+		'OAI-SearchBot'        => [ 'OpenAI SearchBot',       'Indexes pages so ChatGPT Search can cite them',                'search' ],
+		'ChatGPT-User'         => [ 'ChatGPT-User',           'Fetches a page when a ChatGPT user asks about it',             'fetch' ],
 		// Anthropic (Claude-Web and anthropic-ai are deprecated — compat rules are emitted automatically)
-		'ClaudeBot'           => [ 'ClaudeBot (Anthropic)',  'Trains Claude foundation models',                              'training' ],
-		'Claude-SearchBot'    => [ 'Claude-SearchBot',       'Indexes pages so Claude search can cite them',                 'search' ],
-		'Claude-User'         => [ 'Claude-User',            'Fetches a page when a Claude user asks about it',              'fetch' ],
+		'ClaudeBot'            => [ 'ClaudeBot (Anthropic)',  'Trains Claude foundation models',                              'training' ],
+		'Claude-SearchBot'     => [ 'Claude-SearchBot',       'Indexes pages so Claude search can cite them',                 'search' ],
+		'Claude-User'          => [ 'Claude-User',            'Fetches a page when a Claude user asks about it',              'fetch' ],
 		// Google & Apple training opt-out tokens (no crawler behind them — regular search is unaffected)
-		'Google-Extended'     => [ 'Google-Extended',        'Opt-out token for Gemini training & AI grounding',             'training' ],
-		'Applebot-Extended'   => [ 'Applebot-Extended',      'Opt-out token for Apple Intelligence training',                'training' ],
+		'Google-Extended'      => [ 'Google-Extended',        'Opt-out token for Gemini training & AI grounding',             'training' ],
+		'Applebot-Extended'    => [ 'Applebot-Extended',      'Opt-out token for Apple Intelligence training',                'training' ],
 		// Perplexity
-		'PerplexityBot'       => [ 'PerplexityBot',          'Builds the index Perplexity cites answers from',               'search' ],
-		'Perplexity-User'     => [ 'Perplexity-User',        'Fetches a page for a Perplexity user (may ignore robots.txt)', 'fetch' ],
+		'PerplexityBot'        => [ 'PerplexityBot',          'Builds the index Perplexity cites answers from',               'search' ],
+		'Perplexity-User'      => [ 'Perplexity-User',        'Fetches a page for a Perplexity user (may ignore robots.txt)', 'fetch' ],
 		// Meta
-		'Meta-ExternalAgent'  => [ 'Meta AI (training)',     'Trains Meta / Llama models',                                   'training' ],
-		'Meta-ExternalFetcher'=> [ 'Meta AI (fetcher)',      'Fetches a page for a Meta AI user',                            'fetch' ],
+		'Meta-ExternalAgent'   => [ 'Meta AI (training)',     'Trains Meta / Llama models',                                   'training' ],
+		'Meta-ExternalFetcher' => [ 'Meta AI (fetcher)',      'Fetches a page for a Meta AI user',                            'fetch' ],
 		// Others
-		'Amazonbot'           => [ 'Amazonbot',              'Powers Alexa answers & Amazon AI',                             'training' ],
-		'CCBot'               => [ 'CCBot (Common Crawl)',   'Open dataset used to train many AI models',                    'training' ],
-		'Bytespider'          => [ 'Bytespider (TikTok)',    'Trains ByteDance AI (often ignores robots.txt)',               'training' ],
-		'DuckAssistBot'       => [ 'DuckAssistBot',          'Indexes pages for DuckDuckGo DuckAssist answers',              'search' ],
-		'MistralAI-User'      => [ 'MistralAI-User',         'Fetches a page for a Mistral Le Chat user',                    'fetch' ],
-		'cohere-ai'           => [ 'Cohere AI',              'Trains Cohere models',                                         'training' ],
+		'Amazonbot'            => [ 'Amazonbot',              'Powers Alexa answers & Amazon AI',                             'training' ],
+		'CCBot'                => [ 'CCBot (Common Crawl)',   'Open dataset used to train many AI models',                    'training' ],
+		'Bytespider'           => [ 'Bytespider (TikTok)',    'Trains ByteDance AI (often ignores robots.txt)',               'training' ],
+		'DuckAssistBot'        => [ 'DuckAssistBot',          'Indexes pages for DuckDuckGo DuckAssist answers',              'search' ],
+		'MistralAI-User'       => [ 'MistralAI-User',         'Fetches a page for a Mistral Le Chat user',                    'fetch' ],
+		'cohere-ai'            => [ 'Cohere AI',              'Trains Cohere models',                                         'training' ],
 	];
 
 	/** Deprecated Anthropic tokens — mirrored to ClaudeBot's rule for compat. */
@@ -144,8 +144,10 @@ class DFSEO_GEO {
 	 * Build the llms.txt markdown document.
 	 */
 	private function build_llms_txt(): string {
-		$site_name = get_bloginfo( 'name' );
-		$tagline   = get_bloginfo( 'description' );
+		// Plain text (2.13.0): WordPress hands the name and tagline over
+		// HTML-encoded, and llms.txt is not HTML ("Backups &amp; Install").
+		$site_name = self::plain( (string) get_bloginfo( 'name' ) );
+		$tagline   = self::plain( (string) get_bloginfo( 'description' ) );
 		$home      = home_url( '/' );
 
 		// Optional owner-supplied summary
@@ -166,10 +168,13 @@ class DFSEO_GEO {
 		$lines[] = '';
 
 		// ── Key pages ────────────────────────────────────────────────────────
+		// Never the shop's cart, checkout or account pages (2.13.0): they are
+		// machinery, not content, and WooCommerce keeps them out of search.
 		$pages = get_posts( [
 			'post_type'      => 'page',
 			'post_status'    => 'publish',
 			'posts_per_page' => 50,
+			'post__not_in'   => DFSEO_Content::hidden_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- a short list: the shop's system pages and pages found hidden from search.
 			'orderby'        => 'menu_order title',
 			'order'          => 'ASC',
 			'no_found_rows'  => true,
@@ -179,14 +184,17 @@ class DFSEO_GEO {
 			$lines[] = '';
 			foreach ( $pages as $p ) {
 				if ( get_post_meta( $p->ID, '_dfseo_noindex', true ) === '1' ) continue;
+				if ( '' !== (string) $p->post_password ) continue; // Behind a password: not for AI either.
 				$lines[] = $this->llms_line( $p );
 			}
 			$lines[] = '';
 		}
 
 		// ── Recent posts (and any public CPTs) ─────────────────────────────────
-		$cpts = array_values( get_post_types( [ 'public' => true, '_builtin' => false ] ) );
-		$types = array_merge( [ 'post' ], $cpts );
+		// Post types visitors can open (2.13.0), so a type registered public
+		// with no pages of its own never lists links that lead nowhere.
+		$types = array_values( array_diff( DFSEO_Content::scorable_post_types(), array( 'page' ) ) );
+		$types = $types ? $types : array( 'post' );
 
 		$posts = get_posts( [
 			'post_type'      => $types,
@@ -201,6 +209,7 @@ class DFSEO_GEO {
 			$lines[] = '';
 			foreach ( $posts as $p ) {
 				if ( get_post_meta( $p->ID, '_dfseo_noindex', true ) === '1' ) continue;
+				if ( '' !== (string) $p->post_password ) continue;
 				$lines[] = $this->llms_line( $p );
 			}
 			$lines[] = '';
@@ -216,15 +225,24 @@ class DFSEO_GEO {
 	 * One markdown link line: - [Title](url): description
 	 */
 	private function llms_line( WP_Post $p ): string {
-		$title = wp_strip_all_tags( get_the_title( $p ) );
+		$title = self::plain( (string) get_the_title( $p ) );
 		$url   = get_permalink( $p );
 
-		// Prefer the SEO meta description, fall back to the excerpt
+		// Prefer the SEO meta description, fall back to the excerpt, then to
+		// the opening words — with every block kept apart (2.13.0: stripping
+		// the tags alone ran a heading into the paragraph after it).
 		$desc = (string) get_post_meta( $p->ID, '_dfseo_meta_desc', true );
-		if ( $desc === '' ) {
-			$desc = has_excerpt( $p ) ? get_the_excerpt( $p ) : wp_trim_words( wp_strip_all_tags( (string) $p->post_content ), 25, '…' );
+		if ( '' === $desc && DFSEO_Content::front_page_id() === (int) $p->ID ) {
+			// The homepage's own description, as Google is given it.
+			$desc = (string) get_option( 'dfseo_home_description', '' );
+			if ( '' === trim( $desc ) && str_word_count( wp_strip_all_tags( (string) $p->post_content ) ) < DFSEO_Content::FRONT_MIN_WORDS ) {
+				$desc = wp_trim_words( DFSEO_Schema::description_text( DFSEO_Content::front_page_html( false ), 600 ), 25, '…' );
+			}
 		}
-		$desc = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $desc ) ) );
+		if ( $desc === '' ) {
+			$desc = has_excerpt( $p ) ? get_the_excerpt( $p ) : wp_trim_words( DFSEO_Schema::description_text( (string) $p->post_content, 600 ), 25, '…' );
+		}
+		$desc = self::plain( $desc );
 
 		$line = sprintf( '- [%s](%s)', $title, $url );
 		if ( $desc !== '' ) {
@@ -232,7 +250,7 @@ class DFSEO_GEO {
 		}
 		// Answer engines weigh recency. The date is appended inside the
 		// description, which keeps the line valid llmstxt.org markdown.
-		$modified = mysql2date( 'Y-m-d', $p->post_modified_gmt, false );
+		$modified = DFSEO_Core::post_date( $p, 'modified', 'Y-m-d' );
 		if ( $modified ) {
 			$line .= ' (updated ' . $modified . ')';
 		}
@@ -276,36 +294,49 @@ class DFSEO_GEO {
 	 */
 	private function build_llms_full_txt(): string {
 		$lines   = [];
-		$lines[] = '# ' . get_bloginfo( 'name' ) . ' — Full Content';
+		$lines[] = '# ' . self::plain( (string) get_bloginfo( 'name' ) ) . ' — Full Content';
 		$lines[] = '';
 		$lines[] = '> ' . sprintf( 'Complete text of this site\'s key pages for AI systems. Structure map: %s', home_url( '/llms.txt' ) );
 		$lines[] = '';
 
-		$cpts  = array_values( get_post_types( [ 'public' => true, '_builtin' => false ] ) );
 		$items = get_posts( [
-			'post_type'      => array_merge( [ 'page', 'post' ], $cpts ),
+			'post_type'      => DFSEO_Content::query_post_types(),
 			'post_status'    => 'publish',
+			'post__not_in'   => DFSEO_Content::hidden_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- a short list: the shop's system pages and pages found hidden from search.
 			'posts_per_page' => (int) get_option( 'dfseo_geo_llms_full_count', 100 ),
 			'orderby'        => 'modified',
 			'order'          => 'DESC',
 			'no_found_rows'  => true,
 		] );
 
+		$front  = DFSEO_Content::front_page_id();
 		$budget = 400000; // ~400 KB hard ceiling for the whole file.
 		foreach ( $items as $p ) {
 			if ( get_post_meta( $p->ID, '_dfseo_noindex', true ) === '1' ) continue;
+			// A password-protected page's text was printed here in full, for
+			// anyone to read (fixed in 2.13.0).
+			if ( '' !== (string) $p->post_password ) continue;
 
-			$body = $this->content_to_markdown( (string) $p->post_content );
+			$html = (string) $p->post_content;
+			// A front page laid out by the theme has its words in the theme,
+			// not the editor: use the live page as last read (2.13.0).
+			if ( (int) $p->ID === $front && str_word_count( wp_strip_all_tags( $html ) ) < DFSEO_Content::FRONT_MIN_WORDS ) {
+				$live = DFSEO_Content::front_page_html( false );
+				if ( '' !== $live ) {
+					$html = $live;
+				}
+			}
+			$body = $this->content_to_markdown( $html );
 			if ( '' === $body ) continue;
 			if ( mb_strlen( $body ) > 8000 ) {
 				$body = mb_substr( $body, 0, 8000 ) . "\n\n*(truncated — full text at the URL above)*";
 			}
 
-			$block  = '## ' . wp_strip_all_tags( get_the_title( $p ) ) . "\n\n";
-			$block .= 'URL: ' . get_permalink( $p ) . "\n\n";
-			$desc   = (string) get_post_meta( $p->ID, '_dfseo_meta_desc', true );
-			if ( $desc ) $block .= '> ' . trim( $desc ) . "\n\n";
-			$block .= $body . "\n\n---\n\n";
+			$block               = '## ' . self::plain( (string) get_the_title( $p ) ) . "\n\n";
+			$block              .= 'URL: ' . get_permalink( $p ) . "\n\n";
+			$desc                = self::plain( (string) get_post_meta( $p->ID, '_dfseo_meta_desc', true ) );
+			if ( $desc ) $block .= '> ' . $desc . "\n\n";
+			$block              .= $body . "\n\n---\n\n";
 
 			if ( $budget - mb_strlen( $block ) < 0 ) break;
 			$budget -= mb_strlen( $block );
@@ -317,19 +348,33 @@ class DFSEO_GEO {
 	}
 
 	/**
+	 * Text for a plain-text file: no tags, no HTML entities, one line.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param string $text Text, possibly HTML-encoded.
+	 * @return string
+	 */
+	private static function plain( string $text ): string {
+		return class_exists( 'DFSEO_Schema' ) ? DFSEO_Schema::plain_text( $text ) : trim( html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	}
+
+	/**
 	 * HTML → readable markdown-ish text. Headings and list items keep their
 	 * structure; everything presentational is stripped. Kept dependency-free
 	 * on purpose — a real HTML-to-markdown library is overkill for what an
 	 * LLM needs, which is clean structured text.
 	 */
 	private function content_to_markdown( string $html ): string {
-		// Gutenberg comments, scripts, styles, forms carry no content.
+		// Gutenberg comments, scripts, styles, forms carry no content, and
+		// neither does a shortcode left behind by an inactive plugin.
 		$html = preg_replace( '/<!--.*?-->/s', '', $html );
+		$html = preg_replace( '/\[\/?[a-z][a-z0-9_-]*(?:\s[^\]]*)?\]/i', ' ', strip_shortcodes( (string) $html ) );
 		$html = preg_replace( '#<(script|style|form|iframe|svg)[^>]*>.*?</\1>#is', '', $html );
 
 		// Structure → markdown.
 		$html = preg_replace_callback( '#<h([1-6])[^>]*>(.*?)</h\1>#is', static function ( $m ) {
-			return "\n" . str_repeat( '#', (int) $m[1] + 1 ) . ' ' . wp_strip_all_tags( $m[2] ) . "\n";
+			return "\n\n" . str_repeat( '#', min( 6, (int) $m[1] + 1 ) ) . ' ' . trim( wp_strip_all_tags( $m[2] ) ) . "\n\n";
 		}, $html );
 		$html = preg_replace( '#<li[^>]*>#i', "\n- ", $html );
 		$html = preg_replace( '#</(p|div|ul|ol|table|tr|blockquote|figure)>#i', "\n", $html );
@@ -337,8 +382,9 @@ class DFSEO_GEO {
 		// Keep link targets — citations need URLs.
 		$html = preg_replace( '#<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>#is', '$2 ($1)', $html );
 
+		$html = preg_replace( '#<p\b[^>]*>#i', "\n", $html );
 		$text = wp_strip_all_tags( $html );
-		$text = html_entity_decode( $text, ENT_QUOTES, 'UTF-8' );
+		$text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		// Collapse whitespace but keep paragraph breaks.
 		$text = preg_replace( "/[ \t]+/", ' ', $text );
 		$text = preg_replace( "/\n{3,}/", "\n\n", $text );

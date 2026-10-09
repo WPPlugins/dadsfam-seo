@@ -171,17 +171,21 @@ class DFSEO_Abilities {
 			'find-weak-content',
 			array(
 				'label'            => __( 'Find content that needs work', 'dadsfam-seo' ),
-				'description'      => __( 'List published content scoring below a threshold, worst first. Choose the "seo" metric for classic search, or "geo" to find pages that AI answer engines are unlikely to quote.', 'dadsfam-seo' ),
+				'description'      => __( 'List published content scoring below a threshold, worst first. Choose the "seo" metric for classic search, or "geo" to find pages that AI answer engines are unlikely to quote. Only public content is listed, and pages kept out of search on purpose (noindex, cart, checkout, my account) are left out unless include_hidden is true.', 'dadsfam-seo' ),
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
-						'metric'    => array(
+						'metric'         => array(
 							'type' => 'string',
 							'enum' => array( 'seo', 'geo' ),
 						),
-						'threshold' => array( 'type' => 'integer' ),
-						'limit'     => array( 'type' => 'integer' ),
-						'post_type' => array( 'type' => 'string' ),
+						'threshold'      => array( 'type' => 'integer' ),
+						'limit'          => array( 'type' => 'integer' ),
+						'post_type'      => array( 'type' => 'string' ),
+						'include_hidden' => array(
+							'type'        => 'boolean',
+							'description' => 'Also list noindexed pages and the shop\'s cart, checkout and account pages.',
+						),
 					),
 				),
 				'execute_callback' => static fn( $input ) => DFSEO_Operations::find_weak_content( is_array( $input ) ? $input : array() ),
@@ -194,7 +198,7 @@ class DFSEO_Abilities {
 			'get-site-overview',
 			array(
 				'label'            => __( 'Get site SEO and GEO overview', 'dadsfam-seo' ),
-				'description'      => __( 'Return how much published content is great, ok or poor, with the site average, for both the SEO score and the GEO score.', 'dadsfam-seo' ),
+				'description'      => __( 'Return how much published content is great, ok or poor, with the site average, for both the SEO score and the GEO score. Counts public content meant to be found: private records, drafts, noindexed pages and the shop\'s cart, checkout and account pages are not in these numbers.', 'dadsfam-seo' ),
 				'execute_callback' => static fn() => DFSEO_Operations::get_site_overview(),
 				'_readonly'        => true,
 				'_idempotent'      => true,
@@ -205,7 +209,7 @@ class DFSEO_Abilities {
 			'run-site-audit',
 			array(
 				'label'            => __( 'Run the site SEO audit', 'dadsfam-seo' ),
-				'description'      => __( 'Run the built-in site health audit: search visibility, permalinks, homepage title and description, organisation logo, social image and more.', 'dadsfam-seo' ),
+				'description'      => __( 'Run the built-in site health audit: search visibility, permalinks, what the live homepage sends, a homepage title that says more than the site name, organisation logo, social image, thin tag pages, regional editions, llms.txt and focus keywords.', 'dadsfam-seo' ),
 				'execute_callback' => static fn() => DFSEO_Operations::run_site_audit(),
 				'_readonly'        => true,
 			)
@@ -252,6 +256,11 @@ class DFSEO_Abilities {
 							'enum' => array( 'allow', 'block', 'custom' ),
 						),
 						'ping_engines'        => array( 'type' => 'boolean' ),
+						'google_verify'       => array(
+							'type'        => 'string',
+							'description' => 'Google Search Console HTML-tag code (or the whole tag). A Google HTML-file name (google….html) is served as that file instead.',
+						),
+						'bing_verify'         => array( 'type' => 'string' ),
 						'ai_bots_blocked'     => array(
 							'type'  => 'array',
 							'items' => array( 'type' => 'string' ),
@@ -268,7 +277,7 @@ class DFSEO_Abilities {
 			'rescore-content',
 			array(
 				'label'            => __( 'Re-score content', 'dadsfam-seo' ),
-				'description'      => __( 'Recalculate SEO and GEO scores for specific posts, or for the most recently modified content. Use this to fill in GEO scores across a site for the first time.', 'dadsfam-seo' ),
+				'description'      => __( 'Recalculate SEO and GEO scores for specific posts, or for the most recently modified content. Use this to fill in GEO scores across a site for the first time. Only public, published content is scored; anything else is skipped and any stray score it had is removed.', 'dadsfam-seo' ),
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -426,6 +435,65 @@ class DFSEO_Abilities {
 				'execute_callback' => static fn( $input ) => DFSEO_Operations::get_indexing_status( is_array( $input ) ? $input : array() ),
 				'_readonly'        => true,
 				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'get-regional-editions',
+			array(
+				'label'            => __( 'Get regional editions (hreflang)', 'dadsfam-seo' ),
+				'description'      => __( 'Return the regional editions of this site — the same business on separate country sites, such as a .com and a .co.za — with the hreflang tags its front page carries, and whether each other edition lists the same set. Pass check=true to read the other editions now instead of using the last check.', 'dadsfam-seo' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'check' => array( 'type' => 'boolean' ),
+					),
+				),
+				'execute_callback' => static fn( $input ) => DFSEO_Operations::get_regional_editions( is_array( $input ) ? $input : array() ),
+				'_readonly'        => true,
+			)
+		);
+
+		self::add(
+			'set-regional-editions',
+			array(
+				'label'            => __( 'Set regional editions (hreflang)', 'dadsfam-seo' ),
+				'description'      => __( 'Set the regional editions: every country site of the same business, each with its language-region tag (en, en-za, en-gb…) and address, and which one is the x-default. This site must be one of them. The front page then prints the reciprocal hreflang tags, x-default included, with no theme code. Save the identical list on every edition — Google ignores hreflang unless all of them agree. An empty editions list switches it off.', 'dadsfam-seo' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'editions'  => array(
+							'type'        => 'array',
+							'description' => 'Every edition, this site included.',
+							'items'       => array(
+								'type'       => 'object',
+								'properties' => array(
+									'lang' => array(
+										'type'        => 'string',
+										'description' => 'Language, or language-region: en, en-za, af-za.',
+									),
+									'url'  => array(
+										'type'        => 'string',
+										'description' => 'The edition\'s home address, e.g. https://example.co.za/',
+									),
+								),
+								'required'   => array( 'lang', 'url' ),
+							),
+						),
+						'x_default' => array(
+							'type'        => 'string',
+							'description' => 'Address or language tag of the edition shown to everyone else. Empty for none.',
+						),
+						'same_path' => array(
+							'type'        => 'boolean',
+							'description' => 'Also tag other pages that have the same address on every edition. Default false: front page only.',
+						),
+					),
+					'required'   => array( 'editions' ),
+				),
+				'execute_callback' => static fn( $input ) => DFSEO_Operations::set_regional_editions( is_array( $input ) ? $input : array() ),
+				'_idempotent'      => true,
+				'_instructions'    => 'Use the same editions and x_default on every site in the set. Confirm the list with the user first.',
 			)
 		);
 

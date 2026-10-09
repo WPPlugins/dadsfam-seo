@@ -321,9 +321,36 @@ class DFSEO_Brain_Text {
 	 * @return string
 	 */
 	public static function readable( string $html ): string {
-		$text = DFSEO_Analysis::plain_text( strip_shortcodes( $html ) );
+		$text = DFSEO_Analysis::plain_text( self::strip_unknown_shortcodes( strip_shortcodes( $html ) ) );
 		$text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		return str_replace( "\u{00A0}", ' ', $text );
+	}
+
+	/**
+	 * Shortcodes of plugins that are not active ([contact-form-7 id="12"],
+	 * [vc_row], [dfforum_login]) taken out, so their names never read as
+	 * words of the page. "[sic]" and "[1]" stay: a shortcode has a hyphen or
+	 * an underscore in its name, settings after it, or a closing tag.
+	 *
+	 * @since 2.17.0
+	 *
+	 * @param string $html Content.
+	 * @return string
+	 */
+	public static function strip_unknown_shortcodes( string $html ): string {
+		if ( false === strpos( $html, '[' ) ) {
+			return $html;
+		}
+		return (string) preg_replace_callback(
+			'/\[(\/?)([a-zA-Z][\w-]*)((?:\s[^\[\]]*)?)\]/u',
+			static function ( $m ) {
+				$named = false !== strpbrk( $m[2], '-_' );
+				$attrs = false !== strpos( $m[3], '=' );
+				$known = in_array( strtolower( $m[2] ), array( 'gallery', 'caption', 'audio', 'video', 'embed', 'playlist', 'products', 'product', 'product_page', 'gravityform', 'wpforms', 'ninja_form', 'contact-form', 'mc4wp_form', 'shortcode', 'login', 'register', 'members', 'restrict' ), true );
+				return ( '/' === $m[1] || $named || $attrs || $known ) ? ' ' : $m[0];
+			},
+			$html
+		);
 	}
 
 	/**
@@ -803,11 +830,17 @@ class DFSEO_Brain_Text {
 	 * page (or the excerpt the owner wrote), preferring ones that contain the
 	 * focus keyword, and lands them in Google's 120–160 character window.
 	 *
+	 * Since 2.14.0 the choice between candidates also follows what real search
+	 * results taught the Brain about this site: traits of descriptions that
+	 * earned more clicks here (a number, two sentences, "you"…) score a little
+	 * higher, traits of ones that cost clicks a little lower.
+	 *
 	 * @param WP_Post $post    The page.
 	 * @param string  $keyword Focus keyword (lower case) or ''.
+	 * @param array   $style   Learned weight per trait (see DFSEO_Brain_Results::features()).
 	 * @return array{text:string,confidence:float}|null
 	 */
-	public static function write_description( WP_Post $post, string $keyword = '' ): ?array {
+	public static function write_description( WP_Post $post, string $keyword = '', array $style = array() ): ?array {
 		$source = '' !== trim( (string) $post->post_excerpt ) ? (string) $post->post_excerpt : (string) $post->post_content;
 		$sents  = self::sentences( self::readable( $source ), 12 );
 		if ( ! $sents ) {
@@ -837,6 +870,11 @@ class DFSEO_Brain_Text {
 			}
 			$fit   = ( $l >= 120 ) ? 1.0 : 0.55 + ( $l - 70 ) / 110;
 			$score = $fit + ( $has( $c[0] ) ? 0.6 : 0 ) - 0.06 * $c[1];
+			if ( $style && class_exists( 'DFSEO_Brain_Results' ) ) {
+				foreach ( DFSEO_Brain_Results::features( $c[0], $keyword, 0 === $c[1] ) as $trait ) {
+					$score += (float) ( $style[ $trait ] ?? 0 );
+				}
+			}
 			if ( null === $best || $score > $best[1] ) {
 				$best = array( $c[0], $score, $l );
 			}
@@ -1060,6 +1098,60 @@ class DFSEO_Brain_Text {
 			$t = (string) preg_replace( '/\s*[|:\-\x{2013}\x{2014}]\s*' . preg_quote( $brand, '/' ) . '\s*$/iu', '', $t );
 		}
 		return trim( (string) preg_replace( '/\s+/u', ' ', $t ) );
+	}
+
+	/**
+	 * A phrase written the way the page itself writes it, for a title.
+	 *
+	 * Keywords are stored in lower case. A title needs "WordPress Backups in
+	 * South Africa", with the brand's inner capital and a small "in": each word takes
+	 * the capitalised form the page's own text uses most (so brand names keep
+	 * their inner capitals), small joining words stay lower case, and the
+	 * first word always starts with a capital.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param string $phrase Lower-case phrase.
+	 * @param string $text   The page's text (plain or HTML).
+	 * @return string
+	 */
+	public static function title_case_from( string $phrase, string $text ): string {
+		$small = array( 'a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'with', 'vs', 'via' );
+		$text  = html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$out   = array();
+		foreach ( preg_split( '/\s+/u', trim( $phrase ) ) as $i => $word ) {
+			if ( '' === $word ) {
+				continue;
+			}
+			$lower = function_exists( 'mb_strtolower' ) ? mb_strtolower( $word, 'UTF-8' ) : strtolower( $word );
+			if ( $i > 0 && in_array( $lower, $small, true ) ) {
+				$out[] = $lower;
+				continue;
+			}
+			// The page's own capitalised spellings of this word, most used first.
+			$forms = array();
+			if ( preg_match_all( '/(?<![\p{L}\p{N}])(' . preg_quote( $word, '/' ) . ')(?![\p{L}\p{N}])/iu', $text, $m ) ) {
+				foreach ( $m[1] as $form ) {
+					if ( $form !== $lower ) {
+						$forms[ $form ] = ( $forms[ $form ] ?? 0 ) + 1;
+					}
+				}
+			}
+			if ( $forms ) {
+				arsort( $forms );
+				$best = (string) array_key_first( $forms );
+				// All capitals only for a real acronym (SEO, SSL, DMARC): one the
+				// text also writes in capitals inside an ordinary line, not a
+				// word only a SHOUTED heading has.
+				if ( strlen( $best ) > 4 && strtoupper( $best ) === $best && ( strlen( $best ) > 6 || ! preg_match( '/^(?=[^\n]*\p{Ll})[^\n]*(?<![\p{L}\p{N}])' . preg_quote( $best, '/' ) . '(?![\p{L}\p{N}])/mu', $text ) ) ) {
+					$best = ucfirst( $lower );
+				}
+				$out[] = $best;
+				continue;
+			}
+			$out[] = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( mb_substr( $lower, 0, 1 ), 'UTF-8' ) . mb_substr( $lower, 1 ) : ucfirst( $lower );
+		}
+		return implode( ' ', $out );
 	}
 
 	/**

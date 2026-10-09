@@ -30,10 +30,15 @@ class DFSEO_Indexing {
 	const LOG_LIMIT         = 100;
 	const INDEXNOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
 
+	/** Addresses waiting to be sent, and the run that sends them (2.17.0). */
+	const OPT_QUEUE  = 'dfseo_indexing_queue';
+	const CRON_FLUSH = 'dfseo_indexing_flush';
+
 	public function __construct() {
 		add_action( 'template_redirect', array( $this, 'serve_verification_file' ) );
 		add_action( 'transition_post_status', array( $this, 'on_status_change' ), 10, 3 );
 		add_action( 'before_delete_post', array( $this, 'on_delete_post' ) );
+		add_action( self::CRON_FLUSH, array( $this, 'flush_queue' ) );
 		add_action( 'rest_api_init', array( $this, 'register_rest' ) );
 		add_action( 'wp_ajax_dfseo_generate_indexnow_key', array( $this, 'ajax_generate_key' ) );
 		add_action( 'wp_ajax_dfseo_bulk_index_submit', array( $this, 'ajax_bulk_submit' ) );
@@ -84,9 +89,9 @@ class DFSEO_Indexing {
 			return;
 		}
 		if ( $new === 'publish' ) {
-			$this->submit( array( $url ), 'URL_UPDATED' );
+			$this->queue( $url, 'URL_UPDATED' );
 		} elseif ( $old === 'publish' && $new !== 'publish' ) {
-			$this->submit( array( $url ), 'URL_DELETED' );
+			$this->queue( $url, 'URL_DELETED' );
 		}
 	}
 
@@ -103,8 +108,73 @@ class DFSEO_Indexing {
 		}
 		$url = get_permalink( $post );
 		if ( $url ) {
-			$this->submit( array( $url ), 'URL_DELETED' );
+			$this->queue( $url, 'URL_DELETED' );
 		}
+	}
+
+	/**
+	 * Send an address in the background, a minute later, with any others
+	 * changed meanwhile (2.17.0). Publishing never waits on a search engine,
+	 * and an import of a thousand posts sends one request, not a thousand.
+	 * A local or staging copy of the site sends nothing: search engines
+	 * cannot reach it, and must not index it.
+	 *
+	 * @param string $url  Address.
+	 * @param string $type URL_UPDATED or URL_DELETED.
+	 * @return void
+	 */
+	public function queue( string $url, string $type ): void {
+		if ( ! self::public_site() ) {
+			return;
+		}
+		$q = get_option( self::OPT_QUEUE, array() );
+		$q = is_array( $q ) ? $q : array();
+		unset( $q[ $url ] );
+		$q[ $url ] = 'URL_DELETED' === $type ? 'URL_DELETED' : 'URL_UPDATED';
+		update_option( self::OPT_QUEUE, array_slice( $q, -1000, null, true ), false );
+		if ( ! wp_next_scheduled( self::CRON_FLUSH ) ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON_FLUSH );
+		}
+	}
+
+	/**
+	 * Send every waiting address: one IndexNow request for all of them, and
+	 * each to Google when DadsFam SEO Pro is set up for it.
+	 *
+	 * @return void
+	 */
+	public function flush_queue(): void {
+		$q = get_option( self::OPT_QUEUE, array() );
+		delete_option( self::OPT_QUEUE );
+		if ( ! is_array( $q ) || ! $q ) {
+			return;
+		}
+		$code = $this->submit_batch_to_indexnow( array_map( 'strval', array_keys( $q ) ) );
+		foreach ( $q as $url => $type ) {
+			/** This filter is documented in includes/class-dfseo-indexing.php (submit()). */
+			$google = (string) apply_filters( 'dfseo_indexing_google_submit', 'N/A', (string) $url, (string) $type );
+			$this->log( (string) $url, $google, (string) $code );
+		}
+	}
+
+	/**
+	 * Is this the live, public site: not a local or staging copy, and not
+	 * set to discourage search engines?
+	 *
+	 * @return bool
+	 */
+	public static function public_site(): bool {
+		$host  = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		$local = '' === $host || 'localhost' === $host || (bool) preg_match( '/^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.0\.0\.0$|\[?::1\]?$)/', $host ) || (bool) preg_match( '/\.(?:local|localhost|test|invalid|example|internal)$/', $host );
+		$env   = function_exists( 'wp_get_environment_type' ) ? wp_get_environment_type() : 'production';
+		/**
+		 * Whether search engines are told about changes to this site.
+		 *
+		 * @since 2.17.0
+		 *
+		 * @param bool $public True on a live site that allows search engines.
+		 */
+		return (bool) apply_filters( 'dfseo_indexing_public_site', ! $local && 'production' === $env && '0' !== (string) get_option( 'blog_public', '1' ) );
 	}
 
 	private function watched_types(): array {
@@ -159,6 +229,37 @@ class DFSEO_Indexing {
 	}
 
 	// ─── IndexNow (Bing + network) ────────────────────────────────────────────
+
+	/**
+	 * Many addresses in one IndexNow request (up to 10,000 by the protocol):
+	 * Bing, Yandex, Seznam, Naver and the other IndexNow engines share it.
+	 *
+	 * @param string[] $urls Addresses on this site.
+	 * @return int HTTP status (0 when it could not be sent).
+	 */
+	public function submit_batch_to_indexnow( array $urls ): int {
+		$urls = array_values( array_filter( array_map( 'esc_url_raw', $urls ) ) );
+		if ( ! $urls ) {
+			return 0;
+		}
+		$key      = $this->get_key();
+		$response = wp_remote_post(
+			self::INDEXNOW_ENDPOINT,
+			array(
+				'timeout' => 15,
+				'headers' => array( 'Content-Type' => 'application/json; charset=utf-8' ),
+				'body'    => (string) wp_json_encode(
+					array(
+						'host'        => (string) wp_parse_url( home_url(), PHP_URL_HOST ),
+						'key'         => $key,
+						'keyLocation' => home_url( '/' . $key . '.txt' ),
+						'urlList'     => array_slice( $urls, 0, 10000 ),
+					)
+				),
+			)
+		);
+		return is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+	}
 
 	public function submit_to_indexnow( string $url ): array {
 		$key     = $this->get_key();

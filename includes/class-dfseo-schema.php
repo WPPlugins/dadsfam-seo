@@ -30,7 +30,7 @@ class DFSEO_Schema {
 	 * These describe the PAGE. Everything here is a schema.org WebPage
 	 * subtype, so the node stays truthful about what it is.
 	 */
-	private const WEBPAGE_TYPES = [
+	private const WEBPAGE_TYPES = array(
 		'WebPage',
 		'AboutPage',
 		'ContactPage',
@@ -41,7 +41,7 @@ class DFSEO_Schema {
 		'QAPage',
 		'CheckoutPage',
 		'SearchResultsPage',
-	];
+	);
 
 	/**
 	 * Types valid as the @type of the #article node.
@@ -52,14 +52,14 @@ class DFSEO_Schema {
 	 * They now steer the article node instead, which is what the setting
 	 * always meant.
 	 */
-	private const ARTICLE_TYPES = [
+	private const ARTICLE_TYPES = array(
 		'Article',
 		'BlogPosting',
 		'NewsArticle',
 		'TechArticle',
 		'ScholarlyArticle',
 		'Report',
-	];
+	);
 
 	/** Memoised URL for the current request. */
 	private ?string $current_url = null;
@@ -68,7 +68,7 @@ class DFSEO_Schema {
 	private $article_cache = false;
 
 	public function __construct() {
-		add_action( 'wp_head', [ $this, 'output_schema' ], 5 );
+		add_action( 'wp_head', array( $this, 'output_schema' ), 5 );
 	}
 
 	/**
@@ -168,10 +168,10 @@ class DFSEO_Schema {
 			return;
 		}
 
-		$payload = [
+		$payload = array(
 			'@context' => 'https://schema.org',
 			'@graph'   => array_values( $graph ),
-		];
+		);
 
 		echo '<script type="application/ld+json" class="dfseo-schema-graph">' . "\n";
 		// JSON_HEX_TAG escapes < and > as \u003C / \u003E. Without it, a post
@@ -190,7 +190,7 @@ class DFSEO_Schema {
 	 * @return array<int, array>
 	 */
 	private function build_graph(): array {
-		$nodes = array_filter( [
+		$nodes = array_filter( array(
 			$this->website_schema(),
 			$this->organization_schema(),
 			$this->primary_image_schema(),
@@ -198,7 +198,7 @@ class DFSEO_Schema {
 			$this->post_schema(),
 			$this->author_schema(),
 			$this->breadcrumb_schema(),
-		] );
+		) );
 
 		/**
 		 * Extension point — DadsFam SEO Pro appends its schema pieces here
@@ -212,7 +212,7 @@ class DFSEO_Schema {
 		 * @param array        $pieces Extra JSON-LD arrays to output.
 		 * @param DFSEO_Schema $engine The schema engine instance.
 		 */
-		$pieces = (array) apply_filters( 'dfseo_schema_pro_pieces', [], $this );
+		$pieces = (array) apply_filters( 'dfseo_schema_pro_pieces', array(), $this );
 
 		foreach ( array_filter( $pieces ) as $piece ) {
 			if ( ! is_array( $piece ) ) {
@@ -236,7 +236,123 @@ class DFSEO_Schema {
 		 */
 		$nodes = (array) apply_filters( 'dfseo_schema_graph', array_values( $nodes ), $this );
 
-		return array_values( array_filter( $nodes ) );
+		// Last step, after every add-on and filter: names, titles and
+		// descriptions go out as plain text (2.13.0). WordPress hands titles
+		// and the tagline over HTML-encoded ("Heavy Duty &#8211; 100 Pack",
+		// "Backups &amp; Install"), and JSON-LD is not HTML, so Google showed
+		// the codes instead of the dash and the ampersand.
+		return array_values( array_filter( self::plain_graph( $nodes ) ) );
+	}
+
+	/**
+	 * Keys whose values are plain text in JSON-LD.
+	 */
+	const TEXT_KEYS = array( 'name', 'headline', 'description', 'caption', 'alternateName', 'articleSection', 'keywords', 'disambiguatingDescription', 'slogan', 'reviewBody', 'text', 'award', 'category' );
+
+	/**
+	 * Every string in a graph, cleaned for JSON-LD.
+	 *
+	 * Text fields lose any markup and every HTML entity becomes the character
+	 * it stands for; other strings (addresses, ids) only have their entities
+	 * decoded. An answer that deliberately carries HTML (an FAQ answer with a
+	 * link or a list, which Google allows) keeps its markup.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param array  $node       Node or list.
+	 * @param string $parent_key Key of the list this sits in, for list items.
+	 * @return array
+	 */
+	public static function plain_graph( array $node, string $parent_key = '' ): array {
+		foreach ( $node as $key => $value ) {
+			$field = is_string( $key ) ? $key : $parent_key;
+			if ( is_array( $value ) ) {
+				$node[ $key ] = self::plain_graph( $value, $field );
+				continue;
+			}
+			if ( ! is_string( $value ) || '' === $value ) {
+				continue;
+			}
+			if ( in_array( $field, self::TEXT_KEYS, true ) ) {
+				if ( 'text' === $field && false !== strpos( $value, '<' ) ) {
+					// Deliberate HTML: keep it, but turn every entity that is not
+					// part of the markup itself into its character.
+					$node[ $key ] = (string) preg_replace_callback(
+						'/&(?!(?:lt|gt|amp|quot);)#?[a-z0-9]+;/i',
+						static function ( $m ) {
+							return html_entity_decode( $m[0], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+						},
+						$value
+					);
+					continue;
+				}
+				$node[ $key ] = self::plain_text( $value );
+			} elseif ( false !== strpos( $value, '&' ) ) {
+				$node[ $key ] = html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			}
+		}
+		return $node;
+	}
+
+	/**
+	 * A description written as HTML (a product description, an excerpt) as
+	 * readable plain text for JSON-LD.
+	 *
+	 * Every heading, paragraph and list item becomes its own sentence. The
+	 * old way stripped the tags and nothing else, so blocks ran into each
+	 * other: "…100 PackBlack Refuse Bags…", "…industrial use.What makes…".
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param string $html Description.
+	 * @param int    $max  Longest result, in characters (cut at a word).
+	 * @return string
+	 */
+	public static function description_text( string $html, int $max = 5000 ): string {
+		$html = strip_shortcodes( $html );
+		// A shortcode whose plugin is not active is left behind as text
+		// ("[login_form]"): it is never words a visitor reads.
+		$html  = (string) preg_replace( '/\[\/?[a-z][a-z0-9_-]*(?:\s[^\]]*)?\]/i', ' ', $html );
+		$html  = (string) preg_replace( '/<!--.*?-->/s', '', $html );
+		$text  = DFSEO_Analysis::plain_text( $html );
+		$parts = array();
+		foreach ( preg_split( '/\n+/u', $text ) as $part ) {
+			$part = self::plain_text( (string) $part );
+			if ( '' === $part ) {
+				continue;
+			}
+			// A heading or list item has no full stop of its own.
+			if ( ! preg_match( '/[.!?:;…"\'”’)]$/u', $part ) ) {
+				$part .= '.';
+			}
+			$parts[] = $part;
+		}
+		$out = implode( ' ', $parts );
+		if ( mb_strlen( $out ) > $max ) {
+			$out = mb_substr( $out, 0, $max );
+			$cut = mb_strrpos( $out, ' ' );
+			$out = rtrim( false !== $cut ? mb_substr( $out, 0, $cut ) : $out, ' ,;:' ) . '…';
+		}
+		return $out;
+	}
+
+	/**
+	 * One piece of text as JSON-LD wants it: no markup, no HTML entities,
+	 * block boundaries kept as spaces, whitespace collapsed.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param string $text Text, possibly HTML.
+	 * @return string
+	 */
+	public static function plain_text( string $text ): string {
+		if ( false !== strpos( $text, '<' ) ) {
+			$text = DFSEO_Analysis::plain_text( $text );
+		}
+		// Twice: a title saved as "&amp;#8211;" is double-encoded.
+		$text = html_entity_decode( html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$text = str_replace( "\u{00A0}", ' ', $text );
+		return trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
 	}
 
 	// ─── WebSite ────────────────────────────────────────────────────────────
@@ -252,28 +368,28 @@ class DFSEO_Schema {
 	 * dangling.
 	 */
 	private function website_schema(): ?array {
-		$schema = array_filter( [
+		$schema = array_filter( array(
 			'@type'       => 'WebSite',
 			'@id'         => self::website_id(),
 			'url'         => home_url( '/' ),
 			'name'        => get_bloginfo( 'name' ),
 			'description' => get_bloginfo( 'description' ),
-			'publisher'   => [ '@id' => self::organization_id() ],
+			'publisher'   => array( '@id' => self::organization_id() ),
 			'inLanguage'  => $this->language(),
-		] );
+		) );
 
 		// Sitelinks SearchBox
 		if ( get_option( 'dfseo_schema_search_box', '1' ) === '1' ) {
-			$schema['potentialAction'] = [
-				[
+			$schema['potentialAction'] = array(
+				array(
 					'@type'       => 'SearchAction',
-					'target'      => [
+					'target'      => array(
 						'@type'       => 'EntryPoint',
 						'urlTemplate' => home_url( '/?s={search_term_string}' ),
-					],
+					),
 					'query-input' => 'required name=search_term_string',
-				],
-			];
+				),
+			);
 		}
 
 		return $schema;
@@ -290,21 +406,21 @@ class DFSEO_Schema {
 		$name = (string) get_option( 'dfseo_schema_org_name', get_bloginfo( 'name' ) );
 		$logo = (string) get_option( 'dfseo_schema_org_logo', '' );
 
-		$schema = [
+		$schema = array(
 			'@type' => $type ? $type : 'Organization',
 			'@id'   => self::organization_id(),
 			'name'  => $name ? $name : get_bloginfo( 'name' ),
 			'url'   => home_url( '/' ),
-		];
+		);
 
 		if ( $logo ) {
-			$logo_node = array_filter( [
+			$logo_node = array_filter( array(
 				'@type'      => 'ImageObject',
 				'@id'        => self::logo_id(),
 				'url'        => $logo,
 				'contentUrl' => $logo,
 				'caption'    => $schema['name'],
-			] );
+			) );
 
 			// Dimensions help Google validate the logo. Only added when the
 			// logo is a real attachment we can measure — never guessed.
@@ -323,12 +439,12 @@ class DFSEO_Schema {
 				$schema['image'] = $logo_node;
 			} else {
 				$schema['logo']  = $logo_node;
-				$schema['image'] = [ '@id' => self::logo_id() ];
+				$schema['image'] = array( '@id' => self::logo_id() );
 			}
 		}
 
 		// Social profiles
-		$profiles = array_filter( [
+		$profiles = array_filter( array(
 			get_option( 'dfseo_social_facebook',  '' ),
 			get_option( 'dfseo_social_twitter',   '' ),
 			get_option( 'dfseo_social_instagram', '' ),
@@ -341,7 +457,7 @@ class DFSEO_Schema {
 			get_option( 'dfseo_social_mastodon',  '' ),
 			get_option( 'dfseo_social_github',    '' ),
 			get_option( 'dfseo_social_telegram',  '' ),
-		] );
+		) );
 		// Custom additional profiles (one URL per line)
 		$custom_raw = (string) get_option( 'dfseo_social_custom', '' );
 		foreach ( array_filter( array_map( 'trim', explode( "\n", $custom_raw ) ) ) as $url ) {
@@ -389,7 +505,7 @@ class DFSEO_Schema {
 
 		$caption = wp_strip_all_tags( (string) get_post_meta( $image_id, '_wp_attachment_image_alt', true ) );
 
-		return array_filter( [
+		return array_filter( array(
 			'@type'      => 'ImageObject',
 			'@id'        => $this->current_url() . '#primaryimage',
 			'url'        => (string) $src[0],
@@ -398,7 +514,7 @@ class DFSEO_Schema {
 			'height'     => (int) $src[2] ? (int) $src[2] : null,
 			'caption'    => $caption ? $caption : null,
 			'inLanguage' => $this->language(),
-		] );
+		) );
 	}
 
 	/** Attachment ID of the page's main image, or 0. */
@@ -475,8 +591,8 @@ class DFSEO_Schema {
 				$type = 'ItemPage';
 			}
 
-			$published = mysql2date( 'c', $post->post_date_gmt, false );
-			$modified  = mysql2date( 'c', $post->post_modified_gmt, false );
+			$published = DFSEO_Core::post_date( $post, 'date' );
+			$modified  = DFSEO_Core::post_date( $post, 'modified' );
 
 		} elseif ( is_search() ) {
 			$type = 'SearchResultsPage';
@@ -487,38 +603,34 @@ class DFSEO_Schema {
 		}
 
 		$image_id   = $this->primary_image_id();
-		$breadcrumb = null;
-		if ( get_option( 'dfseo_breadcrumbs_enable', '1' ) === '1'
-			&& count( dfseo()->breadcrumbs->get_breadcrumb_items() ) > 1 ) {
-			$breadcrumb = [ '@id' => $url . '#breadcrumb' ];
-		}
+		$breadcrumb = $this->schema_breadcrumb_items() ? array( '@id' => $url . '#breadcrumb' ) : null;
 
 		$speakable = class_exists( 'DFSEO_GEO' ) ? DFSEO_GEO::speakable_node() : null;
 		$thumb_url = $image_id ? wp_get_attachment_image_url( $image_id, 'full' ) : '';
 
-		return array_filter( [
+		return array_filter( array(
 			'@type'              => $type,
 			'@id'                => $url . '#webpage',
 			'url'                => $url,
 			'name'               => $meta->get_page_title(),
 			'description'        => $meta->get_meta_description(),
-			'isPartOf'           => [ '@id' => self::website_id() ],
-			'about'              => is_front_page() ? [ '@id' => self::organization_id() ] : null,
-			'primaryImageOfPage' => $image_id ? [ '@id' => $url . '#primaryimage' ] : null,
-			'image'              => $image_id ? [ '@id' => $url . '#primaryimage' ] : null,
+			'isPartOf'           => array( '@id' => self::website_id() ),
+			'about'              => is_front_page() ? array( '@id' => self::organization_id() ) : null,
+			'primaryImageOfPage' => $image_id ? array( '@id' => $url . '#primaryimage' ) : null,
+			'image'              => $image_id ? array( '@id' => $url . '#primaryimage' ) : null,
 			'thumbnailUrl'       => $thumb_url ? $thumb_url : null,
 			'datePublished'      => $published,
 			'dateModified'       => $modified,
 			'breadcrumb'         => $breadcrumb,
 			'inLanguage'         => $this->language(),
-			'potentialAction'    => [
-				[
+			'potentialAction'    => array(
+				array(
 					'@type'  => 'ReadAction',
-					'target' => [ $url ],
-				],
-			],
+					'target' => array( $url ),
+				),
+			),
 			'speakable'          => $speakable,
-		] );
+		) );
 	}
 
 	// ─── Article ────────────────────────────────────────────────────────────
@@ -552,7 +664,7 @@ class DFSEO_Schema {
 		 * @param array   $types Post types eligible for an Article node.
 		 * @param WP_Post $post  The post being rendered.
 		 */
-		$article_post_types = (array) apply_filters( 'dfseo_article_post_types', [ 'post' ], $post );
+		$article_post_types = (array) apply_filters( 'dfseo_article_post_types', array( 'post' ), $post );
 
 		$is_article = in_array( $post->post_type, $article_post_types, true )
 			|| in_array( $stored, self::ARTICLE_TYPES, true );
@@ -573,8 +685,8 @@ class DFSEO_Schema {
 		if ( $cats && ! is_wp_error( $cats ) ) {
 			$section = wp_strip_all_tags( $cats[0]->name );
 		}
-		$keywords = wp_get_post_terms( $post->ID, 'post_tag', [ 'fields' => 'names' ] );
-		$keywords = ( is_array( $keywords ) && $keywords ) ? array_values( $keywords ) : [];
+		$keywords = wp_get_post_terms( $post->ID, 'post_tag', array( 'fields' => 'names' ) );
+		$keywords = ( is_array( $keywords ) && $keywords ) ? array_values( $keywords ) : array();
 		// The focus keyword is the one phrase this page was written to answer;
 		// it belongs first, ahead of the tags.
 		$focus = trim( (string) get_post_meta( $post->ID, '_dfseo_focus_keyword', true ) );
@@ -587,22 +699,25 @@ class DFSEO_Schema {
 		if ( $word_count < 1 ) {
 			$word_count = self::count_words( (string) $post->post_content );
 		}
+		if ( '' !== (string) $post->post_password ) {
+			$word_count = 0; // Says nothing about what is behind the password.
+		}
 
 		$thumb_url = $image_id ? wp_get_attachment_image_url( $image_id, 'full' ) : '';
 
-		return array_filter( [
+		return array_filter( array(
 			'@type'               => $article_type,
 			'@id'                 => $url . '#article',
-			'isPartOf'            => [ '@id' => $url . '#webpage' ],
-			'mainEntityOfPage'    => [ '@id' => $url . '#webpage' ],
+			'isPartOf'            => array( '@id' => $url . '#webpage' ),
+			'mainEntityOfPage'    => array( '@id' => $url . '#webpage' ),
 			'headline'            => wp_strip_all_tags( get_the_title( $post->ID ) ),
 			'name'                => wp_strip_all_tags( get_the_title( $post->ID ) ),
 			'description'         => dfseo()->meta->get_meta_description(),
-			'datePublished'       => mysql2date( 'c', $post->post_date_gmt, false ),
-			'dateModified'        => mysql2date( 'c', $post->post_modified_gmt, false ),
-			'author'              => [ '@id' => self::person_id( $author_id ) ],
-			'publisher'           => [ '@id' => self::organization_id() ],
-			'image'               => $image_id ? [ '@id' => $url . '#primaryimage' ] : null,
+			'datePublished'       => DFSEO_Core::post_date( $post, 'date' ),
+			'dateModified'        => DFSEO_Core::post_date( $post, 'modified' ),
+			'author'              => array( '@id' => self::person_id( $author_id ) ),
+			'publisher'           => array( '@id' => self::organization_id() ),
+			'image'               => $image_id ? array( '@id' => $url . '#primaryimage' ) : null,
 			'thumbnailUrl'        => $thumb_url ? $thumb_url : null,
 			'articleSection'      => $section ? $section : null,
 			'keywords'            => $keywords,
@@ -610,7 +725,7 @@ class DFSEO_Schema {
 			'commentCount'        => (int) $post->comment_count ? (int) $post->comment_count : null,
 			'inLanguage'          => $this->language(),
 			'isAccessibleForFree' => post_password_required( $post ) ? null : true,
-		] );
+		) );
 	}
 
 	/** Word count that behaves the same for CJK as for space-delimited text. */
@@ -661,61 +776,76 @@ class DFSEO_Schema {
 		}
 
 		$description = (string) get_the_author_meta( 'description', $user_id );
-		$avatar      = get_avatar_url( $user_id, [ 'size' => 192 ] );
+		$avatar      = get_avatar_url( $user_id, array( 'size' => 192 ) );
 		$twitter     = (string) get_the_author_meta( 'twitter', $user_id );
 
-		$same_as = array_values( array_filter( [
+		$same_as = array_values( array_filter( array(
 			(string) get_the_author_meta( 'user_url', $user_id ),
 			$twitter ? 'https://x.com/' . ltrim( $twitter, '@' ) : '',
 			(string) get_the_author_meta( 'facebook', $user_id ),
 			(string) get_the_author_meta( 'linkedin', $user_id ),
-		] ) );
+		) ) );
 
-		return array_filter( [
+		return array_filter( array(
 			'@type'       => 'Person',
 			'@id'         => self::person_id( $user_id ),
 			'name'        => $name,
 			'url'         => get_author_posts_url( $user_id ),
 			'description' => $description ? wp_strip_all_tags( $description ) : null,
-			'image'       => $avatar ? [
+			'image'       => $avatar ? array(
 				'@type'      => 'ImageObject',
 				'url'        => $avatar,
 				'contentUrl' => $avatar,
 				'caption'    => $name,
-			] : null,
+			) : null,
 			'sameAs'      => $same_as ? $same_as : null,
-			'worksFor'    => [ '@id' => self::organization_id() ],
-		] );
+			'worksFor'    => array( '@id' => self::organization_id() ),
+		) );
 	}
 
 	// ─── BreadcrumbList ──────────────────────────────────────────────────────
 
-	private function breadcrumb_schema(): ?array {
-		if ( get_option( 'dfseo_breadcrumbs_enable', '1' ) !== '1' ) {
-			return null;
+	/**
+	 * The breadcrumb trail the schema describes, or none.
+	 *
+	 * The homepage gets none (2.13.0): its trail is just "Home", which the
+	 * old code padded into "Home › Home" — one link to itself and a second,
+	 * linkless copy. Google wants two or more real steps, and the homepage
+	 * has no step above it.
+	 *
+	 * @return array[]
+	 */
+	private function schema_breadcrumb_items(): array {
+		if ( get_option( 'dfseo_breadcrumbs_enable', '1' ) !== '1' || is_front_page() ) {
+			return array();
 		}
 		$items = dfseo()->breadcrumbs->get_breadcrumb_items();
-		if ( count( $items ) < 2 ) {
+		return count( $items ) < 2 ? array() : $items;
+	}
+
+	private function breadcrumb_schema(): ?array {
+		$items = $this->schema_breadcrumb_items();
+		if ( ! $items ) {
 			return null;
 		}
 
-		$list = [];
+		$list = array();
 		foreach ( $items as $i => $item ) {
-			$entry = [
+			$entry = array(
 				'@type'    => 'ListItem',
 				'position' => $i + 1,
-				'name'     => wp_strip_all_tags( (string) $item['name'] ),
-			];
+				'name'     => self::plain_text( (string) $item['name'] ),
+			);
 			if ( ! empty( $item['url'] ) ) {
 				$entry['item'] = $item['url'];
 			}
 			$list[] = $entry;
 		}
 
-		return [
+		return array(
 			'@type'           => 'BreadcrumbList',
 			'@id'             => $this->current_url() . '#breadcrumb',
 			'itemListElement' => $list,
-		];
+		);
 	}
 }

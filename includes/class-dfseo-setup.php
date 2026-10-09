@@ -31,7 +31,7 @@ class DFSEO_Setup {
 	// ── Register hidden wizard page ──────────────────────────────────────────
 
 	public function register_page(): void {
-		add_submenu_page(
+		$hook = add_submenu_page(
 			'',                                 // hidden — no parent
 			__( 'Setup Wizard', 'dadsfam-seo' ),
 			__( 'Setup Wizard', 'dadsfam-seo' ),
@@ -39,6 +39,21 @@ class DFSEO_Setup {
 			'dfseo-setup-wizard',
 			[ $this, 'render' ]
 		);
+		if ( $hook ) {
+			// A page with no menu entry has no title WordPress can look up,
+			// which left the browser tab blank and logged a PHP 8.1+
+			// "passing null to strip_tags()" notice (2.13.0).
+			add_action( 'load-' . $hook, array( $this, 'set_screen_title' ) );
+		}
+	}
+
+	/**
+	 * Give the hidden wizard screen its title before the admin header prints.
+	 *
+	 * @return void
+	 */
+	public function set_screen_title(): void {
+		$GLOBALS['title'] = __( 'Setup Wizard', 'dadsfam-seo' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the admin screen title WordPress could not find for a page without a menu entry.
 	}
 
 	// ── Redirect to wizard on first activation ────────────────────────────────
@@ -109,8 +124,10 @@ class DFSEO_Setup {
 				break;
 
 			case 'search':
-				if ( ! empty( $data['google_verify'] ) ) update_option( 'dfseo_google_verify', sanitize_text_field( $data['google_verify'] ) );
-				if ( ! empty( $data['bing_verify'] ) )   update_option( 'dfseo_bing_verify',   sanitize_text_field( $data['bing_verify'] ) );
+				// A whole pasted <meta> tag keeps its code, and a Google file
+				// name is served as that file (2.13.0).
+				if ( ! empty( $data['google_verify'] ) ) update_option( 'dfseo_google_verify', DFSEO_Meta::sanitize_verification( (string) $data['google_verify'], 'dfseo_google_verify' ) );
+				if ( ! empty( $data['bing_verify'] ) )   update_option( 'dfseo_bing_verify',   DFSEO_Meta::sanitize_verification( (string) $data['bing_verify'], 'dfseo_bing_verify' ) );
 				break;
 		}
 

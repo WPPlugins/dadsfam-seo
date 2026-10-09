@@ -358,10 +358,22 @@ body.dfseo-screen #wpfooter {
 	border-color: transparent;
 	box-shadow: 0 14px 30px -10px rgba(58, 99, 255, .75);
 }
-.dfseo-wrap .dfseo-btn-secondary {
+.dfseo-wrap .dfseo-btn-secondary,
+#dfseo_meta_box .dfseo-btn-secondary {
 	background: var(--dx-blue-bg);
 	border-color: transparent;
 	color: var(--dx-blue);
+}
+/* 2.17.0: on hover the older stylesheet turned the text white while this
+   one kept the pale background, so the label vanished under the pointer
+   (on the plugin's screens, and on Analyse in the editor's SEO box). */
+.dfseo-wrap .dfseo-btn-secondary:hover,
+.dfseo-wrap .dfseo-btn-secondary:focus-visible,
+#dfseo_meta_box .dfseo-btn-secondary:hover,
+#dfseo_meta_box .dfseo-btn-secondary:focus-visible {
+	background: var(--dx-blue);
+	border-color: transparent;
+	color: #fff !important;
 }
 .dfseo-wrap .dfseo-btn-ghost {
 	background: transparent;
@@ -1630,6 +1642,10 @@ body.dfseo-screen #wpfooter {
 @media (max-width: 782px) {
 	.dfseo-header {
 		border-radius: 0 0 16px 16px;
+		/* On phones WordPress pads the screen 10px on the left and nothing on
+		   the right: bleed to both edges without widening the page (2.14.0). */
+		margin-left: -10px;
+		margin-right: 0;
 	}
 	.dfseo-header .dfseo-header-top {
 		padding: 16px 18px 10px;

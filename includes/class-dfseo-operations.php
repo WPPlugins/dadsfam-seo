@@ -185,27 +185,59 @@ class DFSEO_Operations {
 	public static function find_weak_content( array $input = array() ): array {
 		$metric    = ( isset( $input['metric'] ) && 'geo' === $input['metric'] ) ? 'geo' : 'seo';
 		$meta_key  = ( 'geo' === $metric ) ? '_dfseo_geo_score' : '_dfseo_score';
-		$threshold = isset( $input['threshold'] ) ? max( 0, min( 100, absint( $input['threshold'] ) ) ) : 50;
+		$threshold = isset( $input['threshold'] ) ? max( 0, min( 101, absint( $input['threshold'] ) ) ) : 50;
 		$limit     = isset( $input['limit'] ) ? max( 1, min( 100, absint( $input['limit'] ) ) ) : 20;
 		$post_type = isset( $input['post_type'] ) ? sanitize_key( (string) $input['post_type'] ) : 'any';
+		$hidden    = ! empty( $input['include_hidden'] );
+
+		// Public content only (2.13.0): 'any' used to take in every post type
+		// that had ever been saved, private records included. Pages kept out
+		// of search on purpose (noindex, cart, checkout, account) are left
+		// out too unless asked for: there is nothing to rank there.
+		$public = DFSEO_Content::scorable_post_types();
+		$types  = 'any' === $post_type ? $public : array_values( array_intersect( array( $post_type ), $public ) );
+		if ( ! $types ) {
+			return array(
+				'metric'    => $metric,
+				'threshold' => $threshold,
+				'count'     => 0,
+				'rows'      => array(),
+			);
+		}
+
+		$meta_query = array(
+			'relation' => 'AND',
+			'score'    => array(
+				'key'     => $meta_key,
+				'value'   => $threshold,
+				'compare' => '<',
+				'type'    => 'NUMERIC',
+			),
+		);
+		if ( ! $hidden ) {
+			$meta_query['indexed'] = array(
+				'relation' => 'OR',
+				array(
+					'key'     => '_dfseo_noindex',
+					'compare' => 'NOT EXISTS',
+				),
+				array(
+					'key'     => '_dfseo_noindex',
+					'value'   => '1',
+					'compare' => '!=',
+				),
+			);
+		}
 
 		$q = new WP_Query(
 			array(
-				'post_type'      => 'any' === $post_type ? 'any' : $post_type,
+				'post_type'      => $types,
 				'post_status'    => 'publish',
+				'post__not_in'   => $hidden ? array() : DFSEO_Content::hidden_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- a short list: the shop's system pages and pages found hidden from search.
 				'posts_per_page' => $limit,
-				'orderby'        => 'meta_value_num',
-				'meta_key'       => $meta_key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- ordering by the plugin's own score.
-				'order'          => 'ASC',
+				'orderby'        => array( 'score' => 'ASC' ),
 				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- bounded query on the plugin's own meta.
-				'meta_query'     => array(
-					array(
-						'key'     => $meta_key,
-						'value'   => $threshold,
-						'compare' => '<',
-						'type'    => 'NUMERIC',
-					),
-				),
+				'meta_query'     => $meta_query,
 			)
 		);
 
@@ -239,19 +271,35 @@ class DFSEO_Operations {
 	public static function get_site_overview(): array {
 		global $wpdb;
 
-		$out = array();
+		// Public, published content that is meant to be found (2.13.0). This
+		// used to count every post type that had ever been saved, so private
+		// records with a "0 words" score dragged the average down: 716 items
+		// averaging 50 on a site whose 246 real pages average about 78.
+		$types  = DFSEO_Content::scorable_post_types();
+		$system = DFSEO_Content::hidden_ids();
+		$out    = array();
+		if ( ! $types ) {
+			$types = array( 'post', 'page' );
+		}
+		$in_types  = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+		$in_system = $system ? implode( ', ', array_fill( 0, count( $system ), '%d' ) ) : '0';
+		$hidden    = 0;
 		foreach ( array(
 			'seo' => '_dfseo_score',
 			'geo' => '_dfseo_geo_score',
 		) as $label => $key ) {
-			$rows = $wpdb->get_col(
-				$wpdb->prepare(
-					"SELECT pm.meta_value FROM {$wpdb->postmeta} pm
-					 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
-					 WHERE pm.meta_key = %s AND p.post_status = 'publish'",
-					$key
-				)
-			);
+			$sql = "SELECT pm.meta_value FROM {$wpdb->postmeta} pm
+				 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+				 LEFT JOIN {$wpdb->postmeta} ni ON ni.post_id = p.ID AND ni.meta_key = '_dfseo_noindex'
+				 WHERE pm.meta_key = %s AND p.post_status = 'publish' AND p.post_type IN ($in_types)
+				   AND p.ID NOT IN ($in_system) AND ( ni.meta_id IS NULL OR ni.meta_value != '1' )";
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- one aggregate read; the IN lists are only placeholders, prepared here.
+			$rows = $wpdb->get_col( $wpdb->prepare( $sql, array_merge( array( $key ), $types, $system ) ) );
+			if ( 'seo' === $label ) {
+				$all_sql = "SELECT COUNT(*) FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_status = 'publish' AND p.post_type IN ($in_types)";
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- as above.
+				$hidden = max( 0, (int) $wpdb->get_var( $wpdb->prepare( $all_sql, array_merge( array( $key ), $types ) ) ) - count( $rows ) );
+			}
 
 			$great = 0;
 			$ok    = 0;
@@ -278,6 +326,12 @@ class DFSEO_Operations {
 				'poor'    => $poor,
 			);
 		}
+
+		$out['counted'] = array(
+			'post_types'          => $types,
+			'left_out_on_purpose' => $hidden,
+			'why'                 => 'Only published content of public post types is scored. Pages kept out of search on purpose (noindex, cart, checkout, my account) are left out of these numbers.',
+		);
 
 		return $out;
 	}
@@ -326,7 +380,23 @@ class DFSEO_Operations {
 				return in_array( $v, array( 'allow', 'block', 'custom' ), true ) ? $v : 'allow';
 			},
 			'ping_engines'        => static fn( $v ) => $v ? 1 : 0,
+			// 2.13.0: site verification. A Google HTML-file name is turned
+			// into the file it names, never a meta tag (see update_settings()).
+			'google_verify'       => static fn( $v ) => DFSEO_Meta::sanitize_verification( (string) $v, 'dfseo_google_verify' ),
+			'bing_verify'         => static fn( $v ) => DFSEO_Meta::sanitize_verification( (string) $v, 'dfseo_bing_verify' ),
 		);
+	}
+
+	/**
+	 * Settings that are only ever true for one site. get_settings() reports
+	 * whether they are set, never their values, so copying one site's
+	 * settings onto another cannot carry them across: that is how one
+	 * site's Google verification ended up on another (2.13.0).
+	 *
+	 * @return string[]
+	 */
+	private static function site_specific_settings(): array {
+		return array( 'google_verify', 'bing_verify' );
 	}
 
 	/**
@@ -343,15 +413,35 @@ class DFSEO_Operations {
 
 		$out = array();
 		foreach ( array_keys( self::writable_settings() ) as $name ) {
+			if ( in_array( $name, self::site_specific_settings(), true ) ) {
+				continue;
+			}
 			$default      = in_array( $name, $on_by_default, true ) ? '1' : '';
 			$out[ $name ] = get_option( 'dfseo_' . $name, $default );
 		}
 		$out['ai_bots_blocked'] = (array) get_option( 'dfseo_geo_ai_blocked', array() );
 
+		$verification = array();
+		foreach ( DFSEO_Meta::verification_services() as $option => $service ) {
+			$verification[ $service['label'] ] = '' !== (string) get_option( $option, '' ) ? 'set' : 'not set';
+		}
+		$google_file = (string) get_option( DFSEO_Meta::GOOGLE_FILE_OPTION, '' );
+
 		return array(
-			'settings' => $out,
-			'llms_txt' => home_url( '/llms.txt' ),
-			'sitemap'  => home_url( '/sitemap.xml' ),
+			'settings'          => $out,
+			// Whether each code is set, never the code: codes belong to one
+			// site and must not be copied to another.
+			'site_verification' => array(
+				'meta_tags'   => $verification,
+				'google_file' => '' !== $google_file ? home_url( '/' . $google_file . '.html' ) : '',
+			),
+			'regional_editions' => DFSEO_Hreflang::editions(),
+			'sitemap_lists'     => array(
+				'post_types' => DFSEO_Sitemap::post_types(),
+				'taxonomies' => DFSEO_Sitemap::taxonomies(),
+			),
+			'llms_txt'          => home_url( '/llms.txt' ),
+			'sitemap'           => home_url( '/sitemap.xml' ),
 		);
 	}
 
@@ -367,8 +457,15 @@ class DFSEO_Operations {
 		}
 
 		$changed = array();
+		$notes   = array();
 		foreach ( self::writable_settings() as $name => $sanitize ) {
 			if ( array_key_exists( $name, $input ) ) {
+				$file = 'google_verify' === $name ? DFSEO_Meta::google_file_from_input( (string) $input[ $name ] ) : '';
+				if ( '' !== $file ) {
+					$notes[] = in_array( $file, DFSEO_Meta::RETIRED_TOKENS, true )
+						? sprintf( '"%s" is the example DadsFam SEO used to show in this field, not this site\'s code, so it was rejected and nothing was saved. Use the code from Search Console\'s "HTML tag" verification method.', $file )
+						: sprintf( '"%1$s" is the name of Google\'s HTML verification file, not a meta tag code, so it was not put in a meta tag. The site now serves that file at %2$s; press Verify in Search Console. For the meta tag method, send the code from Google\'s "HTML tag" option instead.', $file, home_url( '/' . $file . '.html' ) );
+				}
 				update_option( 'dfseo_' . $name, $sanitize( $input[ $name ] ) );
 				$changed[] = $name;
 			}
@@ -401,10 +498,61 @@ class DFSEO_Operations {
 		delete_transient( 'dfseo_llms_txt_cache' );
 		delete_transient( 'dfseo_llms_full_txt_cache' );
 
-		return array(
+		$out = array(
 			'updated'  => $changed,
 			'settings' => self::get_settings()['settings'],
 		);
+		if ( $notes ) {
+			$out['notes'] = $notes;
+		}
+		return $out;
+	}
+
+	/**
+	 * Regional editions (hreflang between country sites), and whether the
+	 * other editions agree.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param array $input { @type bool $check Read the other editions now. }
+	 * @return array
+	 */
+	public static function get_regional_editions( array $input = array() ): array {
+		$set   = DFSEO_Hreflang::editions();
+		$twins = count( $set['editions'] ) > 1
+			? ( ! empty( $input['check'] ) ? DFSEO_Hreflang::twin_report( true ) : DFSEO_Hreflang::twin_report_cached() )
+			: array();
+		return array(
+			'regional_editions' => $set,
+			'front_page_tags'   => count( $set['editions'] ) > 1 ? DFSEO_Hreflang::expected_front_set( $set ) : array(),
+			'hreflang_enabled'  => '1' === (string) get_option( 'dfseo_hreflang_enable', '1' ),
+			'other_editions'    => null === $twins ? 'not checked yet: call again with check=true' : $twins,
+		);
+	}
+
+	/**
+	 * Set the regional editions. Every site in the set must be given the same
+	 * list; this site has to be one of the editions.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param array $input editions (lang + url rows), x_default (URL or language), same_path (bool).
+	 * @return array|WP_Error
+	 */
+	public static function set_regional_editions( array $input ) {
+		if ( ! current_user_can( self::capability() ) ) {
+			return new WP_Error( 'dfseo_forbidden', 'You do not have permission to change SEO settings.', array( 'status' => 403 ) );
+		}
+		$saved = DFSEO_Hreflang::save_editions( $input );
+		if ( is_wp_error( $saved ) ) {
+			$saved->add_data( array( 'status' => 400 ) );
+			return $saved;
+		}
+		$out         = self::get_regional_editions( array( 'check' => ! empty( $saved['editions'] ) ) );
+		$out['note'] = $saved['editions']
+			? 'Saved. The front page now carries these tags. Save the identical list on every other edition; other_editions shows whether each one already agrees.'
+			: 'Regional editions switched off.';
+		return $out;
 	}
 
 	/**
@@ -427,21 +575,33 @@ class DFSEO_Operations {
 		} else {
 			$limit     = isset( $input['limit'] ) ? max( 1, min( 100, absint( $input['limit'] ) ) ) : 25;
 			$post_type = isset( $input['post_type'] ) ? sanitize_key( (string) $input['post_type'] ) : 'any';
-			$q         = new WP_Query(
-				array(
-					'post_type'      => 'any' === $post_type ? 'any' : $post_type,
-					'post_status'    => 'publish',
-					'posts_per_page' => $limit,
-					'fields'         => 'ids',
-					'orderby'        => 'modified',
-					'order'          => 'DESC',
-				)
-			);
-			$ids       = array_map( 'absint', $q->posts );
+			$public    = DFSEO_Content::scorable_post_types();
+			$types     = 'any' === $post_type ? $public : array_values( array_intersect( array( $post_type ), $public ) );
+			if ( $types ) {
+				$q   = new WP_Query(
+					array(
+						'post_type'      => $types,
+						'post_status'    => 'publish',
+						'posts_per_page' => $limit,
+						'fields'         => 'ids',
+						'orderby'        => 'modified',
+						'order'          => 'DESC',
+					)
+				);
+				$ids = array_map( 'absint', $q->posts );
+			}
 		}
 
-		$done = array();
+		$done    = array();
+		$skipped = array();
 		foreach ( $ids as $id ) {
+			// Only public, published content is scored (2.13.0). Asking for
+			// anything else clears whatever stray score it had and says so.
+			if ( ! DFSEO_Content::is_scorable( $id ) ) {
+				$analysis->update_post_score( $id );
+				$skipped[] = $id;
+				continue;
+			}
 			$analysis->update_post_score( $id );
 			$done[] = array(
 				'post_id'   => $id,
@@ -453,6 +613,8 @@ class DFSEO_Operations {
 		return array(
 			'rescored' => count( $done ),
 			'results'  => $done,
+			'skipped'  => $skipped,
+			'note'     => $skipped ? 'Skipped: not public, published content, so it is not scored.' : '',
 		);
 	}
 
@@ -606,15 +768,33 @@ class DFSEO_Operations {
 		$limit     = isset( $input['limit'] ) ? max( 1, min( 200, absint( $input['limit'] ) ) ) : 50;
 		$post_type = isset( $input['post_type'] ) ? sanitize_key( (string) $input['post_type'] ) : 'any';
 
-		$q = new WP_Query(
+		// Public content meant to be found (2.13.0), not every post type and
+		// not the noindexed or cart/checkout pages.
+		$public = DFSEO_Content::scorable_post_types();
+		$types  = 'any' === $post_type ? $public : array_values( array_intersect( array( $post_type ), $public ) );
+		$q      = new WP_Query(
 			array(
-				'post_type'           => 'any' === $post_type ? 'any' : $post_type,
+				'post_type'           => $types ? $types : array( '__dfseo_none__' ),
 				'post_status'         => 'publish',
+				'post__not_in'        => DFSEO_Content::hidden_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- a short list: the shop's system pages and pages found hidden from search.
 				'posts_per_page'      => $limit,
 				'orderby'             => 'date',
 				'order'               => 'DESC',
 				'ignore_sticky_posts' => true,
 				'no_found_rows'       => true,
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- bounded sample, the plugin's own flag.
+				'meta_query'          => array(
+					'relation' => 'OR',
+					array(
+						'key'     => '_dfseo_noindex',
+						'compare' => 'NOT EXISTS',
+					),
+					array(
+						'key'     => '_dfseo_noindex',
+						'value'   => '1',
+						'compare' => '!=',
+					),
+				),
 			)
 		);
 

@@ -17,6 +17,161 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.17.0 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.17.0</span>
+            <span class="dfseo-cl-date">9 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--new">DadsFam AI, built in</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">New</span>
+                <ul>
+                    <li><strong>DadsFam AI, on your own server.</strong> SEO intelligence built into the free plugin. It runs entirely on your server, from your own pages: no outside AI service, no API key, no account, nothing sent anywhere and nothing to pay per use. It builds a map of what your site knows &mdash; the ideas it writes about, the topics its pages form and the main page of each topic &mdash; and, with search results connected, learns your own click rate at every position in Google and which kinds of titles and descriptions earn clicks on your site.</li>
+                    <li><strong>The SEO Brain writes with DadsFam AI.</strong> Meta descriptions picked and tightened from the page&rsquo;s own sentences and scored by what earns clicks on your site. Focus keywords people really type: a page people find by your name gets one too (&ldquo;dadsfam contact&rdquo;), a how-to gets the whole task, and never half a sentence or a describing word. Alt text that says what the picture shows, from its caption, what the camera saved in it, the product and its variation, and the heading above it. It never invents facts.</li>
+                    <li><strong>SEO titles.</strong> Where a page&rsquo;s title is a problem &mdash; cut off in Google, the same as another page&rsquo;s, missing its focus keyword, not saying what people search, or leaving most of the line empty &mdash; the Brain offers one that fits Google&rsquo;s width in pixels. Never over a title you wrote, and Autopilot leaves titles to you unless you switch them on.</li>
+                    <li><strong>X-ray, rebuilt on DadsFam AI.</strong> The page&rsquo;s topic, SEO titles that fit Google, descriptions from your own words, focus keywords people would type, the questions people ask and whether the page answers them, the answer AI engines would quote, key takeaways, an FAQ from the page&rsquo;s own sections and what to fix first, with examples.</li>
+                    <li><strong>Your topics, and the pages worth writing.</strong> The SEO Brain screen shows your topics and whether their pages link to the main one (the missing links are offered as fixes), what works on your site, subjects your headings cover that deserve a page of their own, and pages that say nearly the same thing. The weekly email adds what works and the pages worth writing.</li>
+                    <li><strong>Spelling.</strong> DadsFam AI writes the way your pages spell, or British and South African, or American &mdash; your choice, on the SEO Brain screen.</li>
+                    <li><strong>Log-in and account pages are recognised</strong>, from any plugin: log in, register, account, messages and the like. They get no keyword or description and are offered &ldquo;Keep out of Google&rdquo;; the ones DadsFam AI is sure of leave the sitemap at once.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">Improved</span>
+                <ul>
+                    <li><strong>Keywords are read the way people write them.</strong> &ldquo;web design in Cape Town&rdquo; uses &ldquo;web design cape town&rdquo;, the address what-is-ssl-certificate uses &ldquo;what is an ssl certificate&rdquo;, &ldquo;An SSL certificate is&hellip;&rdquo; opens a page about it, and singular and plural, &ldquo;restoring&rdquo; and &ldquo;restore&rdquo;, &ldquo;backup&rdquo; and &ldquo;back up&rdquo; all match. Keyword density is uses per hundred words, as other SEO tools count it, and is not counted for a question keyword, which good writing answers rather than repeats. Scores are refreshed in the background after the update.</li>
+                    <li><strong>The title check judges the title Google really shows</strong> (your SEO title, or your title template filled in) by its width in pixels, the way Google cuts it. A page without an SEO title of its own was told its title was 0 characters long.</li>
+                    <li><strong>Instant Indexing works in the background.</strong> Changes go to IndexNow a minute later, in one request for everything changed meanwhile, so saving never waits on a search engine and an import of a thousand posts sends one request; and only from your live site, never from a local or staging copy or a site that discourages search engines.</li>
+                    <li>The SEO Brain asks WordPress for the memory it allows its own heavy work on big sites, and starts fresh on how far to trust its keywords, descriptions and alt text, because DadsFam AI makes them differently.</li>
+                    <li>Shortcodes of plugins that are no longer active are not read as words of the page, and a word is written in capitals only when it is a real acronym (SEO, SSL).</li>
+                    <li>The Regional editions check reads your other sites past their page cache and CDN, and checks a problem again every 15 minutes instead of every hour.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Dates were two hours early</strong> on South African sites (and out by the time zone&rsquo;s offset anywhere outside UTC). The sitemap&rsquo;s last-changed dates, the publish and update times in schema and social tags, and the dates in llms.txt now carry the right time and offset. Cached sitemaps are rebuilt when you update.</li>
+                    <li><strong>The homepage has a sitemap of its own.</strong> A homepage that shows your latest posts, or one your theme lays out with no page chosen, was in no sitemap, and a site with nothing else to list served an empty one. It is now in sitemap-home.xml, listed first.</li>
+                    <li><strong>Every check in the editor has a name.</strong> Five GEO checks showed their code (&ldquo;geo_tldr_summary&rdquo;) instead. Check names and the checklist&rsquo;s headings can now be translated, and the title check&rsquo;s name says what it checks (40&ndash;60 characters).</li>
+                    <li>The sitemap index no longer prints an empty date, a post with no author no longer names a page that does not exist as its author in social tags, and a secondary button&rsquo;s label (Analyse, in the editor) no longer disappears under the pointer.</li>
+                    <li>Removing the plugin deletes everything DadsFam AI learned, every social profile setting (seven were left behind) and any AI key an earlier version saved.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--pro">With DadsFam SEO Pro 1.12.0</span>
+                <ul>
+                    <li><strong>The AI assistant</strong> answers from your own data in plain words &mdash; what to fix first, quick wins, pages losing traffic, keywords, the questions you do not answer yet, links, topics &mdash; with changes you apply and undo in one click, and plans new pages with a brief. <strong>DadsFam AI in the editor</strong> and <strong>&ldquo;Write alt text&rdquo;</strong> in the media library. All on your own server, like everything here.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">For developers</span>
+                <ul>
+                    <li>The <code>dfseo_app_pages</code>, <code>dfseo_indexing_public_site</code> and <code>dfseo_sitemap_home</code> filters; <code>dfseo_brain_ai_text</code> lets your own writer supply the Brain&rsquo;s text; <code>DFSEO_Brain::record_post_change()</code> journals a change with an undo, judged on search results like the Brain&rsquo;s own.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── v2.15.0 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.15.0</span>
+            <span class="dfseo-cl-date">9 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--new">The Brain fixes your live pages</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">New</span>
+                <ul>
+                    <li><strong>Page doctor.</strong> The SEO Brain reads your live pages and finds what breaks SEO from outside the plugin: another SEO tool also writing tags (even one built into your theme), a canonical pointing somewhere else, missing or printed twice, two titles, two robots or description tags, the same schema twice, two sets of social tags. Each is an alert that names the pages and the fix.</li>
+                    <li><strong>Dead addresses heal themselves</strong> (with DadsFam SEO Pro). An address that answers &ldquo;not found&rdquo; but people still visit is matched to the page it meant &mdash; a renamed page by its old address, a moved or misspelt one by its words &mdash; and sent there with a 301. Nothing is guessed, your own redirects are never touched, and Undo removes the Brain&rsquo;s.</li>
+                    <li><strong>Internal links, added for you.</strong> Pages nothing links to, pages with few links and pages close to page one get a link from your pages that already mention their focus keyword. Those words become the link, in your own text: only in paragraphs and lists, never on page-builder pages, one per page per run. Undo puts the page back exactly.</li>
+                    <li><strong>Pages losing search traffic.</strong> The last four weeks against the four before, allowing for how your whole site moved, with why each page fell and what to do. A page losing clicks while Google shows it as often is offered a fresh description for what people search now.</li>
+                    <li><strong>The same title on several pages</strong> is listed under &ldquo;Worth a look&rdquo;.</li>
+                    <li><strong>A weekly email</strong>, off until you switch it on: what the Brain changed, whether it worked, what is waiting for you, and the pages to watch. &ldquo;Send a test now&rdquo; shows you one straight away.</li>
+                    <li><strong>Changes show at once.</strong> A page the Brain changes is cleared from your page cache (DadsFam Cache, WP Rocket, LiteSpeed Cache, W3 Total Cache, WP Super Cache, Cache Enabler, SiteGround).</li>
+                    <li><strong>For AI assistants and the command line.</strong> The brain-weekly ability, <code>wp dfseo brain decay</code> and <code>wp dfseo brain report</code>.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li>Jetpack&rsquo;s social tags are switched off while DadsFam SEO writes its own, so pages no longer carry two sets.</li>
+                    <li>The Brain&rsquo;s background events are removed when the plugin is deactivated.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── v2.14.0 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.14.0</span>
+            <span class="dfseo-cl-date">9 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--new">The Brain learns from Google</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">New</span>
+                <ul>
+                    <li><strong>The SEO Brain checks its own work.</strong> About five weeks after it changes a description, a schema type or the homepage title, it compares four weeks of real search results before and after, allowing for how your whole site moved. A page edited in other ways in those weeks is not judged.</li>
+                    <li><strong>It does more of what works.</strong> A change that earned clicks raises its trust in that kind of fix and teaches it which wording works on your site; new descriptions are written to suit.</li>
+                    <li><strong>It changes back what did not.</strong> On Autopilot, with exact numbers from Google Search Console, it puts back its own change by itself; otherwise it offers to, with the numbers. After two misses on a page it leaves that page&rsquo;s description to Google.</li>
+                    <li><strong>Real searches.</strong> Focus keywords come from the searches Google already shows a page for, and the pages people see most are worked on first.</li>
+                    <li><strong>Close to page one.</strong> Pages at position 4 to 20 for a real search, with the extra clicks a month they could get and exactly what is missing on the page. Two pages competing for one search are flagged.</li>
+                    <li><strong>Answer engines (AEO and GEO).</strong> Questions people ask Google that a page could answer under its own heading, visitors sent by ChatGPT, Perplexity and Claude, and the pages AI crawlers read most, with the hard-to-quote ones flagged.</li>
+                    <li><strong>For AI assistants and the command line.</strong> New brain-results and brain-opportunities abilities, and <code>wp dfseo brain results</code>.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">Good to know</span>
+                <ul>
+                    <li>The numbers come from a results source: DadsFam SEO Pro supplies Google Search Console data, or its own visit counts. Without one nothing is measured and the Brain works exactly as before. Nothing is sent anywhere by the free plugin.</li>
+                    <li>On a phone, the plugin&rsquo;s header no longer makes its screens wider than the screen.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── v2.13.0 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.13.0</span>
+            <span class="dfseo-cl-date">8 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Fixes &amp; new</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Only public content is scored.</strong> Private records (registrations, invoices, menu items, Customizer drafts, product variations), drafts and binned pages no longer get a score, and the ones they had are removed when you update. The dashboard average is now your real pages&#x27; average.</li>
+                    <li><strong>Product tags are noindexed too.</strong> &quot;Noindex tag archive pages&quot; covers WooCommerce product tags as well as post tags.</li>
+                    <li><strong>The sitemap obeys noindex.</strong> While tag pages are noindexed their sitemaps are left out and answer 404, the cart, checkout and account pages are never listed, and changing a sitemap or noindex setting refreshes the cached sitemap at once. New installs leave tags out of the sitemap.</li>
+                    <li><strong>No empty sitemaps.</strong> A post type with nothing to list gets no sitemap, and an empty one answers 404.</li>
+                    <li><strong>No &quot;Home › Home&quot;.</strong> The homepage has no breadcrumb trail, in its schema or on the page.</li>
+                    <li><strong>Plain-text schema.</strong> Names and descriptions show a real dash and &quot;&amp;&quot;, not HTML codes. Product descriptions use the short description first and keep their sentences apart (Pro).</li>
+                    <li><strong>Readable automatic descriptions.</strong> Headings, paragraphs and list items stay apart instead of running together.</li>
+                    <li><strong>Password-protected pages stay private.</strong> Their text no longer appears in the meta description, social preview, schema or llms files.</li>
+                    <li><strong>Plain-text homepage description.</strong> An &ldquo;&amp;&rdquo; in your site&rsquo;s tagline no longer shows as &ldquo;&amp;amp;&rdquo; in the Homepage Meta Description box.</li>
+                    <li><strong>Setup wizard title.</strong> The wizard&rsquo;s browser tab has a title again, and no longer logs a PHP 8.1+ notice.</li>
+                    <li><strong>Google verification.</strong> The name of Google&#x27;s HTML verification file is no longer stored as a meta tag code. Paste a file name and the file is served for you; paste the whole HTML tag and its code is kept.</li>
+                    <li><strong>Theme-built homepages.</strong> A homepage laid out by the theme is scored from the page visitors see, not the empty editor. Saving it never waits for the page to load, and the last good copy is used until a new read succeeds.</li>
+                    <li><strong>Sharper audit.</strong> A homepage title that is only the site name is flagged, and the focus keyword count leaves out noindexed pages, the cart, checkout, account and blog pages.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">New</span>
+                <ul>
+                    <li><strong>Regional editions.</strong> One business on several country sites (a .com and a .co.za): list them under Settings → Advanced and every site prints the same hreflang tags with an x-default. No theme code, and the SEO Brain checks the other sites agree.</li>
+                    <li><strong>Tag bloat check.</strong> When near-empty tag pages outnumber your real pages, the audit warns and one click keeps them out of search and the sitemap. The SEO Brain proposes it too, and makes it on Autopilot.</li>
+                    <li><strong>The Brain reads your sitemap like Google.</strong> A few pages an hour. Pages another plugin or the theme marks noindex, pages that redirect and pages that do not load are kept out of the sitemap until fixed, and a site hidden from Google raises an alert.</li>
+                    <li><strong>Smarter about your homepage.</strong> The Brain learns a theme-built homepage from the live page, suggests a homepage title when yours is only the site name, and never overrides your homepage description.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.12.7 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">
@@ -1129,7 +1284,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
             <div class="dfseo-cl-group">
                 <span class="dfseo-cl-label dfseo-cl-label--improved">Improved</span>
                 <ul>
-                    <li><strong>Google Search Console verification hint rewritten</strong> — the old placeholder <code>google-site-verification=...</code> was confusing. Now shows a real example of the meta tag and explicit instruction: paste only the value inside <code>content="..."</code> (e.g. <code>google488b50570eb5568d</code>), nothing else.</li>
+                    <li><strong>Google Search Console verification hint rewritten</strong> — the old placeholder <code>google-site-verification=...</code> was confusing. Now shows the meta tag and explicit instruction: paste only the value inside <code>content="..."</code>, nothing else.</li>
                 </ul>
             </div>
         </div>

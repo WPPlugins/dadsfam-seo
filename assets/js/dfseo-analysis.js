@@ -30,7 +30,7 @@
 			keyword_in_h1:             'Keyword in H1 heading',
 			keyword_in_headings:       'Keyword in subheadings',
 			keyword_in_alt:            'Keyword in image alt text',
-			title_length:              'SEO title length (50–60 chars)',
+			title_length:              'SEO title length (40–60 chars)',
 			meta_desc_length:          'Meta description length (120–160 chars)',
 			has_h1:                    'Has an H1 heading',
 			has_subheadings:           'Uses H2/H3 subheadings',
@@ -48,6 +48,11 @@
 			geo_question_heading:      '🤖 Question-style heading (AI-friendly)',
 			geo_has_list_or_table:     '🤖 Has list or table (AI-citable)',
 			geo_direct_answer:         '🤖 Direct answer in opening',
+			geo_has_statistics:        '🤖 Specific numbers and facts (AI-quotable)',
+			geo_faq_pairs:             '🤖 Questions with short answers',
+			geo_tldr_summary:          '🤖 Key takeaways or a short summary',
+			geo_chunkable:             '🤖 Sections that stand on their own',
+			geo_entity_definition:     '🤖 Says what its subject is',
 		},
 
 		readabilityKeys: new Set([
@@ -362,8 +367,12 @@
 				else seoChecks[key] = val;
 			}
 
-			// Render SEO tab results
-			$( '#dfseo-analysis-results' ).html( this.buildChecksHtml( seoChecks ) );
+			// Render SEO tab results. A front page built by the theme is scored
+			// from the live page (2.13.0), and says so above the checks.
+			const note = data.source_note
+				? '<p class="dfseo-hint dfseo-source-note" style="margin:0 0 10px;padding:8px 10px;background:#f0f6fc;border-left:3px solid #2271b1;border-radius:3px">' + this.esc( data.source_note ) + '</p>'
+				: '';
+			$( '#dfseo-analysis-results' ).html( note + this.buildChecksHtml( seoChecks ) );
 
 			// Render readability tab
 			$( '#dfseo-readability-summary' ).html( this.buildReadabilityHtml( readChecks, readability ) );
@@ -385,35 +394,44 @@
 			let html = '';
 			if ( bad.length ) {
 				html += '<div class="dfseo-analysis-section">';
-				html += '<div class="dfseo-analysis-section-title">⚠️ Needs improvement (' + bad.length + ')</div>';
+				html += '<div class="dfseo-analysis-section-title">⚠️ ' + this.esc( this.t( 'needsWork', 'Needs improvement' ) ) + ' (' + bad.length + ')</div>';
 				html += bad.map( c => this.checkItemHtml( c ) ).join('');
 				html += '</div>';
 			}
 			if ( warn.length ) {
 				html += '<div class="dfseo-analysis-section">';
-				html += '<div class="dfseo-analysis-section-title">💡 Could be better (' + warn.length + ')</div>';
+				html += '<div class="dfseo-analysis-section-title">💡 ' + this.esc( this.t( 'couldBeBetter', 'Could be better' ) ) + ' (' + warn.length + ')</div>';
 				html += warn.map( c => this.checkItemHtml( c ) ).join('');
 				html += '</div>';
 			}
 			if ( good.length ) {
 				html += '<div class="dfseo-analysis-section">';
-				html += '<div class="dfseo-analysis-section-title">✅ Good (' + good.length + ')</div>';
+				html += '<div class="dfseo-analysis-section-title">✅ ' + this.esc( this.t( 'checksGood', 'Good' ) ) + ' (' + good.length + ')</div>';
 				html += good.map( c => this.checkItemHtml( c ) ).join('');
 				html += '</div>';
 			}
 			if ( na.length ) {
 				html += '<div class="dfseo-analysis-section">';
-				html += '<div class="dfseo-analysis-section-title">➖ Does not apply here (' + na.length + ')</div>';
-				html += na.map( c => this.checkItemHtml( { ...c, message: c.message || 'Nothing to judge on this page yet.' } ) ).join('');
+				html += '<div class="dfseo-analysis-section-title">➖ ' + this.esc( this.t( 'notApplicable', 'Does not apply here' ) ) + ' (' + na.length + ')</div>';
+				html += na.map( c => this.checkItemHtml( { ...c, message: c.message || this.t( 'nothingToJudge', 'Nothing to judge on this page yet.' ) } ) ).join('');
 				html += '</div>';
 			}
-			if ( ! html ) html = '<p class="dfseo-muted">No checks returned.</p>';
+			if ( ! html ) html = '<p class="dfseo-muted">' + this.esc( this.t( 'noChecks', 'No checks returned.' ) ) + '</p>';
 			return html;
+		},
+
+		// A translated string from PHP, or the English one.
+		t( key, fallback ) {
+			const i18n = ( window.dfseoAdmin && dfseoAdmin.i18n ) || {};
+			return i18n[ key ] || fallback;
 		},
 
 		checkItemHtml( check ) {
 			const icons   = { good: '✅', ok: '💡', bad: '❌', na: '➖' };
-			const label   = this.labels[ check.key ] || check.key;
+			// Translated names from PHP first (2.17.0); five GEO checks had none
+			// here and showed their code instead.
+			const named   = ( window.dfseoAdmin && dfseoAdmin.checks ) || {};
+			const label   = named[ check.key ] || this.labels[ check.key ] || check.key;
 			const message = check.message || '';
 			return `<div class="dfseo-check-item ${check.status}">
 				<span class="dfseo-check-icon">${icons[check.status] || '➖'}</span>
@@ -490,7 +508,7 @@
 					if ( res ) this.renderAiResult( action, res );
 				}).fail( () => {
 					$btnTxt.show(); $btnLdr.hide(); $btn.prop( 'disabled', false );
-					alert( 'AI request failed. Check your API key in DadsFam SEO → Settings → AI Tools.' );
+					alert( dfseoAdmin.i18n.aiFailed );
 				});
 			});
 
@@ -516,7 +534,7 @@
 					post_id:       dfseoAdmin.postId,
 					focus_keyword: $( '#dfseo_focus_keyword' ).val(),
 					title:         $( '#title' ).val() || '',
-					content:       content.substring( 0, 8000 ), // Limit for API
+					content:       content.substring( 0, 8000 ),
 				}),
 				contentType: 'application/json',
 			});

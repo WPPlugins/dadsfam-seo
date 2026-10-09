@@ -155,9 +155,9 @@ $sitemap   = home_url( '/sitemap.xml' );
 					🟢 <?php esc_html_e( 'Google Search Console', 'dadsfam-seo' ); ?>
 					<span class="wz-optional"><?php esc_html_e( '(recommended)', 'dadsfam-seo' ); ?></span>
 				</label>
-				<input type="text" id="wz-google-verify" class="wz-input" value="<?php echo esc_attr( get_option('dfseo_google_verify','') ); ?>" placeholder="<?php esc_attr_e( 'Paste your google-site-verification= meta content value here', 'dadsfam-seo' ); ?>">
+				<input type="text" id="wz-google-verify" class="wz-input" value="<?php echo esc_attr( get_option('dfseo_google_verify','') ); ?>" placeholder="<?php esc_attr_e( 'Paste the HTML tag from Search Console, or just its code', 'dadsfam-seo' ); ?>">
 				<p class="wz-hint">
-					<?php esc_html_e( 'In Google Search Console → Settings → Ownership verification → HTML tag, copy just the content="..." value (not the full tag).', 'dadsfam-seo' ); ?>
+					<?php esc_html_e( 'In Google Search Console → Settings → Ownership verification → HTML tag, copy the tag. The whole tag or just the code inside content="…" both work. Got a file name like google1a2b3c4d5e6f7a8b.html instead? Paste that: it is served for you.', 'dadsfam-seo' ); ?>
 					<a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Open Google Search Console →', 'dadsfam-seo' ); ?></a>
 				</p>
 			</div>
@@ -185,12 +185,12 @@ $sitemap   = home_url( '/sitemap.xml' );
 
 			<ul class="wz-checklist">
 				<li><span class="wz-check-icon">✅</span><span><?php esc_html_e( 'Plugin configured — sitemap, schema, and OpenGraph are active', 'dadsfam-seo' ); ?></span></li>
-				<li><span class="wz-check-icon">📝</span><span><?php printf( esc_html__( 'Edit your first post and add a %sFocus Keyword%s to get your first SEO score', 'dadsfam-seo' ), '<strong>', '</strong>' ); ?></span></li>
+				<li><span class="wz-check-icon">📝</span><span><?php printf( /* translators: 1: opening bold tag, 2: closing bold tag. */ esc_html__( 'Edit your first post and add a %1$sFocus Keyword%2$s to get your first SEO score', 'dadsfam-seo' ), '<strong>', '</strong>' ); ?></span></li>
 				<li><span class="wz-check-icon">🗺️</span>
-					<span><?php printf( esc_html__( 'Submit your sitemap to %sGoogle Search Console%s: %s', 'dadsfam-seo' ), '<a href="https://search.google.com/search-console" target="_blank">', '</a>', '<strong>' . esc_html( $sitemap ) . '</strong>' ); ?></span>
+					<span><?php printf( /* translators: 1: opening link tag, 2: closing link tag, 3: sitemap address. */ esc_html__( 'Submit your sitemap to %1$sGoogle Search Console%2$s: %3$s', 'dadsfam-seo' ), '<a href="https://search.google.com/search-console" target="_blank">', '</a>', '<strong>' . esc_html( $sitemap ) . '</strong>' ); ?></span>
 				</li>
-				<li><span class="wz-check-icon">⚙️</span><span><?php printf( esc_html__( 'Fine-tune everything in %sSettings%s — social profiles, schema, redirects and more', 'dadsfam-seo' ), '<a href="' . esc_url( admin_url('admin.php?page=dfseo-settings') ) . '">', '</a>' ); ?></span></li>
-				<li><span class="wz-check-icon">⭐</span><span><?php printf( esc_html__( 'Want AI-powered meta generation, redirect manager and analytics? %sUnlock Pro%s', 'dadsfam-seo' ), '<a href="' . esc_url( dfseo_upgrade_url() ) . '"' . ( dfseo_pro_active() ? '' : ' target="_blank" rel="noopener"' ) . '>', '</a>' ); ?></span></li>
+				<li><span class="wz-check-icon">⚙️</span><span><?php printf( /* translators: 1: opening link tag, 2: closing link tag. */ esc_html__( 'Fine-tune everything in %1$sSettings%2$s — social profiles, schema, redirects and more', 'dadsfam-seo' ), '<a href="' . esc_url( admin_url('admin.php?page=dfseo-settings') ) . '">', '</a>' ); ?></span></li>
+				<li><span class="wz-check-icon">⭐</span><span><?php printf( /* translators: 1: opening link tag, 2: closing link tag. */ esc_html__( 'Want AI-powered meta generation, redirect manager and analytics? %1$sUnlock Pro%2$s', 'dadsfam-seo' ), '<a href="' . esc_url( dfseo_upgrade_url() ) . '"' . ( dfseo_pro_active() ? '' : ' target="_blank" rel="noopener"' ) . '>', '</a>' ); ?></span></li>
 			</ul>
 		</div>
 

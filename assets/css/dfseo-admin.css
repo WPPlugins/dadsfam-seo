@@ -908,7 +908,10 @@ span.dfseo-score-badge[class="great"] { background: var(--df-green); }
 
 .dfseo-header {
 	background: linear-gradient(135deg, #1a4fa0 0%, #123a78 100%);
-	margin: 0 -20px 28px;
+	/* Bleeds left over WordPress's 20px gutter. The right edge is already
+	   the screen's: a -20px right margin made every screen scroll sideways
+	   by 20px (2.17.0). */
+	margin: 0 0 28px -20px;
 	box-shadow: 0 4px 16px rgba(18, 58, 120, .35);
 }
 

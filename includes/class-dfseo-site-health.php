@@ -101,13 +101,14 @@ class DFSEO_Site_Health {
 
 	/** Homepage title/description are the highest-leverage two fields on a site. */
 	public function test_homepage_meta(): array {
-		$title = trim( (string) get_option( 'dfseo_home_title', '' ) );
+		// The title the homepage really sends; one that is only the site's
+		// name counts as missing (2.13.0).
+		$title = DFSEO_Meta::home_title_state()['is_site_name'] ? '' : 'set';
 		$desc  = trim( (string) get_option( 'dfseo_home_description', '' ) );
 
 		$front_id = (int) get_option( 'page_on_front' );
-		if ( $front_id ) {
-			if ( '' === $title ) $title = trim( (string) get_post_meta( $front_id, '_dfseo_title', true ) );
-			if ( '' === $desc )  $desc  = trim( (string) get_post_meta( $front_id, '_dfseo_meta_desc', true ) );
+		if ( $front_id && '' === $desc ) {
+			$desc = trim( (string) get_post_meta( $front_id, '_dfseo_meta_desc', true ) );
 		}
 
 		$missing = [];

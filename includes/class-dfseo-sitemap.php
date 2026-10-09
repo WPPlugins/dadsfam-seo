@@ -17,7 +17,10 @@ class DFSEO_Sitemap {
 
 	/** Server-side cache: bumping the version option invalidates all cached files at once */
 	const CACHE_VERSION_OPT = 'dfseo_sitemap_cache_v';
-	const CACHE_TTL         = 12 * HOUR_IN_SECONDS;
+
+	/** The homepage's own sitemap, when no page in the sitemaps stands for it (2.17.0). */
+	const HOME      = 'home';
+	const CACHE_TTL = 12 * HOUR_IN_SECONDS;
 
 	public function __construct() {
 		// Disable WordPress core sitemap — ours replaces it completely
@@ -43,6 +46,25 @@ class DFSEO_Sitemap {
 		add_action( 'save_post',              [ __CLASS__, 'bust_cache' ] );
 		add_action( 'deleted_post',           [ __CLASS__, 'bust_cache' ] );
 		add_action( 'transition_post_status', [ __CLASS__, 'bust_cache' ] );
+
+		// 2.13.0: …and whenever a setting that changes what it lists is
+		// saved. The index is cached for 12 hours, and changing which
+		// taxonomies it lists, or switching tag pages to noindex, used to
+		// leave the old sitemap being served for the rest of that time.
+		foreach ( self::content_options() as $option ) {
+			add_action( "update_option_{$option}", [ __CLASS__, 'bust_cache' ] );
+			add_action( "add_option_{$option}", [ __CLASS__, 'bust_cache' ] );
+			add_action( "delete_option_{$option}", [ __CLASS__, 'bust_cache' ] );
+		}
+		// Terms come and go, and a page or term set to noindex leaves the
+		// sitemap — also when that is done outside the editor (the REST API,
+		// an ability, the SEO Brain), where save_post never fires.
+		add_action( 'created_term', [ __CLASS__, 'bust_cache' ] );
+		add_action( 'edited_term', [ __CLASS__, 'bust_cache' ] );
+		add_action( 'delete_term', [ __CLASS__, 'bust_cache' ] );
+		foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta', 'added_term_meta', 'updated_term_meta', 'deleted_term_meta' ) as $meta_hook ) {
+			add_action( $meta_hook, [ __CLASS__, 'bust_on_noindex_meta' ], 10, 3 );
+		}
 
 		// Ping search engines on publish — via transition_post_status, because
 		// publish_post only ever fires for the built-in 'post' type. Hooked to
@@ -76,6 +98,100 @@ class DFSEO_Sitemap {
 		update_option( self::CACHE_VERSION_OPT, $v + 1, false );
 	}
 
+	/**
+	 * Settings that change what the sitemap lists.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @return string[]
+	 */
+	public static function content_options(): array {
+		return (array) apply_filters(
+			'dfseo_sitemap_content_options',
+			array(
+				'dfseo_sitemap_post_types',
+				'dfseo_sitemap_taxonomies',
+				'dfseo_sitemap_exclude_ids',
+				'dfseo_noindex_tags',
+				'dfseo_sitemap_news',
+				'permalink_structure',
+				'category_base',
+				'tag_base',
+				'show_on_front',
+				'page_on_front',
+				'home',
+				'woocommerce_cart_page_id',
+				'woocommerce_checkout_page_id',
+				'woocommerce_myaccount_page_id',
+				'woocommerce_permalinks',
+			)
+		);
+	}
+
+	/**
+	 * Bust the cache when a post or term is set to (or taken off) noindex.
+	 *
+	 * @param int|int[] $meta_id   Meta ID(s).
+	 * @param int       $object_id Post or term ID.
+	 * @param string    $meta_key  Meta key.
+	 * @return void
+	 */
+	public static function bust_on_noindex_meta( $meta_id, $object_id, $meta_key = '' ): void {
+		if ( '_dfseo_noindex' === $meta_key ) {
+			self::bust_cache();
+		}
+	}
+
+	/**
+	 * Taxonomies a new install puts in its sitemap: categories and product
+	 * categories. Tags are left out (2.13.0): a tag used once makes a page
+	 * that only repeats one post, and listing thousands of them is what
+	 * turned one shop's sitemap into 94% thin pages.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @return string[]
+	 */
+	public static function default_taxonomies(): array {
+		return array( 'category', 'product_cat' );
+	}
+
+	/**
+	 * Post types that get a sitemap: the ones chosen in the settings that
+	 * visitors can actually open.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @return string[]
+	 */
+	public static function post_types(): array {
+		$chosen = array_map( 'strval', (array) get_option( 'dfseo_sitemap_post_types', array( 'post', 'page' ) ) );
+		return array_values( array_intersect( $chosen, DFSEO_Content::scorable_post_types() ) );
+	}
+
+	/**
+	 * Taxonomies that get a sitemap: the ones chosen in the settings that
+	 * exist and have public archives, minus any whose archives are kept out
+	 * of search. A sitemap is the list of pages you ask Google to index;
+	 * listing pages that answer "noindex" is the "Submitted URL marked
+	 * noindex" error in Search Console (2.13.0).
+	 *
+	 * @since 2.13.0
+	 *
+	 * @return string[]
+	 */
+	public static function taxonomies(): array {
+		$chosen = array_map( 'strval', (array) get_option( 'dfseo_sitemap_taxonomies', self::default_taxonomies() ) );
+		$out    = array();
+		foreach ( $chosen as $tax ) {
+			if ( ! taxonomy_exists( $tax ) || ! is_taxonomy_viewable( $tax ) || DFSEO_Content::is_noindexed_taxonomy( $tax ) ) {
+				continue;
+			}
+			$out[] = $tax;
+		}
+		return array_values( array_unique( $out ) );
+	}
+
 	private function cache_key( string $type, int $page ): string {
 		$v = (int) get_option( self::CACHE_VERSION_OPT, 1 );
 		// The type is validated against the allowed set before it ever reaches
@@ -83,7 +199,9 @@ class DFSEO_Sitemap {
 		// anyway: stripping unexpected characters instead of rejecting them
 		// would let two different requests share one key — "po\$st" stripped to
 		// "post" and could overwrite the real post sitemap's cached copy.
-		return 'dfseo_sm_' . $v . '_' . md5( $type ) . '_' . $page;
+		// The plugin's version is part of the key, so an update never serves
+		// a sitemap cached by the version before it (2.17.0).
+		return 'dfseo_sm_' . $v . '_' . md5( DFSEO_VERSION . '|' . $type ) . '_' . $page;
 	}
 
 	/**
@@ -99,12 +217,15 @@ class DFSEO_Sitemap {
 		if ( in_array( $type, [ 'index', 'news' ], true ) ) {
 			return true;
 		}
-		if ( strpos( $type, 'tax-' ) === 0 ) {
-			$taxonomies = (array) get_option( 'dfseo_sitemap_taxonomies', [ 'category', 'post_tag' ] );
-			return in_array( substr( $type, 4 ), $taxonomies, true );
+		if ( self::HOME === $type && '' === (string) get_query_var( 'dfseo_sitemap_page' ) && self::lists_home() ) {
+			return true; // sitemap-home.xml. A post type named "home" has sitemap-home-1.xml.
 		}
-		$post_types = (array) get_option( 'dfseo_sitemap_post_types', [ 'post', 'page' ] );
-		return in_array( $type, $post_types, true );
+		if ( strpos( $type, 'tax-' ) === 0 ) {
+			// A taxonomy whose archives are noindexed has no sitemap: its
+			// address answers 404, so Google drops it (2.13.0).
+			return in_array( substr( $type, 4 ), self::taxonomies(), true );
+		}
+		return in_array( $type, self::post_types(), true );
 	}
 
 	// ─── Rewrite rules ──────────────────────────────────────────────────────
@@ -154,13 +275,15 @@ class DFSEO_Sitemap {
 		// query; crawlers hit these URLs constantly.
 		header( 'Cache-Control: public, max-age=3600, stale-while-revalidate=86400' );
 
-		$page = max( 1, (int) get_query_var( 'dfseo_sitemap_page' ) ?: 1 );
+		$page    = max( 1, (int) get_query_var( 'dfseo_sitemap_page' ) ?: 1 );
+		$is_home = self::HOME === $type && '' === (string) get_query_var( 'dfseo_sitemap_page' );
 
 		// News is time-sensitive (48h window, posts age out) — never cache it.
 		$cacheable = ( $type !== 'news' );
+		$cache_as  = $is_home ? '@home' : $type; // Never the cache of a post type called "home".
 
 		if ( $cacheable ) {
-			$cache_key = $this->cache_key( $type, $page );
+			$cache_key = $this->cache_key( $cache_as, $page );
 			$cached    = get_transient( $cache_key );
 			if ( is_string( $cached ) && $cached !== '' ) {
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-built, already-escaped XML
@@ -170,8 +293,13 @@ class DFSEO_Sitemap {
 		}
 
 		ob_start();
-		switch ( $type ) {
-			case 'index':    $this->render_index();             break;
+		switch ( $is_home ? '@home' : $type ) {
+			case '@home':
+				$this->render_home_sitemap();
+				break;
+			case 'index':
+				$this->render_index();
+				break;
 			case 'news':
 				// Rendered by DadsFam SEO Pro when installed + licensed.
 				if ( has_action( 'dfseo_render_sitemap_news' ) ) {
@@ -190,7 +318,7 @@ class DFSEO_Sitemap {
 		$output = ob_get_clean();
 
 		if ( $cacheable && ! empty( $output ) ) {
-			set_transient( $this->cache_key( $type, $page ), $output, self::CACHE_TTL );
+			set_transient( $this->cache_key( $cache_as, $page ), $output, self::CACHE_TTL );
 		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pre-built, already-escaped XML
@@ -222,46 +350,65 @@ class DFSEO_Sitemap {
 		foreach ( $sitemaps as $sm ) {
 			echo "\t<sitemap>\n";
 			echo "\t\t<loc>" . esc_url( $sm['url'] ) . "</loc>\n";
-			echo "\t\t<lastmod>" . esc_html( $sm['lastmod'] ) . "</lastmod>\n";
+			if ( ! empty( $sm['lastmod'] ) ) {
+				echo "\t\t<lastmod>" . esc_html( $sm['lastmod'] ) . "</lastmod>\n";
+			}
 			echo "\t</sitemap>\n";
 		}
 		echo '</sitemapindex>';
 	}
 
 	private function get_sitemap_list(): array {
-		$list  = [];
-		$types = (array) get_option( 'dfseo_sitemap_post_types', [ 'post', 'page' ] );
+		$list = [];
 
-		foreach ( $types as $pt ) {
-			$obj = get_post_type_object( $pt );
-			if ( ! $obj || ! $obj->public ) continue;
+		// The homepage, when it is the latest posts or a page the theme
+		// builds, is no page in the page sitemap: it used to be in no sitemap
+		// at all, and a site whose only page is its homepage served an empty
+		// sitemap index (2.17.0).
+		if ( self::lists_home() ) {
+			$list[] = array(
+				'url'     => home_url( '/sitemap-' . self::HOME . '.xml' ),
+				'lastmod' => self::home_last_modified(),
+			);
+		}
 
+		foreach ( self::post_types() as $pt ) {
+			// A post type with nothing to list gets no sitemap at all (2.13.0).
+			// It used to get an empty sitemap-{type}-1.xml anyway, which
+			// Search Console reports as "Sitemap is empty".
 			$count = $this->get_post_count( $pt );
-			$pages = max( 1, (int) ceil( $count / self::POSTS_PER_SITEMAP ) );
+			if ( $count < 1 ) {
+				continue;
+			}
+			$pages   = (int) ceil( $count / self::POSTS_PER_SITEMAP );
+			$lastmod = $this->last_modified_for_type( $pt );
 
 			for ( $p = 1; $p <= $pages; $p++ ) {
 				$list[] = [
 					'url'     => home_url( "/sitemap-{$pt}-{$p}.xml" ),
-					'lastmod' => $this->last_modified_for_type( $pt ),
+					'lastmod' => $lastmod,
 				];
 			}
 		}
 
 		// Taxonomies
-		$taxs = (array) get_option( 'dfseo_sitemap_taxonomies', [ 'category', 'post_tag' ] );
-		foreach ( $taxs as $tax ) {
-			if ( ! taxonomy_exists( $tax ) ) continue;
-
+		foreach ( self::taxonomies() as $tax ) {
 			// A taxonomy with no populated terms renders an empty <urlset>.
 			// Advertising it in the index is how you collect "Sitemap is
 			// empty" warnings in Search Console for no benefit.
-			$term_count = wp_count_terms( [ 'taxonomy' => $tax, 'hide_empty' => true ] );
-			if ( is_wp_error( $term_count ) || (int) $term_count < 1 ) continue;
+			$term_count = $this->get_term_count( $tax );
+			if ( $term_count < 1 ) continue;
 
-			$list[] = [
-				'url'     => home_url( "/sitemap-tax-{$tax}.xml" ),
-				'lastmod' => $this->last_modified_for_taxonomy( $tax ),
-			];
+			// More than one file's worth of terms: the rest used to be left
+			// out of the sitemap altogether.
+			$pages   = (int) ceil( $term_count / self::POSTS_PER_SITEMAP );
+			$lastmod = $this->last_modified_for_taxonomy( $tax );
+			for ( $p = 1; $p <= $pages; $p++ ) {
+				$list[] = array(
+					'url'     => home_url( 1 === $p ? "/sitemap-tax-{$tax}.xml" : "/sitemap-tax-{$tax}-{$p}.xml" ),
+					'lastmod' => $lastmod,
+				);
+			}
 		}
 
 		/**
@@ -280,22 +427,24 @@ class DFSEO_Sitemap {
 			return;
 		}
 
-		$exclude = (array) get_option( 'dfseo_sitemap_exclude_ids', [] );
+		// Hand-excluded pages, plus the shop's cart, checkout and account
+		// pages: WooCommerce marks those noindex itself, so listing them was
+		// a "Submitted URL marked noindex" error waiting to happen (2.13.0).
+		$exclude = self::excluded_ids();
 
 		$posts = get_posts( [
-			'post_type'        => $post_type,
-			'post_status'      => 'publish',
-			'posts_per_page'   => self::POSTS_PER_SITEMAP,
-			'offset'           => ( $page - 1 ) * self::POSTS_PER_SITEMAP,
-			'post__not_in'     => $exclude,
-			'orderby'          => 'modified',
-			'order'            => 'DESC',
-			'suppress_filters' => true,
+			'post_type'      => $post_type,
+			'post_status'    => 'publish',
+			'posts_per_page' => self::POSTS_PER_SITEMAP,
+			'offset'         => ( $page - 1 ) * self::POSTS_PER_SITEMAP,
+			'post__not_in'   => $exclude,
+			'orderby'        => 'modified',
+			'order'          => 'DESC',
 			// OR relation: include posts with no noindex meta at all, OR meta != '1'.
 			// (Without 'relation' the clauses AND together and contradict each
 			// other — a post can't simultaneously have no row and a row != 1 —
 			// which could empty the sitemap on some WP/DB combinations.)
-			'meta_query'       => [
+			'meta_query'     => [
 				'relation' => 'OR',
 				[ 'key' => '_dfseo_noindex', 'compare' => 'NOT EXISTS' ],
 				[ 'key' => '_dfseo_noindex', 'value' => '1', 'compare' => '!=' ],
@@ -320,19 +469,25 @@ class DFSEO_Sitemap {
 		 */
 		$posts = (array) apply_filters( 'dfseo_sitemap_posts', $posts, $post_type, $page );
 
+		// Nothing to list: no file at all, not an empty one (2.13.0).
+		if ( ! $posts ) {
+			$this->render_404();
+			return;
+		}
+
 		echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 		echo '<?xml-stylesheet type="text/xsl" href="' . esc_url( DFSEO_URL . 'assets/sitemap.xsl' ) . '"?>' . "\n";
 		echo '<!-- DadsFam SEO — ' . esc_html( $post_type ) . ' sitemap page ' . (int) $page . ' -->' . "\n";
 		echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
 
 		foreach ( $posts as $post ) {
-			$priority  = $this->get_priority( $post );
+			$priority   = $this->get_priority( $post );
 			$changefreq = $this->get_changefreq( $post );
-			$images    = $this->get_post_images( $post );
+			$images     = $this->get_post_images( $post );
 
 			echo "\t<url>\n";
 			echo "\t\t<loc>" . esc_url( get_permalink( $post ) ) . "</loc>\n";
-			echo "\t\t<lastmod>" . esc_html( mysql2date( 'c', $post->post_modified_gmt, false ) ) . "</lastmod>\n";
+			echo "\t\t<lastmod>" . esc_html( DFSEO_Core::post_date( $post, 'modified' ) ) . "</lastmod>\n";
 			echo "\t\t<changefreq>" . esc_html( $changefreq ) . "</changefreq>\n";
 			echo "\t\t<priority>" . esc_html( $priority ) . "</priority>\n";
 			foreach ( $images as $img ) {
@@ -355,7 +510,14 @@ class DFSEO_Sitemap {
 			'hide_empty' => true,
 			'number'     => self::POSTS_PER_SITEMAP,
 			'offset'     => ( $page - 1 ) * self::POSTS_PER_SITEMAP,
+			'orderby'    => 'term_id',
 		] );
+
+		// Nothing to list: no file at all, not an empty one (2.13.0).
+		if ( is_wp_error( $terms ) || ! $terms ) {
+			$this->render_404();
+			return;
+		}
 
 		echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 		echo '<?xml-stylesheet type="text/xsl" href="' . esc_url( DFSEO_URL . 'assets/sitemap.xsl' ) . '"?>' . "\n";
@@ -417,7 +579,7 @@ class DFSEO_Sitemap {
 	 * otherwise be one query per term, every time the sitemap is rebuilt.
 	 */
 	public static function term_last_modified( int $term_id, string $taxonomy ): string {
-		$key    = 'dfseo_tlm_' . $taxonomy . '_' . $term_id;
+		$key    = 'dfseo_tlm2_' . $taxonomy . '_' . $term_id; // tlm2: dates before 2.17.0 were two hours early.
 		$cached = get_transient( $key );
 		if ( is_string( $cached ) ) {
 			return $cached;
@@ -439,7 +601,7 @@ class DFSEO_Sitemap {
 			$taxonomy
 		) );
 
-		$value = $date ? (string) mysql2date( 'c', $date, false ) : '';
+		$value = $date ? DFSEO_Core::gmt_date( (string) $date ) : '';
 		set_transient( $key, $value, HOUR_IN_SECONDS );
 		return $value;
 	}
@@ -448,7 +610,7 @@ class DFSEO_Sitemap {
 	private function last_modified_for_taxonomy( string $taxonomy ): string {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$date = $wpdb->get_var( $wpdb->prepare(
+		$date  = $wpdb->get_var( $wpdb->prepare(
 			"SELECT p.post_modified_gmt
 			   FROM {$wpdb->posts} p
 			   INNER JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
@@ -459,7 +621,8 @@ class DFSEO_Sitemap {
 			  LIMIT 1",
 			$taxonomy
 		) );
-		return $date ? (string) mysql2date( 'c', $date, false ) : gmdate( 'c' );
+		$value = $date ? DFSEO_Core::gmt_date( (string) $date ) : '';
+		return '' !== $value ? $value : wp_date( 'c' );
 	}
 
 	/**
@@ -488,8 +651,8 @@ class DFSEO_Sitemap {
 		if ( $thumb_id ) {
 			$src = wp_get_attachment_image_url( $thumb_id, 'full' );
 			if ( $src ) {
-				$thumb_post = get_post( $thumb_id );
-				$images[]   = [
+				$thumb_post                          = get_post( $thumb_id );
+				$images[]                            = [
 					'src'     => (string) $src,
 					'title'   => wp_strip_all_tags( (string) get_the_title( $thumb_id ) ),
 					'caption' => $thumb_post ? (string) $thumb_post->post_excerpt : '',
@@ -536,12 +699,13 @@ class DFSEO_Sitemap {
 	private function get_post_count( string $post_type ): int {
 		global $wpdb;
 		// Count what the sitemap will actually contain — published, minus
-		// anything noindexed or manually excluded. wp_count_posts() counted
+		// anything noindexed, password-protected, manually excluded or one of
+		// the shop's cart / checkout / account pages. wp_count_posts() counted
 		// everything published, so with enough noindexed posts the index
 		// advertised trailing sitemap pages that rendered empty, which Search
 		// Console reports as errors.
-		$exclude     = array_filter( array_map( 'intval', (array) get_option( 'dfseo_sitemap_exclude_ids', [] ) ) );
-		$exclude_sql = $exclude ? ' AND p.ID NOT IN (' . implode( ',', $exclude ) . ')' : '';
+		$exclude     = self::excluded_ids();
+		$exclude_sql = $exclude ? ' AND p.ID NOT IN (' . implode( ',', array_map( 'intval', $exclude ) ) . ')' : '';
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- IDs are intval()'d above.
 		return (int) $wpdb->get_var( $wpdb->prepare(
@@ -550,6 +714,7 @@ class DFSEO_Sitemap {
 			   ON m.post_id = p.ID AND m.meta_key = '_dfseo_noindex'
 			 WHERE p.post_type = %s
 			   AND p.post_status = 'publish'
+			   AND p.post_password = ''
 			   AND ( m.meta_id IS NULL OR m.meta_value != '1' )
 			   {$exclude_sql}",
 			$post_type
@@ -557,14 +722,112 @@ class DFSEO_Sitemap {
 		// phpcs:enable
 	}
 
+	/**
+	 * Pages never listed: excluded by hand, the shop's cart, checkout and
+	 * account pages, and pages the live index check found answering
+	 * noindex, moved or gone (2.13.0).
+	 *
+	 * @return int[]
+	 */
+	private static function excluded_ids(): array {
+		$by_hand = array_filter( array_map( 'intval', (array) get_option( 'dfseo_sitemap_exclude_ids', array() ) ) );
+		return array_values( array_unique( array_merge( $by_hand, DFSEO_Content::hidden_ids() ) ) );
+	}
+
+	/**
+	 * Terms with something in them, as the taxonomy sitemap lists them.
+	 *
+	 * @since 2.13.0
+	 *
+	 * @param string $taxonomy Taxonomy.
+	 * @return int
+	 */
+	private function get_term_count( string $taxonomy ): int {
+		$count = wp_count_terms(
+			array(
+				'taxonomy'   => $taxonomy,
+				'hide_empty' => true,
+			)
+		);
+		return is_wp_error( $count ) ? 0 : (int) $count;
+	}
+
 	private function last_modified_for_type( string $post_type ): string {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$date = $wpdb->get_var( $wpdb->prepare(
+		$date  = $wpdb->get_var( $wpdb->prepare(
 			"SELECT post_modified_gmt FROM {$wpdb->posts} WHERE post_type = %s AND post_status = 'publish' ORDER BY post_modified_gmt DESC LIMIT 1",
 			$post_type
 		) );
-		return $date ? mysql2date( 'c', $date, false ) : gmdate( 'c' );
+		$value = $date ? DFSEO_Core::gmt_date( (string) $date ) : '';
+		return '' !== $value ? $value : wp_date( 'c' );
+	}
+
+	/**
+	 * Does the homepage need a sitemap of its own? Yes when no published
+	 * page stands for it: the front page shows the latest posts, or a theme
+	 * lays it out with no page chosen.
+	 *
+	 * @since 2.17.0
+	 *
+	 * @return bool
+	 */
+	public static function lists_home(): bool {
+		$front = DFSEO_Content::front_page_id();
+		$own   = $front > 0
+			&& 'publish' === get_post_status( $front )
+			&& in_array( (string) get_post_type( $front ), self::post_types(), true )
+			&& ! in_array( $front, self::excluded_ids(), true );
+		/**
+		 * Whether the sitemap index lists sitemap-home.xml for the homepage.
+		 *
+		 * @since 2.17.0
+		 *
+		 * @param bool $list True when no page in the sitemaps stands for the homepage.
+		 */
+		return (bool) apply_filters( 'dfseo_sitemap_home', ! $own );
+	}
+
+	/**
+	 * When the homepage last changed: the newest published content it can
+	 * show. Empty when there is none.
+	 *
+	 * @since 2.17.0
+	 *
+	 * @return string ISO 8601, or ''.
+	 */
+	private static function home_last_modified(): string {
+		global $wpdb;
+		$types = array_values( array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) ) );
+		if ( ! $types ) {
+			return '';
+		}
+		$in = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in is one %s placeholder per post type, nothing else.
+		$date = $wpdb->get_var( $wpdb->prepare( "SELECT post_modified_gmt FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ({$in}) ORDER BY post_modified_gmt DESC LIMIT 1", $types ) );
+		return $date ? DFSEO_Core::gmt_date( (string) $date ) : '';
+	}
+
+	/**
+	 * sitemap-home.xml: the homepage alone (2.17.0).
+	 *
+	 * @return void
+	 */
+	private function render_home_sitemap(): void {
+		$lastmod = self::home_last_modified();
+		echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+		echo '<?xml-stylesheet type="text/xsl" href="' . esc_url( DFSEO_URL . 'assets/sitemap.xsl' ) . '"?>' . "\n";
+		echo '<!-- DadsFam SEO — homepage sitemap -->' . "\n";
+		echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+		echo "\t<url>\n";
+		echo "\t\t<loc>" . esc_url( home_url( '/' ) ) . "</loc>\n";
+		if ( '' !== $lastmod ) {
+			echo "\t\t<lastmod>" . esc_html( $lastmod ) . "</lastmod>\n";
+		}
+		echo "\t\t<changefreq>daily</changefreq>\n";
+		echo "\t\t<priority>1.0</priority>\n";
+		echo "\t</url>\n";
+		echo '</urlset>';
 	}
 
 	private function render_404(): void {
@@ -623,10 +886,11 @@ class DFSEO_Sitemap {
 		if ( get_option( DFSEO_Indexing::OPT_AUTO_SUBMIT, '1' ) === '1' ) return;
 
 		$url = $post_id ? get_permalink( (int) $post_id ) : home_url( '/' );
-		if ( ! $url ) return;
+		if ( ! $url || ! DFSEO_Indexing::public_site() ) return;
 
 		$indexing = new DFSEO_Indexing();
-		// IndexNow covers Bing + Yandex + DuckDuckGo + Seznam + Naver in one call.
-		$indexing->submit_to_indexnow( $url );
+		// IndexNow covers Bing + Yandex + DuckDuckGo + Seznam + Naver in one
+		// call, sent in the background a minute later (2.17.0).
+		$indexing->queue( $url, 'URL_UPDATED' );
 	}
 }

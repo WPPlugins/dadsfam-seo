@@ -35,7 +35,7 @@ if ( ! current_user_can( 'manage_options' ) ) wp_die( esc_html__( 'Permission de
 		<div class="dfseo-support-icon">💬</div>
 		<div class="dfseo-support-body">
 			<strong><?php esc_html_e( 'Spotted a bug or have an idea?', 'dadsfam-seo' ); ?></strong>
-			<p><?php printf( esc_html__( 'We read every message — free and Pro users alike. Email %s', 'dadsfam-seo' ), '<a href="mailto:support@dadsfam.co.za"><strong>support@dadsfam.co.za</strong></a>' ); ?></p>
+			<p><?php printf( /* translators: %s: support email address, as a link. */ esc_html__( 'We read every message — free and Pro users alike. Email %s', 'dadsfam-seo' ), '<a href="mailto:support@dadsfam.co.za"><strong>support@dadsfam.co.za</strong></a>' ); ?></p>
 		</div>
 	</div>
 </div>

@@ -75,17 +75,28 @@ class DFSEO_Dashboard_Widget {
 	}
 
 	private function get_seo_health(): array {
+		// Every public post type (products and other public types too), but
+		// only content meant to be found: pages set to noindex and the
+		// shop's cart, checkout and account pages are left out (2.13.0).
 		$query = new WP_Query( [
-			'post_type'      => [ 'post', 'page' ],
+			'post_type'      => DFSEO_Content::query_post_types(),
 			'post_status'    => 'publish',
+			'post__not_in'   => DFSEO_Content::hidden_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- a short list: the shop's system pages and pages found hidden from search.
 			'posts_per_page' => 200,
 			'fields'         => 'ids',
 			'no_found_rows'  => true,
 		] );
 
 		$totals = [ 'great' => 0, 'ok' => 0, 'poor' => 0, 'na' => 0, 'needs_attention' => [] ];
+		$ids    = array_map( 'intval', $query->posts );
+		if ( $ids ) {
+			update_meta_cache( 'post', $ids );
+		}
 
-		foreach ( $query->posts as $id ) {
+		foreach ( $ids as $id ) {
+			if ( '1' === (string) get_post_meta( $id, '_dfseo_noindex', true ) ) {
+				continue;
+			}
 			$score = (int) get_post_meta( $id, '_dfseo_score', true );
 			$kw    = get_post_meta( $id, '_dfseo_focus_keyword', true );
 			if ( ! $kw ) {

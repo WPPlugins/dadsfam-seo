@@ -85,6 +85,14 @@ class DFSEO_Breadcrumbs {
 		// blog archive itself.
 		$posts_page_id = (int) get_option( 'page_for_posts' );
 
+		// The homepage is the top of the trail, so its trail is just "Home".
+		// A static front page used to fall into the page branch below and get
+		// its own title added after it: "Home › Home" (2.13.0).
+		if ( is_front_page() ) {
+			$this->items_cache = $items;
+			return $items;
+		}
+
 		if ( is_singular() ) {
 			$post = get_post();
 			if ( ! $post ) {

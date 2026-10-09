@@ -85,7 +85,8 @@
 		"gauge": "<path d=\"M4.5 17a8.5 8.5 0 1 1 15 0\"/><path d=\"m12 13 3.5-4\"/><circle cx=\"12\" cy=\"13.5\" r=\"1.3\"/>",
 		"tag": "<path d=\"M3.5 12.5V4.5h8l9 9-8 8z\"/><circle cx=\"8\" cy=\"9\" r=\"1.5\"/>",
 		"image": "<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2\"/><circle cx=\"9\" cy=\"10\" r=\"1.8\"/><path d=\"m4 17 5-4.5 3.5 3 3-2.5 4.5 4\"/>",
-		"download": "<path d=\"M12 4.5V16M7.5 11.5 12 16l4.5-4.5M4.5 15v4h15v-4\"/>"
+		"download": "<path d=\"M12 4.5V16M7.5 11.5 12 16l4.5-4.5M4.5 15v4h15v-4\"/>",
+		"trend-down": "<path d=\"m3.5 7.5 6 6 4-4 7 7\"/><path d=\"M14.5 16.5h6v-6\"/>"
 	};
 
 	var EMOJI = {

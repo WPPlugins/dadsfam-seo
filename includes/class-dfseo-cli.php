@@ -80,8 +80,8 @@ class DFSEO_CLI {
 			$robots_file ? 'A physical robots.txt is overriding the plugin' : 'Managed by DadsFam SEO'
 		);
 
-		$home_title = '' !== trim( (string) get_option( 'dfseo_home_title', '' ) );
-		$add( 'Homepage title', $home_title, $home_title ? 'Set' : 'No custom homepage SEO title' );
+		$home_state = DFSEO_Meta::home_title_state();
+		$add( 'Homepage title', ! $home_state['is_site_name'], $home_state['is_site_name'] ? 'Only the site name: "' . $home_state['title'] . '"' : $home_state['title'] );
 
 		$home_desc = '' !== trim( (string) get_option( 'dfseo_home_description', '' ) );
 		$add( 'Homepage description', $home_desc, $home_desc ? 'Set' : 'No custom homepage meta description' );
@@ -155,12 +155,11 @@ class DFSEO_CLI {
 		}
 
 		$posts = get_posts( [
-			'post_type'        => $post_type,
-			'post_status'      => 'publish',
-			'posts_per_page'   => $limit > 0 ? $limit : -1,
-			'orderby'          => 'date',
-			'order'            => 'DESC',
-			'suppress_filters' => true,
+			'post_type'      => $post_type,
+			'post_status'    => 'publish',
+			'posts_per_page' => $limit > 0 ? $limit : -1,
+			'orderby'        => 'date',
+			'order'          => 'DESC',
 		] );
 
 		$rows = [];
@@ -234,11 +233,10 @@ class DFSEO_CLI {
 		}
 
 		$ids = get_posts( [
-			'post_type'        => $post_type,
-			'post_status'      => 'publish',
-			'posts_per_page'   => $limit > 0 ? $limit : -1,
-			'fields'           => 'ids',
-			'suppress_filters' => true,
+			'post_type'      => $post_type,
+			'post_status'    => 'publish',
+			'posts_per_page' => $limit > 0 ? $limit : -1,
+			'fields'         => 'ids',
 		] );
 
 		if ( ! $ids ) {
@@ -308,11 +306,14 @@ class DFSEO_CLI {
 		}
 
 		if ( 'list' === $action ) {
-			$rows  = [ [ 'sitemap' => 'index', 'url' => home_url( '/sitemap.xml' ) ] ];
-			foreach ( (array) get_option( 'dfseo_sitemap_post_types', [] ) as $pt ) {
+			// What the sitemap really lists (2.13.0): the chosen post types
+			// that are public, and the chosen taxonomies minus any whose
+			// archives are kept out of search.
+			$rows = [ [ 'sitemap' => 'index', 'url' => home_url( '/sitemap.xml' ) ] ];
+			foreach ( DFSEO_Sitemap::post_types() as $pt ) {
 				$rows[] = [ 'sitemap' => $pt, 'url' => home_url( "/sitemap-{$pt}-1.xml" ) ];
 			}
-			foreach ( (array) get_option( 'dfseo_sitemap_taxonomies', [] ) as $tax ) {
+			foreach ( DFSEO_Sitemap::taxonomies() as $tax ) {
 				$rows[] = [ 'sitemap' => "tax-{$tax}", 'url' => home_url( "/sitemap-tax-{$tax}.xml" ) ];
 			}
 			if ( function_exists( 'dfseo_is_premium' ) && dfseo_is_premium() ) {
@@ -346,13 +347,13 @@ class DFSEO_CLI {
 	 * ## OPTIONS
 	 *
 	 * <action>
-	 * : status | learn | fixes | apply | undo | mode
+	 * : status | learn | fixes | apply | undo | mode | results | decay | report
 	 *
 	 * [<value>]
-	 * : apply: a fix ID or "all". undo: a journal ID or "all". mode: ask, autopilot or off.
+	 * : apply: a fix ID or "all". undo: a journal ID or "all". mode: ask, autopilot or off. report: an email address to send it to now.
 	 *
 	 * [--type=<type>]
-	 * : Only fixes of this type: keyword, description, alt, schema, setting or link.
+	 * : Only fixes of this type: keyword, description, alt, schema, setting, link, redirect or interlink.
 	 *
 	 * [--format=<format>]
 	 * : table or json.
@@ -368,6 +369,9 @@ class DFSEO_CLI {
 	 *     wp dfseo brain apply all
 	 *     wp dfseo brain undo all
 	 *     wp dfseo brain mode autopilot
+	 *     wp dfseo brain results
+	 *     wp dfseo brain decay
+	 *     wp dfseo brain report you@example.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -442,8 +446,64 @@ class DFSEO_CLI {
 				DFSEO_Brain::update_settings( array( 'mode' => $value ) );
 				WP_CLI::success( 'Mode set to ' . $value . '.' );
 				return;
+			case 'results':
+				$r = DFSEO_Brain_Results::summary( 50 );
+				if ( 'json' === $format ) {
+					WP_CLI::line( (string) wp_json_encode( $r ) );
+					return;
+				}
+				WP_CLI::line( $r['source'] ? 'Measured with: ' . $r['source']['label'] : 'No results source: nothing is measured until one is connected (DadsFam SEO Pro).' );
+				WP_CLI::line( sprintf( 'Worked: %d · no clear change: %d · cost clicks: %d (changed back: %d) · too little traffic: %d · page also edited: %d · still being measured: %d', $r['counts']['helped'], $r['counts']['neutral'], $r['counts']['hurt'], $r['reverted'], $r['counts']['unknown'], $r['counts']['mixed'], $r['waiting'] ) );
+				if ( $r['gain'] > 0 ) {
+					WP_CLI::line( sprintf( 'Extra per four weeks from the changes that worked: +%d', $r['gain'] ) );
+				}
+				$rows = array();
+				foreach ( $r['recent'] as $x ) {
+					$rows[] = array(
+						'page'    => $x['title'],
+						'change'  => $x['type'],
+						'verdict' => $x['verdict'],
+						'before'  => $x['before_n'],
+						'after'   => $x['after_n'],
+						'lift'    => sprintf( '%+d%%', (int) round( 100 * $x['lift'] ) ),
+						'action'  => $x['action'],
+					);
+				}
+				if ( $rows ) {
+					WP_CLI\Utils\format_items( 'table', $rows, array( 'page', 'change', 'verdict', 'before', 'after', 'lift', 'action' ) );
+				}
+				return;
+			case 'decay':
+				DFSEO_Brain_Demand::refresh_decay( true );
+				$rows = array();
+				foreach ( DFSEO_Brain_Demand::decay( 20 ) as $x ) {
+					$rows[] = array(
+						'page'   => $x['title'],
+						'before' => $x['before'],
+						'after'  => $x['after'],
+						'change' => $x['change'] . '%',
+						'why'    => $x['kind'],
+					);
+				}
+				if ( 'json' === $format ) {
+					WP_CLI::line( (string) wp_json_encode( DFSEO_Brain_Demand::decay( 20 ) ) );
+					return;
+				}
+				if ( ! $rows ) {
+					WP_CLI::success( DFSEO_Brain_Demand::data()['decay_t'] ? 'No page is losing search traffic faster than the rest of the site.' : 'No source of search numbers yet (DadsFam SEO Pro with Search Console or its visitor counts).' );
+					return;
+				}
+				WP_CLI\Utils\format_items( 'table', $rows, array( 'page', 'before', 'after', 'change', 'why' ) );
+				return;
+			case 'report':
+				$to = '' !== $value ? sanitize_email( (string) $value ) : DFSEO_Brain_Report::recipient();
+				if ( ! is_email( $to ) ) {
+					WP_CLI::error( 'Give an email address to send the report to.' );
+				}
+				DFSEO_Brain_Report::send( $to, true ) ? WP_CLI::success( 'Weekly report sent to ' . $to . '.' ) : WP_CLI::error( 'WordPress could not send the email.' );
+				return;
 		}
-		WP_CLI::error( 'Unknown action. Use status, learn, fixes, apply, undo or mode.' );
+		WP_CLI::error( 'Unknown action. Use status, learn, fixes, apply, undo, mode, results, decay or report.' );
 	}
 }
 
