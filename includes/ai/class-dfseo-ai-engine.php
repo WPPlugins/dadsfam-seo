@@ -53,8 +53,9 @@ final class DFSEO_AI_Engine {
 			'learn' => false,
 		);
 		// WordPress's own sample posts say nothing about the site, and nor do
-		// pages kept out of search or the pages of a web app (log in, cart).
-		$skip = array_flip( array_merge( DFSEO_Content::hidden_ids(), array_keys( DFSEO_Content::app_pages() ) ) );
+		// pages kept out of search, the pages of a web app (log in, cart) or
+		// the site's own pages: Contact is never a topic's main page (2.17.1).
+		$skip = array_flip( array_merge( DFSEO_Content::hidden_ids(), array_keys( DFSEO_Content::app_pages() ), DFSEO_Content::site_page_ids() ) );
 		foreach ( $pages as $pid => $p ) {
 			if ( isset( $skip[ (int) $pid ] ) ) {
 				unset( $pages[ $pid ] );
@@ -83,11 +84,56 @@ final class DFSEO_AI_Engine {
 		$moved = $was > 0 ? abs( $now - $was ) / $was : 1.0;
 		if ( $force || (int) $stats['built'] < time() - self::MIND_EVERY || $moved >= 0.1 ) {
 			DFSEO_AI_Mind::learn( $pages, $graph, $model );
+			self::learn_furniture( array_keys( $pages ) );
 			$out['mind'] = true;
 		}
 		$out['learn'] = DFSEO_AI_Learn::maybe_learn( $graph, $force );
 		DFSEO_AI_Writer::reset();
 		return $out;
+	}
+
+	/** Option holding the sentences many pages share (furniture). */
+	const FURNITURE = 'dfseo_ai_furniture';
+
+	/**
+	 * The sentences three or more pages share, their names taken out: a
+	 * notice every product post carries, a line every service page ends
+	 * with (2.17.1). Read in batches, and only for as long as it takes:
+	 * what was counted by then is kept.
+	 *
+	 * @param int[] $ids Pages.
+	 * @return void
+	 */
+	public static function learn_furniture( array $ids ): void {
+		global $wpdb;
+		$count = array();
+		$until = microtime( true ) + 4.0;
+		foreach ( array_chunk( array_slice( array_map( 'intval', $ids ), 0, 3000 ), 100 ) as $chunk ) {
+			if ( microtime( true ) > $until ) {
+				break;
+			}
+			$in   = implode( ', ', array_fill( 0, count( $chunk ), '%d' ) );
+			$sql  = "SELECT ID, post_content FROM {$wpdb->posts} WHERE ID IN ($in)";
+			$rows = $wpdb->get_results( $wpdb->prepare( $sql, $chunk ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- one read per 100 pages; $in is only %d placeholders, prepared here.
+			foreach ( (array) $rows as $r ) {
+				$seen = array();
+				foreach ( array_slice( DFSEO_AI_Lang::sentences( DFSEO_Brain_Text::readable( (string) $r->post_content ), 4 ), 0, 300 ) as $sent ) {
+					$k = DFSEO_AI_Writer::furniture_key( (string) $sent );
+					if ( '' !== $k && ! isset( $seen[ $k ] ) ) {
+						$seen[ $k ]  = true;
+						$count[ $k ] = ( $count[ $k ] ?? 0 ) + 1;
+					}
+				}
+			}
+		}
+		$keep = array_filter(
+			$count,
+			static function ( $n ) {
+				return $n >= 3;
+			}
+		);
+		arsort( $keep );
+		update_option( self::FURNITURE, array_slice( $keep, 0, 500, true ), false );
 	}
 
 	/**
@@ -145,6 +191,7 @@ final class DFSEO_AI_Engine {
 	 */
 	public static function forget(): void {
 		DFSEO_AI_Mind::forget();
+		delete_option( self::FURNITURE );
 		delete_option( DFSEO_AI_Learn::OPT );
 		delete_transient( 'dfseo_ai_style' );
 		delete_transient( 'dfseo_ai_spelling_learned' );
@@ -237,7 +284,7 @@ final class DFSEO_AI_Engine {
 			// "How to get started with …") or a template word ("best …",
 			// "… tips") (2.17.0).
 			$stems = explode( ' ', (string) $c['key'] );
-			if ( ! DFSEO_AI_Lang::is_thing( (string) $c['name'] ) || ( $docs >= 20 && (int) $c['heads'] > 0.25 * $docs ) || isset( $frame[ $stems[0] ] ) || isset( $frame[ (string) end( $stems ) ] ) ) {
+			if ( ! DFSEO_AI_Mind::nameable( (string) $c['name'] ) || ( $docs >= 20 && (int) $c['heads'] > 0.25 * $docs ) || isset( $frame[ $stems[0] ] ) || isset( $frame[ (string) end( $stems ) ] ) ) {
 				continue;
 			}
 			$on      = array_map( 'intval', array_keys( DFSEO_AI_Mind::pages_about( (string) $c['name'], 3 ) ) );

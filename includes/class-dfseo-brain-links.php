@@ -97,7 +97,10 @@ final class DFSEO_Brain_Links {
 			array_filter(
 				array_merge(
 					array( $front, (int) get_option( 'page_for_posts' ), (int) get_option( 'wp_page_for_privacy_policy' ) ),
-					class_exists( 'DFSEO_Content' ) ? DFSEO_Content::hidden_ids() : array()
+					class_exists( 'DFSEO_Content' ) ? DFSEO_Content::hidden_ids() : array(),
+					// Contact, the policies and the terms: never a link's source
+					// or its target (2.17.1).
+					class_exists( 'DFSEO_Content' ) ? DFSEO_Content::site_page_ids() : array()
 				)
 			)
 		);

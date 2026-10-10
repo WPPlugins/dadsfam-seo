@@ -404,14 +404,16 @@ final class DFSEO_AI_Lang {
 	}
 
 	/**
-	 * Capital first letter.
+	 * Capital first letter, except for a name written with a small one and
+	 * a capital inside ("iPhone", "eThekwini", "macOS", "cPanel"), which is
+	 * spelled the same at the start of a sentence (2.17.1).
 	 *
 	 * @param string $s Text.
 	 * @return string
 	 */
 	public static function upper_first( string $s ): string {
-		if ( '' === $s ) {
-			return '';
+		if ( '' === $s || preg_match( '/^\p{Ll}+\p{Lu}/u', $s ) ) {
+			return $s;
 		}
 		if ( function_exists( 'mb_substr' ) ) {
 			return mb_strtoupper( mb_substr( $s, 0, 1, 'UTF-8' ), 'UTF-8' ) . mb_substr( $s, 1, null, 'UTF-8' );
@@ -941,7 +943,10 @@ final class DFSEO_AI_Lang {
 		}
 		$first = (string) ( self::sentences( $section, 3 )[0] ?? '' );
 		if ( '?' === substr( $h, -1 ) ) {
-			return str_word_count( $h ) >= 2 ? self::resolve( self::upper_first( $h ), $topic ) : ''; // Already the question.
+			// Already the question; "What Does WordPress 7.0.4 Actually Fix?"
+			// is asked "What does WordPress 7.0.4 actually fix?" (2.17.1).
+			$asked = self::is_title_case( $h ) ? self::sentence_case( $h, $context ) : self::upper_first( $h );
+			return str_word_count( $h ) >= 2 ? self::resolve( $asked, $topic ) : '';
 		}
 		if ( self::is_imperative( $h, $first ) ) {
 			return ''; // A step or a tip ("Limit login attempts"), not a question.
@@ -1008,8 +1013,8 @@ final class DFSEO_AI_Lang {
 			'/^when\s+(you|we)\s+(need|want|should|must|have\s+to)\s+(.+)$/i' => static function ( $m ) use ( $tidy ) {
 				return 'When do ' . strtolower( $m[1] ) . ' ' . strtolower( (string) preg_replace( '/\s+/', ' ', $m[2] ) ) . ' ' . $tidy( $m[3] ) . '?';
 			},
-			'/^(?:when|if)\s+((?:you|your\s+[\p{L}\s]+?|it|they|we)\s+(?:are|is|get|gets|got|were|was|have\s+been|has\s+been)\s+.+)$/iu' => static function ( $m ) use ( $tidy ) {
-				return 'What should you do when ' . $tidy( $m[1] ) . '?';
+			'/^(?:when|if)\s+((?:you|your\s+[\p{L}\s]+?|it|they|we)\s+(?:are|is|get|gets|got|were|was|have\s+been|has\s+been)\s+[^,;?!]+)(?:[,;?!].*)?$/iu' => static function ( $m ) use ( $tidy ) {
+				return 'What should you do when ' . $tidy( trim( $m[1] ) ) . '?';
 			},
 			'/^why\s+(.+?)\s+(is|are)\s+(not\s+|never\s+)?(.+)$/i' => static function ( $m ) use ( $tidy ) {
 				return 'Why ' . strtolower( $m[2] ) . ' ' . $tidy( $m[1] ) . ' ' . strtolower( (string) $m[3] ) . $tidy( $m[4] ) . '?';
@@ -1082,27 +1087,12 @@ final class DFSEO_AI_Lang {
 				return str_word_count( $q ) >= 3 ? self::resolve( self::tidy( $q ), $topic ) : '';
 			}
 		}
-		// "What a WordPress backup includes", "What the numbers mean": a
-		// clause that needs "does" or "do" to ask.
-		if ( preg_match( '/^what\s+(.+?)\s+([\p{L}\']+)$/iu', $h, $m ) && ! preg_match( '/^(is|are|was|were|do|does|did|can|should|will)\b/i', $m[1] ) ) {
-			list( $base, $form ) = self::verb_form( $m[2] );
-			$subject             = strtolower( (string) strtok( $m[1], ' ' ) );
-			if ( '' !== $base && in_array( $form, array( 's', 'base' ), true ) && ! in_array( $subject, array( 'we', 'i', 'you', 'us', 'our', 'my' ), true ) ) {
-				$x     = $tidy( $m[1] );
-				$about = '' !== $topic && array_intersect( self::stems_of( $x ), self::stems_of( $topic ) );
-				// A question must stand on its own (2.17.0). "What your
-				// message says" asks nothing anyone searches; "What the
-				// numbers mean" on the uptime page asks about "the uptime
-				// numbers".
-				if ( 'your' === $subject && ! $about ) {
-					return '';
-				}
-				if ( 'the' === $subject && ! $about && '' !== $topic && count( self::words( $topic ) ) <= 3 && ! self::is_title_case( $topic ) ) {
-					$x = 'the ' . $topic . ' ' . (string) preg_replace( '/^the\s+/i', '', $x );
-				}
-				$q = 'What ' . ( 's' === $form ? 'does' : 'do' ) . ' ' . $x . ' ' . $base . '?';
-				return self::resolve( self::tidy( $q ), $topic );
-			}
+		// "What a WordPress backup includes", "What each plugin stores on
+		// your site", "Where the limits actually show up": a clause that
+		// needs "does" or "do" (or its own "can", "is") to ask (2.17.1).
+		$asked = self::clause_question( $h, $topic, $tidy );
+		if ( null !== $asked ) {
+			return $asked;
 		}
 		// Written as a question without the question mark ("Why choose us").
 		if ( self::is_question( $h ) ) {
@@ -1120,6 +1110,120 @@ final class DFSEO_AI_Lang {
 	}
 
 	/**
+	 * A heading written as a clause ("What each plugin stores on your
+	 * site", "Where the limits actually show up", "What the customer
+	 * actually sees", "Where you can download it") asked as a question:
+	 * "What does each plugin store on your site?", "Where do the limits
+	 * actually show up?". Null when the heading is no such clause; '' when
+	 * it is one that asks nothing anyone searches ("What we do", "What your
+	 * message says").
+	 *
+	 * @param string   $h     Heading.
+	 * @param string   $topic What the page is about.
+	 * @param callable $tidy  Cases a phrase from the page.
+	 * @return string|null
+	 */
+	private static function clause_question( string $h, string $topic, callable $tidy ): ?string {
+		if ( ! preg_match( '/^(what|where|when|why|how)\s+(.+)$/iu', $h, $m ) || preg_match( '/^(?:is|are|was|were|do|does|did|can|could|should|will|would|has|have|to|much|many|long|often|about|if|else)\b/i', $m[2] ) ) {
+			return null;
+		}
+		$wh     = self::upper_first( strtolower( $m[1] ) );
+		$tokens = preg_split( '/\s+/u', trim( $m[2] ) );
+		$lows   = array_map( 'strtolower', (array) $tokens );
+		$n      = count( $lows );
+		$adverb = '/^(?:actually|really|always|never|usually|often|still|just|also|exactly|truly|quietly|automatically|sometimes|already|only|even)$/';
+		$dets   = array( 'the', 'a', 'an', 'each', 'every', 'your', 'my', 'our', 'their', 'its', 'his', 'her', 'this', 'that', 'these', 'those', 'most', 'many', 'some', 'all', 'any', 'no' );
+		$modal  = array( 'can', 'could', 'should', 'will', 'would', 'may', 'might', 'must', 'is', 'are', 'was', 'were' );
+		$verb   = -1;
+		$kind   = '';
+		// The verb: a modal or "is", a verb ending in -s after a word that
+		// is not "the" or "a", else a plain verb after a plural.
+		for ( $k = 0; $k < $n && -1 === $verb; $k++ ) {
+			if ( in_array( $lows[ $k ], $modal, true ) ) {
+				$verb = $k;
+				$kind = 'modal';
+			}
+		}
+		if ( -1 === $verb ) {
+			for ( $k = 0; $k < $n; $k++ ) {
+				list( $base, $form ) = self::verb_form( $lows[ $k ] );
+				$prev                = $k > 0 ? $lows[ $k - 1 ] : '';
+				if ( '' !== $base && 's' === $form && ( ! in_array( $prev, $dets, true ) || in_array( $prev, array( 'this', 'that' ), true ) ) && ! preg_match( '/^\d/', $prev ) ) {
+					$verb = $k;
+					$kind = 's';
+					break;
+				}
+			}
+		}
+		if ( -1 === $verb ) {
+			for ( $k = 1; $k < $n; $k++ ) {
+				list( $base, $form ) = self::verb_form( $lows[ $k ] );
+				$j                   = $k - 1;
+				while ( $j > 0 && preg_match( $adverb, $lows[ $j ] ) ) {
+					--$j;
+				}
+				// A word the lexicon does not know is a verb here when a plural
+				// comes before it and "on", "up", "the"… or nothing after it:
+				// "most backup plugins choke on big sites".
+				$next    = $lows[ $k + 1 ] ?? '';
+				$unknown = '' === $base && strlen( $lows[ $k ] ) >= 3 && ! preg_match( '/s$/', $lows[ $k ] ) && ! self::is_closed( $lows[ $k ] ) && ! isset( self::lexicon( 'ADJ' )[ $lows[ $k ] ] ) && ( '' === $next || in_array( $next, array( 'on', 'in', 'at', 'to', 'for', 'with', 'up', 'down', 'out', 'off', 'about', 'over', 'into', 'from', 'the', 'a', 'an', 'your', 'their', 'when', 'if', 'so', 'like' ), true ) );
+				if ( ( ( '' !== $base && 'base' === $form ) || $unknown ) && preg_match( '/[^s]s$|^(?:you|they|we|people)$/', $lows[ $j ] ) && ! in_array( $lows[ $j ], $dets, true ) ) {
+					$base = '' !== $base ? $base : $lows[ $k ];
+					$verb = $k;
+					$kind = 'base';
+					break;
+				}
+			}
+		}
+		if ( -1 === $verb ) {
+			return null;
+		}
+		// Words between the subject and the verb that say how ("actually").
+		$sub_end = $verb - 1;
+		while ( $sub_end >= 0 && preg_match( $adverb, $lows[ $sub_end ] ) ) {
+			--$sub_end;
+		}
+		if ( $sub_end < 0 ) {
+			// "What makes DadsFam Splash different", "What actually reaches
+			// you": the question word is the subject; it asks as it is.
+			return 'what' === strtolower( $m[1] ) || 'how' === strtolower( $m[1] ) ? self::resolve( self::tidy( $wh . ' ' . $tidy( implode( ' ', (array) $tokens ) ) . '?' ), $topic ) : null;
+		}
+		$subject = implode( ' ', array_slice( (array) $tokens, 0, $sub_end + 1 ) );
+		$first   = $lows[0];
+		if ( in_array( $first, array( 'we', 'i', 'us', 'our', 'my' ), true ) ) {
+			return ''; // "What we do" is a heading about the business, not a question.
+		}
+		$about = '' !== $topic && array_intersect( self::stems_of( $subject ), self::stems_of( $topic ) );
+		if ( 'your' === $first && ! $about ) {
+			return ''; // "What your message says" asks nothing anyone searches.
+		}
+		$how  = implode( ' ', array_slice( (array) $tokens, $sub_end + 1, $verb - $sub_end - 1 ) );
+		$rest = implode( ' ', array_slice( (array) $tokens, $verb + 1 ) );
+		if ( 'modal' === $kind ) {
+			$aux  = $lows[ $verb ];
+			$main = '';
+		} else {
+			list( $base ) = self::verb_form( $lows[ $verb ] );
+			$aux          = 's' === $kind ? 'does' : 'do';
+			$main         = '' !== $base ? $base : $lows[ $verb ];
+		}
+		$x = $tidy( $subject );
+		// "What the numbers mean" on the uptime page asks about "the uptime
+		// numbers"; on a page about a named product, "… in DadsFam Store
+		// Credit".
+		$tail = '';
+		if ( 'the' === $first && ! $about && '' !== $topic ) {
+			if ( preg_match( '/\p{Lu}/u', $topic ) ) {
+				$tail = ' in ' . $topic;
+			} elseif ( count( self::words( $topic ) ) <= 3 ) {
+				$x = 'the ' . $topic . ' ' . (string) preg_replace( '/^the\s+/i', '', $x );
+			}
+		}
+		$q = $wh . ' ' . $aux . ' ' . $x . ( '' !== $how ? ' ' . strtolower( $how ) : '' ) . ( '' !== $main ? ' ' . $main : '' ) . ( '' !== $rest ? ' ' . $tidy( $rest ) : '' ) . $tail . '?';
+		return str_word_count( $q ) >= 3 ? self::resolve( self::tidy( $q ), $topic ) : '';
+	}
+
+	/**
 	 * Does a sentence say what something is ("Uptime is the share of time…",
 	 * "An off-site backup is a copy…")?
 	 *
@@ -1127,10 +1231,15 @@ final class DFSEO_AI_Lang {
 	 * @param string $thing    What it should define.
 	 * @return bool
 	 */
+	/** Words after "is" that say where or how something is, not what it is. */
+	const NOT_WHAT = array( 'in', 'on', 'at', 'out', 'now', 'also', 'still', 'currently', 'already', 'not', 'no', 'available', 'live', 'here', 'there', 'back', 'ready', 'open', 'built', 'included', 'listed', 'part', 'up', 'down', 'off', 'over', 'done', 'gone', 'coming', 'going', 'getting', 'being', 'run', 'running', 'installed', 'active', 'inactive', 'enabled', 'disabled', 'shown', 'set', 'where', 'why', 'how', 'what', 'when', 'just', 'only', 'always', 'never', 'often', 'usually', 'very', 'so', 'too', 'more', 'less', 'much', 'yours', 'mine', 'ours', 'theirs', 'worth', 'like', 'about', 'from', 'by', 'for', 'with', 'without', 'under', 'behind', 'between', 'inside', 'outside', 'near', 'safe', 'fine', 'easy', 'hard', 'important', 'different', 'better', 'worse', 'best', 'worst', 'right', 'wrong', 'true', 'false' );
+
 	public static function defines( string $sentence, string $thing ): bool {
 		// What it does, said of exactly that thing: "Two-factor
 		// authentication asks for a second proof of who you are".
-		if ( preg_match( '/^(?:(?:a|an|the)\s+)?(.{1,60}?)\s+(\p{L}+s)\s/iu', self::normal( $sentence ), $v ) && 's' === self::verb_form( $v[2] )[1] && self::is_plain_verb( $v[2] ) ) {
+		// ("DadsFam Splash shows a welcome popup…": "shows" is a verb here, though
+		// "show" can be a noun too.)
+		if ( preg_match( '/^(?:(?:a|an|the)\s+)?(.{1,60}?)\s+(\p{L}+s)\s/iu', self::normal( $sentence ), $v ) && 's' === self::verb_form( $v[2] )[1] ) {
 			$have = array_values( array_unique( self::stems_of( $v[1] ) ) );
 			$need = array_values( array_unique( self::stems_of( $thing ) ) );
 			sort( $have );
@@ -1139,7 +1248,12 @@ final class DFSEO_AI_Lang {
 				return true;
 			}
 		}
-		if ( ! preg_match( '/^(?:(?:a|an|the)\s+)?(.{1,60}?)\s+(?:is|are|means|refers to|stands for)\s/iu', self::normal( $sentence ), $m ) ) {
+		if ( ! preg_match( '/^(?:(?:a|an|the)\s+)?(.{1,60}?)\s+(?:is|are|means|refers to|stands for)\s+(\S+)/iu', self::normal( $sentence ), $m ) ) {
+			return false;
+		}
+		// Where it is or how it is doing, not what it is: "DadsFam Cache is
+		// in the official plugin directory", "… is now part of …" (2.17.1).
+		if ( in_array( strtolower( (string) $m[2] ), self::NOT_WHAT, true ) ) {
 			return false;
 		}
 		$words = self::words( $m[1] );
@@ -1171,6 +1285,10 @@ final class DFSEO_AI_Lang {
 		$out   = array();
 		$parts = preg_split( '/(\s+)/u', trim( $phrase ), -1, PREG_SPLIT_DELIM_CAPTURE );
 		$i     = 0;
+		// A name of several words, written that way in the middle of the
+		// page's own sentences, keeps every capital: "DadsFam Login Security",
+		// not "DadsFam login Security" (2.17.1).
+		$keep = '' !== $context ? self::names_in( trim( $phrase ), $context ) : array();
 		foreach ( (array) $parts as $part ) {
 			if ( '' === trim( (string) $part ) ) {
 				$out[] = $part;
@@ -1180,7 +1298,7 @@ final class DFSEO_AI_Lang {
 			$core  = trim( $word, ".,:;!?()\"'" );
 			$rest  = function_exists( 'mb_substr' ) ? (string) mb_substr( $core, 1, null, 'UTF-8' ) : (string) substr( $core, 1 );
 			$inner = preg_match( '/\p{Ll}\p{Lu}/u', $core ) && ( function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $core, 'UTF-8' ) : strtoupper( $core ) ) !== $core;
-			if ( self::is_acronym( $core ) || self::is_name( $core, $context ) || $inner ) {
+			if ( isset( $keep[ $i ] ) || self::is_acronym( $core ) || self::is_name( $core, $context ) || $inner ) {
 				$out[] = $word; // "SEO", "Cape", "WordPress" (a capital inside), never a SHOUTED word.
 			} else {
 				$word  = function_exists( 'mb_strtolower' ) ? mb_strtolower( $word, 'UTF-8' ) : strtolower( $word );
@@ -1189,6 +1307,95 @@ final class DFSEO_AI_Lang {
 			++$i;
 		}
 		return implode( '', $out );
+	}
+
+	/**
+	 * Which words of a phrase belong to a name of two words or more that the
+	 * context writes with its capitals in the middle of a sentence.
+	 *
+	 * @param string $phrase  Phrase.
+	 * @param string $context Text.
+	 * @return array<int,bool> Word index => true.
+	 */
+	private static function names_in( string $phrase, string $context ): array {
+		// Only the context's real sentences: a title or a heading written In
+		// Title Case says nothing about which words are names.
+		static $prose = array();
+		$ck = md5( $context );
+		if ( ! isset( $prose[ $ck ] ) ) {
+			if ( count( $prose ) > 30 ) {
+				$prose = array();
+			}
+			$keep = array();
+			foreach ( preg_split( '/\n+/u', $context ) as $line ) {
+				$line = trim( (string) $line );
+				if ( str_word_count( $line ) < 6 ) {
+					continue;
+				}
+				$caps = 0;
+				$long = 0;
+				if ( preg_match_all( '/(?<![\p{L}\p{N}])\p{L}[\p{L}\'\x{2019}-]*/u', $line, $lw ) ) {
+					foreach ( $lw[0] as $w ) {
+						if ( in_array( strtolower( $w ), array( 'a', 'an', 'the', 'of', 'in', 'on', 'or', 'and', 'to', 'for', 'at', 'by', 'with', 'vs', 'is' ), true ) ) {
+							continue;
+						}
+						++$long;
+						$caps += preg_match( '/^\p{Lu}/u', $w ) ? 1 : 0;
+					}
+				}
+				if ( $long >= 3 && $caps / $long >= 0.6 ) {
+					continue; // A title or a heading In Title Case.
+				}
+				$keep[] = $line;
+			}
+			$prose[ $ck ] = implode( "\n", $keep );
+		}
+		$context = $prose[ $ck ];
+		if ( '' === $context ) {
+			return array();
+		}
+		$words = preg_split( '/\s+/u', $phrase );
+		$n     = count( (array) $words );
+		$cores = array();
+		foreach ( (array) $words as $k => $w ) {
+			$cores[ $k ] = trim( (string) $w, ".,:;!?()\"'" );
+		}
+		$keep = array();
+		for ( $a = 0; $a < $n; $a++ ) {
+			if ( ! preg_match( '/^\p{Lu}/u', $cores[ $a ] ) ) {
+				continue;
+			}
+			$b = $a;
+			while ( $b + 1 < $n && preg_match( '/^[\p{Lu}\p{N}]/u', $cores[ $b + 1 ] ) ) {
+				++$b;
+			}
+			for ( $end = $b; $end > $a; $end-- ) {
+				$run = implode( ' ', array_slice( $cores, $a, $end - $a + 1 ) );
+				if ( preg_match( '/(?<=[\p{Ll}\p{N},;]\s)' . preg_quote( $run, '/' ) . '(?![\p{L}\p{N}])/u', $context ) ) {
+					for ( $k = $a; $k <= $end; $k++ ) {
+						$keep[ $k ] = true;
+					}
+					$a = $end;
+					break;
+				}
+			}
+		}
+		return $keep;
+	}
+
+	/**
+	 * Is a word an adverb ("actually", "quickly", "automatically")? Words
+	 * like "monthly", "family" or "early" are not.
+	 *
+	 * @param string $w Word.
+	 * @return bool
+	 */
+	public static function is_adverb( string $w ): bool {
+		$w = strtolower( trim( $w ) );
+		if ( in_array( $w, array( 'actually', 'really', 'simply', 'quickly', 'easily', 'finally', 'usually', 'already', 'nearly', 'mostly', 'mainly', 'fully', 'truly', 'highly', 'slightly', 'rarely', 'barely', 'hardly', 'merely', 'largely', 'partly', 'quietly', 'properly', 'directly', 'exactly', 'entirely', 'clearly', 'freely', 'safely', 'securely', 'likely', 'only', 'even', 'just', 'very', 'quite', 'rather', 'almost', 'always', 'never', 'often', 'sometimes', 'still', 'also', 'too', 'instead', 'anyway', 'yet', 'again', 'perhaps', 'maybe', 'probably', 'definitely', 'certainly', 'honestly', 'genuinely', 'literally', 'basically', 'seriously', 'obviously', 'apparently', 'eventually', 'currently', 'recently', 'previously', 'originally', 'officially', 'specifically', 'separately', 'manually', 'automatically', 'instantly', 'immediately', 'constantly', 'typically', 'normally', 'slowly', 'regularly', 'completely', 'totally', 'absolutely', 'especially', 'particularly' ), true ) ) {
+			return true;
+		}
+		return strlen( $w ) > 5 && (bool) preg_match( '/(?:ally|ously|ively|ently|antly|ably|ibly|fully|lessly|edly|ingly|arily|ately|ctly)$/', $w ) && ! in_array( $w, array( 'ally', 'rally', 'tally', 'bully', 'gully', 'reply', 'supply', 'assembly', 'anomaly', 'italy', 'family' ), true );
 	}
 
 	/**
@@ -1299,7 +1506,13 @@ final class DFSEO_AI_Lang {
 		$plural = self::is_plural( $x );
 		$is     = $plural ? 'are' : 'is';
 		$does   = $plural ? 'do' : 'does';
-		$in     = '' !== $place ? ' in ' . $place : '';
+		$in     = '' !== $place && false === stripos( $x, (string) preg_replace( '/^the\s+/i', '', $place ) ) ? ' in ' . $place : '';
+		if ( 'commercial' === $kind ) {
+			// "best web hosting companies": what is asked about is the companies.
+			$x      = (string) preg_replace( '/^(?:the\s+)?(?:\d+\s+)?(?:best|top|cheapest)\s+(?:\d+\s+)?/i', '', $x );
+			$plural = self::is_plural( $x );
+			$does   = $plural ? 'do' : 'does';
+		}
 		switch ( $kind ) {
 			case 'task':
 				$q = array(
@@ -1315,6 +1528,19 @@ final class DFSEO_AI_Lang {
 					'How do you choose ' . self::with_article( $x ) . $in . '?',
 					'What should you look for in ' . self::with_article( $x ) . '?',
 					( $plural ? 'Are ' : 'Is ' ) . $x . ' worth it?',
+				);
+				break;
+			case 'roundup':
+				// "best braai spots in Durbanville": the best ones, and how to
+				// choose one (2.17.1).
+				$one  = (string) preg_replace( '/^(?:the\s+)?(?:\d+\s+)?(?:best|top|greatest|favourite|favorite)\s+(?:\d+\s+)?/i', '', $x );
+				$core = (string) preg_split( '/\s+(?=(?:in|for|of|on|near|at|around|under)\s)/i', $one, 2 )[0];
+				$tail = trim( (string) mb_substr( $one, mb_strlen( $core ) ) );
+				$sing = self::is_plural( $core ) ? trim( (string) preg_replace( '/(\S+)$/u', self::singular( (string) preg_replace( '/^.*\s/u', '', $core ) ), $core ) ) : $core;
+				$q    = array(
+					'What ' . $is . ' the ' . preg_replace( '/^the\s+/i', '', $x ) . '?',
+					'How do you choose ' . self::with_article( $sing ) . ( '' !== $tail ? ' ' . $tail : '' ) . '?',
+					'What makes ' . self::with_article( $sing ) . ' worth it?',
 				);
 				break;
 			case 'compare':
@@ -1429,7 +1655,9 @@ final class DFSEO_AI_Lang {
 	 * @return string
 	 */
 	public static function task_of( string $title, string $context = '' ): string {
-		$t = self::normal( $title );
+		// "(The Easy Way)", "[SOLVED]" say how the page sells itself, not
+		// the task (2.17.1).
+		$t = trim( (string) preg_replace( '/\s*[(\[][^)\]]*[)\]]/u', '', self::normal( $title ) ) );
 		// "Restoring a WordPress Backup Step by Step", "Moving Your Website
 		// to a New Host": an "-ing" verb and what it is done to.
 		if ( preg_match( '/^(\p{L}+ing)\s+((?:a|an|the|your|my|our)\s+.+?)(?:\s+step[\s-]by[\s-]step)?(?:\s*[:?|(\x{2013}\x{2014}-]\s.*)?\??$/iu', $t, $m ) ) {
@@ -1974,14 +2202,24 @@ final class DFSEO_AI_Lang {
 		if ( '' === $np || self::is_plural( $np ) || preg_match( '/^(a|an|the|your|my|our|their|this|that)\s/i', $np ) ) {
 			return $np;
 		}
-		$words = self::words( $np );
+		// The thing itself is what comes before "for", "of" or "to": "SEO
+		// for WooCommerce stores" is SEO, with no "an" (2.17.1).
+		$core  = (string) preg_split( '/\s+(?:for|of|in|on|to|with|from|about|without|vs\.?|versus|at|by)\s+/iu', $np, 2 )[0];
+		$words = self::words( '' !== trim( $core ) ? $core : $np );
 		$head  = (string) end( $words );
 		$names = 0;
-		foreach ( (array) preg_split( '/\s+/u', $np ) as $part ) {
+		$big   = 0;
+		foreach ( (array) preg_split( '/\s+/u', '' !== trim( $core ) && $core !== $np && preg_match( '/^\p{Lu}/u', $np ) ? $np : $core ) as $part ) {
+			// A name keeps its small joining words: "Sonnet 5.5 for WordPress"
+			// is a name, so no "a" (2.17.1).
+			if ( preg_match( '/^(?:of|for|and|in|on|to|with|the|a|an|de|van|von|du|la|le)$/u', (string) $part ) ) {
+				continue;
+			}
+			++$big;
 			$names += preg_match( '/^[\p{Lu}\p{N}]/u', (string) $part ) ? 1 : 0;
 		}
 		// Business email, load shedding, Google Drive: no "a" or "an".
-		if ( in_array( $head, self::UNCOUNTED, true ) || preg_match( '/ing$/', $head ) || count( $words ) === $names ) {
+		if ( in_array( $head, self::UNCOUNTED, true ) || preg_match( '/ing$/', $head ) || ( $big > 0 && $big === $names ) ) {
 			return $np;
 		}
 		return self::article( $np ) . $np;
@@ -1999,7 +2237,8 @@ final class DFSEO_AI_Lang {
 		if ( '' === $topic ) {
 			return $q;
 		}
-		$plural = self::is_plural( $topic );
+		// A name is one thing, even when it ends in "s" ("DadsFam Backups").
+		$plural = self::is_plural( $topic ) && ! preg_match( '/^(?:[\p{Lu}\p{N}][^\s]*\s*)+$/u', trim( $topic ) );
 		$np     = self::with_article( $topic );
 		$bare   = (string) preg_replace( '/^(?:a|an)\s+/i', '', $np );
 		$map    = $plural
@@ -2009,10 +2248,10 @@ final class DFSEO_AI_Lang {
 				'/\bthey\b/i'                            => $bare,
 			)
 			: array(
-				'/\b(does|is|can|should|will|did)\s+it\b/i' => '$1 ' . $np,
+				'/\b(does|is|can|should|will|did)\s+it\b(?!\s+(?:safe|possible|worth|hard|easy|necessary|legal|true|okay|ok|better|best|important|normal|wise|smart|risky|too|really|actually|still|a\s+good\s+idea|time)\b)/i' => '$1 ' . $np,
 				'/\bneed\s+(?:one|it)\b/i'               => 'need ' . $np,
 				'/\b(get|buy|use|choose|have)\s+one\b/i' => '$1 ' . $np,
-				'/\b(use|get|buy|choose|install|enable|set up|turn on|switch on|renew)\s+it\b/i' => '$1 ' . $bare,
+				'/\b(use|get|buy|choose|install|enable|set up|turn on|switch on|renew|download|update|try|find)\s+it\b/i' => '$1 ' . $bare,
 				'/\bcost\s+of\s+it\b/i'                  => 'cost of ' . $np,
 			);
 		foreach ( $map as $re => $to ) {
@@ -2072,7 +2311,10 @@ final class DFSEO_AI_Lang {
 		$t = ' ' . strtolower( self::normal( $text ) ) . ' ';
 		switch ( $aspect ) {
 			case 'cost':
-				return (bool) preg_match( '/(?:\br|zar|\$|€|£|us\$)\s?\d|\b\d+[\d,.]*\s?(?:rand|dollars?|euros?|pounds?)\b|\bfree\b|\bno (?:extra )?(?:cost|charge)\b|\bincluded\b|\bcosts? (?:about|around|from|between|less|more|nothing)\b/u', $t );
+				// "Free" as a price ("it is free", "a free SSL certificate"), not
+				// as the name of a tier ("the free version is on WordPress.org")
+				// (2.17.1).
+				return (bool) preg_match( '/(?:\br|zar|\$|€|£|us\$)\s?\d|\b\d+[\d,.]*\s?(?:rand|dollars?|euros?|pounds?)\b|\bfree\b(?!\s+(?:version|versions|plugin|plugins|plan|plans|tier|tiers|trial|trials|edition|editions|download|downloads|account|accounts|one|ones|side|part|parts)\b)|\bno (?:extra )?(?:cost|charge)\b|\bincluded\b|\bcosts? (?:about|around|from|between|less|more|nothing)\b/u', $t );
 			case 'time':
 				$n = '(?:\d+|a few|a couple of|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|eighteen|twenty|thirty|sixty|several|half an?)';
 				return (bool) preg_match( '/\b(?:takes?|took|taking|lasts?|within|in(?:\s+(?:about|under|less than|just))?)\s+(?:about\s+|around\s+|roughly\s+|under\s+|less than\s+|up to\s+|only\s+|just\s+)?' . $n . '(?:\s*(?:to|-|–|or)\s*' . $n . ')?\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b|\b(?:instantly|immediately|same day|overnight)\b/u', $t );
@@ -2306,7 +2548,11 @@ final class DFSEO_AI_Lang {
 			return $sentence;
 		}
 		if ( preg_match( '/^(.{40,}?),\s+which\s+(.{20,})$/u', $sentence, $m ) ) {
-			return rtrim( $m[1], ' ,' ) . '. This ' . $m[2];
+			// "…thirty copies, which are stored…" is "These are stored", never
+			// "This are" (2.17.1).
+			$next = strtolower( (string) strtok( $m[2], ' ' ) );
+			$many = in_array( $next, array( 'are', 'were', 'have', 'do', "don't", "aren't", "weren't", "haven't" ), true ) || 'base' === self::verb_form( $next )[1];
+			return rtrim( $m[1], ' ,' ) . ( $many ? '. These ' : '. This ' ) . $m[2];
 		}
 		if ( preg_match( '/^(.{40,}?);\s+(.{20,})$/u', $sentence, $m ) ) {
 			return rtrim( $m[1] ) . '. ' . self::upper_first( $m[2] );
@@ -2333,6 +2579,63 @@ final class DFSEO_AI_Lang {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Could a sentence stop here, before a comma or a dash, and still say
+	 * something whole (2.17.1)? Not on a small word ("… and the"), not
+	 * without a verb, and not between two describing words: "to fix a
+	 * critical, unauthenticated flaw" cannot stop at "critical".
+	 *
+	 * @param string $clause The words before the comma or dash.
+	 * @param string $next   The words after it.
+	 * @return bool
+	 */
+	public static function clause_ends( string $clause, string $next = '' ): bool {
+		$w = self::words( $clause );
+		if ( ! $w ) {
+			return false;
+		}
+		$last = (string) end( $w );
+		// A name doing something ("DadsFam Anti-Spam blocks spam…",
+		// "WordPress hands your mail…") has its verb, even one the short
+		// list does not know.
+		$named = (bool) preg_match( '/^(?:\p{Lu}[\p{L}\p{N}\-.]*\s+){1,4}(\p{Ll}+s)\s/u', trim( $clause ), $nv ) && 's' === self::verb_form( $nv[1] )[1];
+		if ( self::is_closed( $last ) || ( ! $named && ! self::has_verb( $clause ) ) ) {
+			return false;
+		}
+		// A clause that hangs on another one ("When there's a new plugin",
+		// "Since we are a small business", "For anyone using Opus 5.5") never
+		// stands on its own.
+		if ( preg_match( '/^(?:when|whenever|if|since|because|as|although|though|while|whilst|unless|until|till|after|before|once|whereas|whether|for|even|so\s+that|in\s+case|provided|now\s+that|given\s+that|rather\s+than|by|with|without|which|who|where)\b/i', trim( $clause ) ) ) {
+			return false;
+		}
+		$n = self::words( $next );
+		return ! ( $n && self::describes( $last ) && self::describes( (string) $n[0], true ) );
+	}
+
+	/**
+	 * Does a word describe a thing, the way "critical", "fast" and
+	 * "reliable" do? By the word list and the usual endings; an "-ed" or
+	 * "-ing" form counts only after a comma, where it stands before a noun
+	 * ("a long, winding road") (2.17.1).
+	 *
+	 * @param string $w     Word.
+	 * @param bool   $after The word right after a comma.
+	 * @return bool
+	 */
+	public static function describes( string $w, bool $after = false ): bool {
+		$w = strtolower( $w );
+		if ( isset( self::lexicon( 'ADJ' )[ $w ] ) ) {
+			return true;
+		}
+		if ( strlen( $w ) < 5 || self::is_closed( $w ) ) {
+			return false;
+		}
+		if ( preg_match( '/(?:al|ic|ive|ous|ful|less|able|ible|ary|ant|ent|ish)$/', $w ) ) {
+			return true;
+		}
+		return $after && (bool) preg_match( '/^[a-z]+(?:ed|ing)$/', $w );
 	}
 
 	/**

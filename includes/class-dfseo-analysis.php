@@ -1649,6 +1649,11 @@ class DFSEO_Analysis {
 		$html = str_replace( array( '<', '>' ), array( ' <', '> ' ), $html );
 		$text = wp_strip_all_tags( $html );
 		$text = (string) preg_replace( '/[ \\t]+/u', ' ', $text );
+		// A link or bold word just before a full stop or comma left a space
+		// in front of it ("as <a>DadsFam SEO</a>." read "as DadsFam SEO .")
+		// (2.17.1). A dot that starts a word (".deb") keeps its space.
+		$text = (string) preg_replace( '/ ([.,;:!?](?=[\s"\'\x{2019}\x{201D})\]]|$)|[)\]}])/u', '$1', $text );
+		$text = (string) preg_replace( '/([(\[{]) /u', '$1', $text );
 		$text = (string) preg_replace( '/ ?\n ?/u', "\n", $text );
 		$text = (string) preg_replace( '/\n{3,}/u', "\n\n", $text );
 

@@ -34,6 +34,33 @@ final class DFSEO_AI_Writer {
 	/** Longest meta description Google shows in full on a phone, in characters. */
 	const DESC_MAX = 160;
 
+	/**
+	 * Names written one way only, for what people type in small letters
+	 * (2.17.1). Never a name that is also an everyday word ("Edge", "Word",
+	 * "Slack", "Apple", "Stripe", "VAT").
+	 */
+	const KNOWN_NAMES = array( 'Google Search Console', 'Google Analytics', 'Google Drive', 'Google Ads', 'Google Maps', 'Google Business Profile', 'Search Console', 'Microsoft Edge', 'Microsoft Teams', 'REST API', 'WP-CLI', 'WordPress', 'WooCommerce', 'Gutenberg', 'Elementor', 'Yoast', 'Jetpack', 'Akismet', 'Wordfence', 'UpdraftPlus', 'Google', 'Gmail', 'YouTube', 'Facebook', 'Instagram', 'LinkedIn', 'TikTok', 'WhatsApp', 'PayPal', 'PayFast', 'Shopify', 'Mailchimp', 'Cloudflare', 'cPanel', 'Plesk', 'DirectAdmin', 'LiteSpeed', 'Nginx', 'MySQL', 'MariaDB', 'PostgreSQL', 'PHP', 'JavaScript', 'jQuery', 'TypeScript', 'HTML', 'CSS', 'JSON', 'XML', 'API', 'SMTP', 'IMAP', 'DNS', 'DKIM', 'SPF', 'DMARC', 'SSL', 'TLS', 'HTTPS', 'HTTP', 'CDN', 'VPS', 'SEO', 'AEO', 'FAQ', 'FAQs', 'URL', 'URLs', 'SaaS', 'CRM', 'VPN', 'iPhone', 'iPad', 'iOS', 'macOS', 'MacBook', 'Android', 'Linux', 'Ubuntu', 'Debian', 'CachyOS', 'AnyDesk', 'TeamViewer', 'ChatGPT', 'OpenAI', 'GitHub', 'GitLab', 'Hostinger', 'Bluehost', 'GoDaddy', 'SiteGround', 'Xneelo', 'Afrihost', 'Takealot', 'POPIA', 'PAIA', 'GDPR', 'SARS', 'eFiling', 'OneDrive', 'Dropbox', 'iCloud', 'HubSpot', 'Zapier', 'Figma', 'AWS', 'DigitalOcean', 'Hetzner', 'Netlify', 'Vercel', 'Kinsta', 'Eskom', 'Vodacom', 'Telkom', 'Samsung', 'Huawei' );
+
+	/**
+	 * Words that turn a sentence round: a cut never leaves off the part
+	 * that starts with one (2.17.1).
+	 */
+	const TURNS = "\\b(?:not|no|none|never|nothing|nobody|neither|nor|but|yet|however|although|though|except|excluding|unless|until|without|instead(?!\\s+of)|only|cannot|whereas|while|apart\\s+from|other\\s+than)\\b|n't\\b";
+
+	/**
+	 * Words that make what follows them whole or exact: "every plugin
+	 * except A, B and C", "you need A, B and C", "most hacks come through
+	 * A, B and C". Leaving an item off would change what is said, so a
+	 * sentence with one is never cut short and never says fewer items
+	 * (2.17.1).
+	 */
+	const QUALIFIES = "\\b(?:if|unless|provided|requires?|required|needs?|needed|must|excludes?|excluded|excluding|not\\s+included|extra|additional|surcharge|pro\\s+(?:version|feature|plan|add-on)|premium|paid|beta|coming|soon|later|weekdays?|office\\s+hours|business\\s+hours|for\\s+sites?\\s+(?:under|over|with)|up\\s+to|at\\s+most|limited|subject\\s+to|while\\s+stocks?\\s+lasts?|valid|expires?|ends?|selected|eligible|qualifying|terms|conditions|(?:is|are)\\s+(?:only\\s+)?for)\\b";
+
+	/** The strongest of them, for cuts inside a sentence: conditions, requirements, exclusions. */
+	const REQUIRES = "\\b(?:if|unless|provided|requires?|required|needs?|needed|must|excludes?|excluded|excluding|not\\s+included)\\b";
+
+	const LIMITS = "\\b(?:only|just|solely|exclusively|except|excluding|unless|until|without|must|need|needs|needed|require|requires|required|requirements?|mandatory|compulsory|necessary|essential|have\\s+to|has\\s+to|both|either|neither|whether|between|all|every|each|most|mostly|mainly|largely|majority|consists?|consisting|comprises?|made\\s+(?:up\\s+)?of|comes?\\s+(?:down\\s+)?to|boils?\\s+down|whole|entire|complete|full\\s+list)\\b";
+
 	/** Question words. */
 	const ASKS = array( 'what', 'how', 'why', 'when', 'where', 'who', 'which', 'can', 'does', 'do', 'is', 'are', 'should', 'will' );
 
@@ -209,6 +236,9 @@ final class DFSEO_AI_Writer {
 			'words'    => str_word_count( $text ),
 			'place'    => self::place(),
 			'utility'  => self::is_utility( $pid ),
+			// Contact, the privacy policy, the terms (2.17.1): pages about the
+			// site, not its subject.
+			'site'     => class_exists( 'DFSEO_Content' ) ? (string) ( DFSEO_Content::site_pages()[ $pid ] ?? '' ) : '',
 			'english'  => $english,
 			// A page that sells a service ("Our divorce lawyers help you…",
 			// "We design fast websites…"): people ask what it costs and how
@@ -283,7 +313,7 @@ final class DFSEO_AI_Writer {
 		$np = '';
 		if ( 'product' === $c['kind'] && ! empty( $c['product']['name'] ) ) {
 			$np = (string) $c['product']['name'];
-		} elseif ( ! $c['utility'] && 'home' !== $c['kind'] ) {
+		} elseif ( ! $c['utility'] && 'home' !== $c['kind'] && '' === $c['site'] && ! preg_match( '/^about\b/i', $c['title'] ) ) {
 			$cands   = array( $c['keyword'] => true );
 			$derived = self::title_keyword( $c['title'] );
 			if ( ! isset( $cands[ $derived ] ) ) {
@@ -300,7 +330,10 @@ final class DFSEO_AI_Writer {
 				$p = trim( (string) preg_replace( '/^(?:(?:what|who)\s+(?:is|are)\s+)?(?:(?:a|an|the)\s+)?/i', '', DFSEO_AI_Lang::normal( (string) $p ) ) );
 				$p = self::plain_topic( $p, $c );
 				$w = DFSEO_AI_Lang::words( $p );
-				if ( ! $w || count( $w ) > 5 || ( 1 === count( $w ) && ! $is_kw && 'recipe' !== $c['kind'] ) || DFSEO_AI_Lang::is_question( $p ) || self::is_task( $w ) || ! DFSEO_AI_Lang::is_thing( $p ) || self::is_place_only( $p, $c ) ) {
+				// The name the title leads with ("DadsFam Live Chat") is a thing
+				// even where the grammar test reads "live" as a verb (2.17.1).
+				$named = strtolower( $p ) === self::title_head( $c ) && ! preg_match( "/\\b(?:not|no|never|without|fix|fixed|error|errors|fails?|failing|broken|won't|can't|doesn't|isn't)\\b/i", $p );
+				if ( ! $w || count( $w ) > 5 || ( 1 === count( $w ) && ! $is_kw && 'recipe' !== $c['kind'] ) || DFSEO_AI_Lang::is_question( $p ) || self::is_task( $w ) || ( ! $named && ! DFSEO_AI_Lang::is_thing( $p ) ) || self::is_place_only( $p, $c ) ) {
 					continue;
 				}
 				$np = self::surface( $p, $c['title'] );
@@ -859,7 +892,7 @@ final class DFSEO_AI_Writer {
 			// A short title leaves most of the line empty: say what the page
 			// gives people, in its own terms (2.17.0).
 			$shown = $style['brand_on'] && '' !== $style['brand'] ? $name . ' ' . $style['sep'] . ' ' . $style['brand'] : $name;
-			if ( $c['english'] && DFSEO_AI_Lang::px( $shown ) < 430 && '' === self::nav_keyword( $c ) && ! in_array( $c['kind'], array( 'product', 'news', 'list' ), true ) ) {
+			if ( $c['english'] && DFSEO_AI_Lang::px( $shown ) < 430 && '' === self::nav_keyword( $c ) && '' === $c['site'] && ! in_array( $c['kind'], array( 'product', 'news', 'list' ), true ) ) {
 				foreach ( self::fuller_titles( $post, $c, $name ) as $f ) {
 					$add( $f[0], $f[1], $f[2], $f[3] );
 				}
@@ -1174,6 +1207,22 @@ final class DFSEO_AI_Writer {
 		if ( preg_match( '/^(?:what|why|how|when|where|who|which)\b/i', $core ) || ! DFSEO_AI_Lang::uses( $core, $topic ) || count( DFSEO_AI_Lang::stems_of( $core ) ) > count( DFSEO_AI_Lang::stems_of( $topic ) ) + 3 ) {
 			return $out;
 		}
+		// The title names it in the plural and the page in the singular
+		// ("Off-site Backups" and "an off-site backup"): "Where to Keep It"
+		// would not fit the title, so no clause says "it" or "they" (2.17.1).
+		if ( DFSEO_AI_Lang::is_plural( $core ) !== DFSEO_AI_Lang::is_plural( $topic ) ) {
+			$parts = array_values(
+				array_filter(
+					$parts,
+					static function ( $p ) {
+						return ! preg_match( '/\b(?:it|its|they|them|their|one)\b/i', (string) $p['text'] );
+					}
+				)
+			);
+			if ( ! $parts ) {
+				return $out;
+			}
+		}
 		// A list the page is built around ("The basics that stop most
 		// attacks", five of them) is the best summary: "5 Basics That Stop
 		// Most Attacks".
@@ -1365,8 +1414,16 @@ final class DFSEO_AI_Writer {
 		$core    = trim( (string) preg_replace( '/^(\p{L}+ing(?:\s+(?:up|out|in|on|off))?)(?:\s*,\s*\p{L}+ing(?:\s+(?:up|out|in|on|off))?)*,?\s+(?:and|&)\s+\p{L}+ing(?:\s+(?:up|out|in|on|off))?\s+/iu', '$1 ', $core ) );
 		$no_year = trim( (string) preg_replace( '/\s*(?:\(|\b(?:in|for)\s+)?(?:19|20)\d{2}\)?$/', '', $core ) );
 		$no_for  = trim( (string) preg_replace( '/\s+for\s+[^:]+$/iu', '', $no_year ) );
+		// The name before the colon, on its own ("Sonnet 5.5 for WordPress"),
+		// when what follows cannot be cut and still say something (2.17.1).
+		$head    = preg_match( '/^(.{12,}?)\s*:\s+\S/u', $no_year, $hm ) && str_word_count( $hm[1] ) >= 3 ? trim( $hm[1] ) : '';
 		$out     = array();
-		foreach ( array( $no_year, $no_for ) as $c ) {
+		foreach ( array( $no_year, $no_for, $head ) as $c ) {
+			// A subtitle cut to one or two words ("…: What Changes") says less
+			// than none at all.
+			if ( preg_match( '/:\s*([^:]+)$/u', $c, $sm ) && str_word_count( $sm[1] ) <= 2 ) {
+				continue;
+			}
 			if ( '' !== $c && $c !== $t && str_word_count( $c ) >= 2 && DFSEO_AI_Lang::px( $c ) <= DFSEO_AI_Lang::TITLE_PX ) {
 				$out[] = DFSEO_AI_Lang::upper_first( $c );
 			}
@@ -1613,13 +1670,47 @@ final class DFSEO_AI_Writer {
 		$add     = static function ( string $text, string $source, int $pos ) use ( &$cands ) {
 			$text = trim( $text );
 			$len  = DFSEO_AI_Lang::len( $text );
-			if ( $len < 70 || $len > self::DESC_MAX || isset( $cands[ $text ] ) ) {
+			// Your own summary may be short ("WordPress 7.1.1 landed on 17
+			// September 2026 with 11 security fixes.") (2.17.1).
+			if ( $len < ( 0 === strpos( $source, 'excerpt' ) ? 50 : 70 ) || $len > self::DESC_MAX || isset( $cands[ $text ] ) ) {
 				return;
 			}
 			$cands[ $text ] = array( $text, $source, $pos );
 		};
 		if ( '' !== $excerpt && ! $product ) {
 			$add( self::clean_sentence( $excerpt ), 'excerpt', 0 );
+			// Its first sentences, as many as fit: "DadsFam Backups is a free
+			// WordPress backup plugin built to finish on big sites." without
+			// "Here is what the free version does…", which says nothing in a
+			// search result (2.17.1).
+			// When what is left out limits what is kept ("…Big WooCommerce
+			// shops need the PRO version."), it is a cut like any other.
+			$lead = '';
+			$all  = DFSEO_AI_Lang::sentences( $excerpt, 1 );
+			$nall = count( $all );
+			foreach ( $all as $ei => $es ) {
+				if ( DFSEO_AI_Lang::len( trim( $lead . ' ' . $es ) ) > self::DESC_MAX ) {
+					break;
+				}
+				$lead = trim( $lead . ' ' . $es );
+				$rest = implode( ' ', array_slice( $all, $ei + 1 ) );
+				$add( self::clean_sentence( $lead ), $ei + 1 >= $nall || ! preg_match( '/' . self::TURNS . '|' . self::REQUIRES . '|' . self::QUALIFIES . '/iu', $rest ) ? 'excerpt' : 'excerpt_cut', 0 );
+			}
+			// An excerpt too long for Google: the whole of it with the filler
+			// taken out (2.17.1).
+			if ( DFSEO_AI_Lang::len( $excerpt ) > self::DESC_MAX ) {
+				$add( self::clean_sentence( self::tighten( $excerpt ) ), 'excerpt_cut', 0 );
+				// Its first sentence alone too long ("DadsFam SMTP replaces
+				// WordPress's unreliable mail() with a proper authenticated SMTP
+				// connection, so contact form notifications…"): that sentence
+				// with its aside, a tail that only adds, or its last list
+				// items left out (2.17.1).
+				$es1 = (string) ( $all[0] ?? '' );
+				if ( DFSEO_AI_Lang::len( $es1 ) > self::DESC_MAX ) {
+					$add( self::clean_sentence( self::fit( $es1, self::DESC_MAX ) ), 'excerpt_cut', 0 );
+					$add( self::clean_sentence( self::trim_list( $es1, self::DESC_MAX ) ), 'excerpt_cut', 0 );
+				}
+			}
 		}
 		// A product's short description and bullet points may be written
 		// without full stops; anything else is described by real sentences.
@@ -1638,7 +1729,7 @@ final class DFSEO_AI_Writer {
 		foreach ( $source as $s ) {
 			$raw = $s;
 			$s   = self::clean_sentence( $s );
-			if ( '' !== $s && ! self::weak_opening( $s ) && str_word_count( $s ) >= 5 ) {
+			if ( '' !== $s && ! self::weak_opening( $s ) && str_word_count( $s ) >= 5 && ( $product || ! self::is_furniture( $raw, $c ) ) ) {
 				$sents[]  = $s;
 				$blocks[] = $block_of[ $raw ] ?? -1;
 			}
@@ -1654,6 +1745,10 @@ final class DFSEO_AI_Writer {
 			if ( $tight !== $s ) {
 				$add( $tight, 'tight', $i );
 			}
+			if ( DFSEO_AI_Lang::len( $s ) > self::DESC_MAX ) {
+				$add( self::fit( $s, self::DESC_MAX ), 'tight', $i );
+				$add( self::trim_list( $s, self::DESC_MAX ), 'tight', $i );
+			}
 			if ( $i + 1 < $count && ( $blocks[ $i ] === $blocks[ $i + 1 ] || -1 === $blocks[ $i ] || -1 === $blocks[ $i + 1 ] ) ) {
 				$first = $product && ! preg_match( '/[.!?]$/', $s ) ? $s . '.' : $s;
 				$pair  = $first . ' ' . $sents[ $i + 1 ];
@@ -1661,42 +1756,110 @@ final class DFSEO_AI_Writer {
 				if ( DFSEO_AI_Lang::len( $pair ) <= self::DESC_MAX ) {
 					$add( $pair, 'pair', $i );
 				} elseif ( DFSEO_AI_Lang::len( $snug ) <= self::DESC_MAX ) {
-					$add( $snug, 'pair', $i ); // A few filler words out, and the two fit.
+					$add( $snug, 'tight', $i ); // A few filler words out, and the two fit.
 				} else {
 					// The second sentence cut to its first clause, when that
-					// still says something.
+					// still says something. No longer word for word, so never
+					// applied without you (2.17.1).
 					$room = self::DESC_MAX - DFSEO_AI_Lang::len( $first ) - 1;
 					$next = self::shorten( $sents[ $i + 1 ], $room );
 					if ( '' !== $next ) {
-						$add( $first . ' ' . $next, 'pair', $i );
+						$add( $first . ' ' . $next, 'tight', $i );
 					}
 				}
 			}
 		}
-		// A product: what it is, then the facts that sell it.
+		// What the page says its subject is, wherever on the page it says it
+		// ("DadsFam Splash shows a clean, mobile-first welcome popup…"): the
+		// line a search result needs most (2.17.1).
+		$np = $c['english'] && ! $product ? self::topic_np( $c ) : '';
+		if ( '' !== $np ) {
+			$def = self::best_answer( 'What ' . ( DFSEO_AI_Lang::is_plural( $np ) ? 'are ' : 'is ' ) . $np . '?', $c );
+			$lead = $def && 'definition' === $def['from'] ? (string) ( DFSEO_AI_Lang::sentences( (string) $def['text'], 1 )[0] ?? '' ) : '';
+			if ( '' !== $lead && ! self::is_furniture( $lead, $c ) ) {
+				// Word for word it is the page's definition; cut to fit, it is
+				// a sentence with the wordy bits out, offered for you to check.
+				$add( $lead, 'definition', 0 );
+				$add( self::fit( $lead, self::DESC_MAX ), DFSEO_AI_Lang::len( $lead ) > self::DESC_MAX ? 'tight' : 'definition', 0 );
+				$add( self::trim_list( $lead, self::DESC_MAX ), 'tight', 0 );
+				$pair = trim( (string) $def['text'] );
+				if ( $pair !== $lead ) {
+					$add( $pair, 'definition', 0 );
+					$add( self::fit( $pair, self::DESC_MAX ), DFSEO_AI_Lang::len( $pair ) > self::DESC_MAX ? 'tight' : 'definition', 0 );
+				}
+			}
+		}
+		// A product: what it is, then the facts that sell it. Never its
+		// price: a description is not updated when the price or a sale
+		// changes, and Google shows the live price from the product's
+		// schema anyway (2.17.1).
 		if ( $product && ! empty( $c['product']['name'] ) ) {
 			$p     = $c['product'];
 			$facts = array();
-			if ( '' !== $p['price'] && ! $p['variable'] ) {
-				/* translators: %s: price. */
-				$facts[] = sprintf( __( 'only %s', 'dadsfam-seo' ), $p['price'] );
-			}
+			$lines = DFSEO_AI_Lang::sentences( (string) $c['text'], 2 );
+			// An offer for a while ("Free delivery this weekend only", "… in
+			// November") or a limit ("No free returns on opened items") is no
+			// fact that sells it (2.17.1).
+			$months = 'january|february|march|april|may|june|july|august|september|october|november|december';
+			$days   = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
+			$passes = '/\b(?:not|never|cannot|unavailable|excluded|excludes|excluding|except|exceptions?|today|tonight|tomorrow|weekends?|limited|soon|special|offers?|promo|promotions?|deals?|sale|holidays?|festive|christmas|easter|' . $months . '|' . $days . ')\b|n\'t\b|\bno\s+(?:free|returns?|refunds?|delivery|shipping|exchanges?|warranty|guarantee)\b|\b(?:this|next)\s+(?:week|month|season|year)\b|\bcoming\s+back\b/iu';
 			foreach ( $c['facts'] as $f ) {
-				if ( preg_match( '/delivery|warranty|guarantee|shipping|returns|24\/7/i', $f ) ) {
-					$facts[] = $f;
+				if ( ! preg_match( '/delivery|warranty|guarantee|shipping|returns|24\/7/i', $f ) || preg_match( '/\d[\d\s,.]*\s*(?:%|off\b)|\bsale\b|\buntil\b|\bends?\b/i', $f ) ) {
+					continue;
+				}
+				// "Free delivery on orders over R500 in Cape Town only" is never
+				// just "Free delivery" (2.17.1): the whole sentence, when short,
+				// or nothing.
+				$whole = '';
+				foreach ( $lines as $ln ) {
+					if ( false !== stripos( $ln, $f ) ) {
+						$whole = rtrim( trim( $ln ), '.!' );
+						break;
+					}
+				}
+				if ( '' !== $whole && DFSEO_Analysis::normalise_text( $whole ) !== DFSEO_Analysis::normalise_text( $f ) ) {
+					if ( DFSEO_AI_Lang::len( $whole ) > 70 || preg_match( '/[,;]/', $whole ) ) {
+						continue;
+					}
+					$f = $whole;
+				}
+				if ( preg_match( $passes, $f ) || '' !== self::goes_stale( $f ) ) {
+					continue;
+				}
+				$facts[] = rtrim( trim( $f ), '.!' );
+			}
+			// What it is, said without a price or an offer that ends ("…now
+			// only R3,999 instead of R4,299 while stock lasts.") (2.17.1).
+			$lead = '';
+			foreach ( array_merge( '' !== $p['short'] ? array( self::first_sentence( $p['short'] ) ) : array(), $sents ) as $ls ) {
+				if ( '' !== trim( $ls ) && '' === self::goes_stale( $ls ) ) {
+					$lead = $ls;
+					break;
 				}
 			}
-			$lead = '' !== $p['short'] ? self::first_sentence( $p['short'] ) : ( $sents[0] ?? '' );
 			if ( '' !== $lead ) {
 				foreach ( array( 2, 1 ) as $k ) {
 					if ( count( $facts ) >= $k ) {
-						$tail = DFSEO_AI_Lang::upper_first( implode( ', ', array_slice( $facts, 0, $k ) ) ) . '.';
-						$add( rtrim( $lead, '.!' ) . '. ' . $tail, 'product', 0 );
+						$items = array_slice( $facts, 0, $k );
+						foreach ( $items as $fi => $item ) {
+							// The first fact starts with a capital, the rest go on in small letters.
+							$items[ $fi ] = 0 === $fi ? DFSEO_AI_Lang::upper_first( $item ) : DFSEO_AI_Lang::list_item( $item, $c['text'] );
+						}
+						$add( rtrim( $lead, '.!' ) . '. ' . implode( ', ', $items ) . '.', 'product', 0 );
 					}
 				}
 			}
 		}
 		$taken = self::taken_descriptions( (int) $post->ID );
+		// The page's title said again ("Governments Are Escaping Vendor
+		// Lock-In. Your WordPress Site Has the Same Problem.") is no
+		// description, nor is a line written like a heading (2.17.1).
+		$title_key = DFSEO_AI_Lang::key( $c['title'] );
+		// The versions a release page is about: "WordPress 7.1.1" is not
+		// described by its note about 7.1.2.
+		preg_match_all( '/\b\d+\.\d+(?:\.\d+)*\b/', $c['title'], $tv );
+		$versions = array_flip( $tv[0] );
+		$topic_st = array_flip( DFSEO_AI_Lang::stems_of( $c['title'] . ' ' . $kw ) );
 		// A page that defines its topic ("what is …", "… explained") is best
 		// described by its definition.
 		$defines = 'question' === $c['kind'] || preg_match( '/\bexplained\b|^what\s/i', $c['title'] ) || preg_match( '/^what\s/', self::top_query( $c ) );
@@ -1708,13 +1871,30 @@ final class DFSEO_AI_Writer {
 			if ( isset( $taken[ DFSEO_Analysis::normalise_text( $text ) ] ) ) {
 				continue; // Another page already uses it word for word.
 			}
+			if ( DFSEO_AI_Lang::key( $text ) === $title_key || ( $c['english'] && self::title_cased( $text ) ) ) {
+				continue;
+			}
+			// A product's description never names a price or an offer that
+			// ends: Google shows the live price from the product itself
+			// (2.17.1).
+			if ( $product && '' !== self::goes_stale( $text ) ) {
+				continue;
+			}
 			$parts  = DFSEO_AI_Lang::sentences( $text, 1 );
 			$first  = (string) ( $parts[0] ?? $text );
 			$second = (string) ( $parts[1] ?? '' );
+			// Versions the page is not about, and none it is about.
+			$off_version = false;
+			if ( $versions && preg_match( '/\b\d+\.\d+(?:\.\d+)*\b/', $text, $cv ) ) {
+				$off_version = ! isset( $versions[ $cv[0] ] ); // The first version it names is the one it is about.
+			}
+			// "A human never sees it", "the layer that closes that gap": leans
+			// on something said before it.
+			$leans = self::points_back( $first ) || self::leans_back( $first, $topic_st );
 			$score  = DFSEO_AI_Learn::description_score( $text, $kw )
 				- 0.03 * $pos
 				+ ( 0 === $pos ? 0.08 : 0.0 )
-				+ ( 'excerpt' === $source ? 0.15 : 0.0 )
+				+ ( 'excerpt' === $source ? 0.15 : ( 'excerpt_cut' === $source ? 0.12 : 0.0 ) )
 				+ ( 'product' === $source ? 0.08 : 0.0 )
 				+ ( preg_match( '/[.!?]["\')\]]*$/u', $text ) ? 0.05 : -0.2 )
 				// Starts by pointing back at something the reader has not seen.
@@ -1728,13 +1908,22 @@ final class DFSEO_AI_Writer {
 				// backup has two parts.", "Here is how:") says nothing in a
 				// search result, where what comes next is not shown (2.17.0).
 				- ( self::announces( '' !== $second ? $second : $first ) || ( '' !== $second && self::announces( $first ) ) ? 0.35 : 0.0 )
-				// A step ("Put the site in maintenance mode…") is no summary.
-				- ( ! $product && DFSEO_AI_Lang::is_imperative( $first ) ? 0.2 : 0.0 )
+				// A step ("Put the site in maintenance mode…") is no summary;
+				// "Contact us for help with…" on the contact page is.
+				- ( ! $product && '' === $c['site'] && DFSEO_AI_Lang::is_imperative( $first ) ? 0.2 : 0.0 )
+				// The page's own definition of its subject.
+				+ ( 'definition' === $source ? 0.1 : 0.0 )
 				// Counts things it does not name ("one of the two", "both of them").
 				- ( preg_match( '/\b(?:one|both|either|neither|each|none)\s+of\s+(?:the\s+)?(?:two|three|them|these|those)\b/i', $text ) ? 0.2 : 0.0 )
 				// "With a recent backup that is a five-minute job": "that"
 				// stands for something said before it.
 				- ( preg_match( '/^(?:with|without|after|before|for)\b[^,]*\b(?:that|this)\s+(?:is|was|becomes|turns into|takes)\b/i', $first ) ? 0.3 : 0.0 )
+				// Leans on what came before it, or is about another version.
+				- ( $leans ? 0.3 : 0.0 )
+				// "I build websites…", "Let me be straight with you": the
+				// writer talking, not what the page is (2.17.1).
+				- ( preg_match( "/^(?:i|i'm|i've|i'd|i'll|me|my|let me)\\b/i", $first ) ? 0.15 : 0.0 )
+				- ( $off_version ? 0.45 : 0.0 )
 				// The page's own definition of its topic, for a "what is" page.
 				+ ( $defines && self::defines_topic( $text, $topic ) ? 0.12 : 0.0 )
 				// A page that asks a question in its title answers it first.
@@ -1767,6 +1956,36 @@ final class DFSEO_AI_Writer {
 	}
 
 	/**
+	 * What in a text goes out of date by itself: an amount of money ("R3,999",
+	 * "$20", "350 rand") or an offer that ends ("while stock lasts", "this
+	 * weekend only", "sale ends Sunday", "20% off"). A description is not
+	 * updated when a price or an offer changes, and Google keeps showing it
+	 * (2.17.1).
+	 *
+	 * @param string $text Text.
+	 * @return string The words that go out of date, or '' for none.
+	 */
+	public static function goes_stale( string $text ): string {
+		$months = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+		$days   = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
+		// A South African road ("the R44 from Stellenbosch", "the R62 wine
+		// route") is no amount of Rand.
+		$text   = (string) preg_replace( '/\bR\d{2,3}(?=\s+(?:(?:\p{L}+\s+){0,2}(?:road|route|highway|freeway|motorway)\b|(?:between|from|towards?|through|past|via|turn-?off|off-ramp|exit|interchange|north|south|east|west)\b))|(?<=\bthe\s)R\d{2,3}(?=\s+to\s+\p{Lu})/u', 'road', $text );
+		$tests  = array(
+			'/(?<![\p{L}\d])(?:R|ZAR|N\$|US\$|A\$|NZ\$|C\$|\$|\x{20AC}|\x{00A3}|\x{00A5}|\x{20B9}|\x{20A6}|KSh)\s?\d(?:[\d,.\s]*\d)?/u',
+			'/\b\d(?:[\d,.\s]*\d)?\s?(?:rand|dollars?|euros?|usd|eur|gbp|zar)\b/iu',
+			'/\bwhile\s+stocks?\s+lasts?\b|\blimited[\s-]+(?:time|period|offer|stock)\b|\bfor\s+a\s+limited\b|\b(?:today|tonight|this\s+(?:week|weekend|month))\s+only\b|\bonly\s+(?:today|tonight|this\s+(?:week|weekend|month))\b|\bblack\s+friday\b|\bcyber\s+monday\b|\bboxing\s+day\b|\b\d+\s?%\s?off\b(?!-)|\bon\s+sale\b|\bsale\s+(?:price|ends?)\b|\bhalf[\s-]price\b|\b(?:coupon|promo|voucher|discount)\s+code\b|\b(?:offer|special|promotion|promo|deal|discount)s?\s+(?:ends?|ending|expires?|valid)\b|\bvalid\s+(?:until|till|through)\b/iu',
+			'/\b(?:until|till|ends?|ending|expires?)\s+(?:on\s+)?(?:(?:the\s+)?end\s+of\b|midnight\b|today\b|tonight\b|tomorrow\b|(?:this|next)\s+(?:week|weekend|month)\b|(?:' . $days . ')\b|(?:' . $months . ')\b|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:' . $months . ')\b|\d{1,2}\/\d{1,2}\b)/iu',
+		);
+		foreach ( $tests as $re ) {
+			if ( preg_match( $re, $text, $m ) ) {
+				return trim( $m[0] );
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * Does a sentence only announce what comes after it: "A complete backup
 	 * has two parts.", "There are three ways to do it.", "Here is how:"?
 	 *
@@ -1791,7 +2010,7 @@ final class DFSEO_AI_Writer {
 	 * @return bool
 	 */
 	private static function defines_topic( string $text, array $topic ): bool {
-		if ( ! preg_match( '/^(?:an?\s+|the\s+)?([\p{L}][\p{L}\s,&\'-]{1,45}?)\s+(?:is|are|means|refers to)\s/iu', $text, $m ) || str_word_count( $m[1] ) > 6 ) {
+		if ( ! preg_match( '/^(?:an?\s+|the\s+)?([\p{L}][\p{L}\s,&\'-]{1,45}?)\s+(?:is|are|means|refers to)\s+(\S+)/iu', $text, $m ) || str_word_count( $m[1] ) > 6 || in_array( strtolower( (string) $m[2] ), DFSEO_AI_Lang::NOT_WHAT, true ) ) {
 			return false;
 		}
 		foreach ( DFSEO_AI_Lang::stems_of( $m[1] ) as $st ) {
@@ -1813,11 +2032,13 @@ final class DFSEO_AI_Writer {
 	private static function description_why( string $text, string $source, string $kw ): string {
 		$len   = DFSEO_AI_Lang::len( $text );
 		$parts = array(
-			'excerpt'  => __( 'The summary you wrote for this page.', 'dadsfam-seo' ),
-			'sentence' => __( 'A sentence from your page, word for word.', 'dadsfam-seo' ),
-			'pair'     => __( 'Two sentences from your page.', 'dadsfam-seo' ),
-			'tight'    => __( 'A sentence from your page with the wordy bits taken out.', 'dadsfam-seo' ),
-			'product'  => __( 'What the product is, and the facts that sell it.', 'dadsfam-seo' ),
+			'excerpt'     => __( 'The summary you wrote for this page.', 'dadsfam-seo' ),
+			'excerpt_cut' => __( 'The summary you wrote for this page, cut to the length Google shows.', 'dadsfam-seo' ),
+			'sentence'    => __( 'A sentence from your page, word for word.', 'dadsfam-seo' ),
+			'pair'        => __( 'Two sentences from your page.', 'dadsfam-seo' ),
+			'tight'       => __( 'A sentence from your page with the wordy bits taken out.', 'dadsfam-seo' ),
+			'product'     => __( 'What the product is, and the facts that sell it.', 'dadsfam-seo' ),
+			'definition'  => __( 'Where your page says what it is about, word for word.', 'dadsfam-seo' ),
 		);
 		$why   = $parts[ $source ] ?? $parts['sentence'];
 		/* translators: %d: characters. */
@@ -1842,6 +2063,60 @@ final class DFSEO_AI_Writer {
 		$s = (string) preg_replace( '/^in this (?:article|post|guide|tutorial|page|video),?\s+/i', '', $s );
 		$s = trim( (string) preg_replace( '/\s+/u', ' ', $s ) );
 		return DFSEO_AI_Lang::upper_first( $s );
+	}
+
+	/**
+	 * Is a sentence a list item written out: a short label with no verb,
+	 * a dash, and what it is ("DadsFam SMTP — makes your site email
+	 * arrive", "A full spam log — every block with its reason")?
+	 *
+	 * @param string $s Sentence.
+	 * @return bool
+	 */
+	public static function is_label_item( string $s ): bool {
+		if ( ! preg_match( '/^(.{2,80}?)\s+[\x{2013}\x{2014}-]\s+(.+)$/u', trim( $s ), $m ) ) {
+			return false;
+		}
+		$label = trim( (string) preg_replace( '/^(?:a|an|the)\s+/i', '', $m[1] ) );
+		return str_word_count( $m[1] ) <= 7 && ( ! DFSEO_AI_Lang::has_verb( $m[1] ) || DFSEO_AI_Lang::is_thing( $label ) ) && ! preg_match( '/[\x{2013}\x{2014}]/u', $m[2] );
+	}
+
+	/**
+	 * Does a sentence lean on something said before it: a pronoun before
+	 * anything the page is about has been named ("A human never sees it"),
+	 * or "that gap", "this problem" for a gap or problem it never named?
+	 *
+	 * @param string $s     Sentence.
+	 * @param array  $topic Stems of what the page is about (stem => any).
+	 * @return bool
+	 */
+	public static function leans_back( string $s, array $topic ): bool {
+		if ( preg_match( '/\b(?:that|this|these|those)\s+(gap|gaps|problem|problems|issue|issues|point|points|part|parts|step|steps|one|ones|way|ways|thing|things|question|reason|difference|change|changes|feature|features|bit|trap|mess|fact|idea|approach|setup|case|risk|cost|layer|job|list|rule|kind|sort|type|time|moment|stage|situation)\b/i', $s, $dm ) && substr_count( strtolower( $s ), strtolower( $dm[1] ) ) < 2 ) {
+			return true;
+		}
+		if ( ! preg_match( '/\b(?:it|its|they|them|their|he|she|him|her)\b/i', $s, $pm, PREG_OFFSET_CAPTURE ) ) {
+			return false;
+		}
+		$before = substr( $s, 0, (int) $pm[0][1] );
+		return ! array_intersect_key( array_flip( DFSEO_AI_Lang::stems_of( $before ) ), $topic ) && ! preg_match( '/\p{Lu}\p{L}*\s/u', ltrim( (string) preg_replace( '/^\S+/u', '', $before ) ) );
+	}
+
+	/**
+	 * Is a line written like a title ("Your WordPress Site Has the Same
+	 * Problem."): most of its longer words start with a capital.
+	 *
+	 * @param string $s Text.
+	 * @return bool
+	 */
+	private static function title_cased( string $s ): bool {
+		if ( ! preg_match_all( '/(?<![\p{L}\p{N}\'\x{2019}-])\p{L}[\p{L}\'\x{2019}-]{3,}/u', $s, $m ) || count( $m[0] ) < 4 ) {
+			return false;
+		}
+		$caps = 0;
+		foreach ( $m[0] as $w ) {
+			$caps += preg_match( '/^\p{Lu}/u', $w ) ? 1 : 0;
+		}
+		return $caps / count( $m[0] ) >= 0.7;
 	}
 
 	/**
@@ -1877,12 +2152,386 @@ final class DFSEO_AI_Writer {
 		if ( DFSEO_AI_Lang::len( $s ) <= $max ) {
 			return $s;
 		}
-		$parts = preg_split( '/,\s+|;\s+|\s+[\x{2013}\x{2014}]\s+/u', $s );
+		// Never at a semicolon: what follows one qualifies what came before
+		// it ("WordPress itself is secure; most hacks come through weak
+		// passwords…").
+		$parts = preg_split( '/,\s+|\s+[\x{2013}\x{2014}]\s+/u', $s );
 		$first = trim( (string) ( $parts[0] ?? '' ) );
-		if ( str_word_count( $first ) >= 5 && DFSEO_AI_Lang::len( $first ) + 1 <= $max ) {
+		$rest  = trim( (string) mb_substr( $s, mb_strlen( $first ) ) );
+		// The clause a cut ends is the last sentence kept: "…from the server
+		// that runs it. If the server dies" ends on "If the server dies",
+		// which says nothing on its own.
+		$last = (string) preg_replace( '/^.*[.!?]["\')\]]*\s+/su', '', $first );
+		// Only where the sentence can really stop (2.17.1): "WordPress 7.1.2
+		// was released to fix a critical, unauthenticated flaw" does not end
+		// at "critical"; "You can harden the site behind a firewall — and
+		// none of it touches the domain" never loses the part that turns it
+		// round; and "every plugin except the backup plugins" or "you must
+		// bring your ID document" never loses the rest of the list.
+		// Nor in the middle of a list: "You can pay by EFT, credit card,
+		// PayFast or SnapScan" is not "You can pay by EFT."
+		$next = (string) ( $parts[1] ?? '' );
+		$list = str_word_count( $next ) <= 3 || ( preg_match( '/^(?:and|or)\s/i', $next ) && str_word_count( $next ) <= 5 && ! preg_match( '/^(?:and|or)\s+(?:i|we|you|they|it|he|she|this|that|there|every|each)\b/i', $next ) );
+		if ( ! $list && str_word_count( $first ) >= 5 && DFSEO_AI_Lang::len( $first ) + 1 <= $max && false === strpos( $first, ';' ) && substr_count( $first, '(' ) === substr_count( $first, ')' ) && DFSEO_AI_Lang::clause_ends( $last, $next ) && ! preg_match( '/' . self::TURNS . '|' . self::REQUIRES . '/iu', $rest ) && ! preg_match( '/' . self::LIMITS . '/iu', $first ) ) {
 			return rtrim( $first, '.!?' ) . '.';
 		}
 		return '';
+	}
+
+	/**
+	 * Sentences a page shares with the pages most like it, the names taken
+	 * out: a notice every product post carries ("DadsFam Cache is in the
+	 * official WordPress plugin directory, so you can install it…"), a
+	 * line every service page ends with. They say nothing about this page
+	 * in particular, so no description, takeaway or answer is made of them
+	 * (2.17.1).
+	 *
+	 * @param array $c Page context.
+	 * @return array<string,bool> Sentence key (furniture_key()) => true.
+	 */
+	public static function furniture( array $c ): array {
+		$pid = (int) $c['id'];
+		if ( isset( self::$pages[ $pid ]['furniture'] ) ) {
+			return (array) self::$pages[ $pid ]['furniture'];
+		}
+		$out = array();
+		if ( class_exists( 'DFSEO_AI_Mind' ) ) {
+			$mine = array();
+			foreach ( $c['prose'] as $sent ) {
+				$k = self::furniture_key( $sent );
+				if ( '' !== $k ) {
+					$mine[ $k ] = 0;
+				}
+			}
+			if ( $mine ) {
+				foreach ( array_keys( DFSEO_AI_Mind::similar_pages( $pid, 6 ) ) as $other ) {
+					$seen = array();
+					foreach ( self::plain_sentences( (int) $other ) as $sent ) {
+						$k = self::furniture_key( $sent );
+						if ( '' !== $k && isset( $mine[ $k ] ) && ! isset( $seen[ $k ] ) ) {
+							++$mine[ $k ];
+							$seen[ $k ] = true;
+						}
+					}
+				}
+				foreach ( $mine as $k => $n ) {
+					if ( $n >= 2 ) {
+						$out[ $k ] = true;
+					}
+				}
+			}
+		}
+		if ( isset( self::$pages[ $pid ] ) ) {
+			self::$pages[ $pid ]['furniture'] = $out;
+		}
+		return $out;
+	}
+
+	/**
+	 * A sentence as furniture is compared: without its names and numbers,
+	 * in small letters, '' when too little is left to tell.
+	 *
+	 * @param string $s Sentence.
+	 * @return string
+	 */
+	public static function furniture_key( string $s ): string {
+		$s     = (string) preg_replace( '/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}\-.\'\x{2019}]*|\p{N}+/u', ' ', $s );
+		$words = DFSEO_AI_Lang::words( $s );
+		return count( $words ) >= 8 ? md5( implode( ' ', $words ) ) : '';
+	}
+
+	/**
+	 * Is a sentence of this page furniture (furniture())?
+	 *
+	 * @param string $s Sentence.
+	 * @param array  $c Page context.
+	 * @return bool
+	 */
+	public static function is_furniture( string $s, array $c ): bool {
+		static $site = null;
+		if ( null === $site ) {
+			$site = (array) get_option( 'dfseo_ai_furniture', array() );
+		}
+		$k = self::furniture_key( $s );
+		return '' !== $k && ( isset( $site[ $k ] ) || isset( self::furniture( $c )[ $k ] ) );
+	}
+
+	/**
+	 * Does a phrase appear on the page outside the sentences many pages
+	 * share? True when it is not on the page at all, so other checks decide
+	 * (2.17.1).
+	 *
+	 * @param string $phrase Lower-case phrase.
+	 * @param array  $c      Page context.
+	 * @return bool
+	 */
+	private static function outside_furniture( string $phrase, array $c ): bool {
+		static $memo = array();
+		$pid = (int) $c['id'];
+		if ( ! isset( $memo[ $pid ] ) ) {
+			if ( count( $memo ) > 50 ) {
+				$memo = array();
+			}
+			$own = array();
+			$all = array();
+			foreach ( $c['prose'] as $sent ) {
+				$plain = ' ' . DFSEO_Analysis::normalise_text( (string) $sent ) . ' ';
+				$all[] = $plain;
+				if ( ! self::is_furniture( (string) $sent, $c ) ) {
+					$own[] = $plain;
+				}
+			}
+			$memo[ $pid ] = array( implode( '|', $own ), implode( '|', $all ) );
+		}
+		$needle = ' ' . DFSEO_Analysis::normalise_text( $phrase ) . ' ';
+		return false !== strpos( $memo[ $pid ][0], $needle ) || false === strpos( $memo[ $pid ][1], $needle );
+	}
+
+	/**
+	 * The sentences of another page, read lightly (no full page context).
+	 *
+	 * @param int $pid Page.
+	 * @return string[]
+	 */
+	private static function plain_sentences( int $pid ): array {
+		static $memo = array();
+		if ( isset( $memo[ $pid ] ) ) {
+			return $memo[ $pid ];
+		}
+		if ( count( $memo ) > 200 ) {
+			$memo = array();
+		}
+		$post = get_post( $pid );
+		$out  = array();
+		if ( $post instanceof WP_Post ) {
+			$read = class_exists( 'DFSEO_Brain' ) ? DFSEO_Brain::readable_post( $post ) : $post;
+			$out  = DFSEO_AI_Lang::sentences( DFSEO_Brain_Text::readable( (string) $read->post_content ), 4 );
+		}
+		$memo[ $pid ] = array_slice( $out, 0, 300 );
+		return $memo[ $pid ];
+	}
+
+	/**
+	 * A sentence made to fit, saying the same thing: an aside between two
+	 * dashes or in brackets taken out ("DadsFam Cache is a free caching
+	 * plugin — now on WordPress.org — that saves…"), or a tail that adds
+	 * rather than turns ("…your theme's colours, so it looks like part of
+	 * the site") left off. '' when it cannot fit without changing what it
+	 * says (2.17.1).
+	 *
+	 * @param string $s   Sentence (or two).
+	 * @param int    $max Characters.
+	 * @return string
+	 */
+	public static function fit( string $s, int $max ): string {
+		$s = trim( $s );
+		if ( DFSEO_AI_Lang::len( $s ) <= $max ) {
+			return $s;
+		}
+		// An aside that limits or turns what the sentence says stays: "—
+		// except on the free plan —", "(but not PHP 8.4 yet)", "— for
+		// personal sites only —" (2.17.1).
+		$limits = '/' . self::TURNS . '|' . self::LIMITS . '|' . self::QUALIFIES . '/iu';
+		// Only where the sentence reads on without it: "a free caching plugin
+		// — now on WordPress.org — that saves…", never "daily backups — R50
+		// a month extra — free SSL" in the middle of a list.
+		$reads  = '/^\s*(?:that|which|who|whose|where|when|and|so|with|for|to|in|on|at|by|from|into|as|is|are|was|were|has|have|had|can|could|will|would|should|may|might|does|do|did|keeps?|saves?|makes?|gives?|lets?|runs?|works?|stops?|blocks?|sends?|adds?|helps?)\b/iu';
+		$aside  = (string) preg_replace_callback(
+			'/\s[\x{2013}\x{2014}]\s[^\x{2013}\x{2014}.!?]{2,90}?\s[\x{2013}\x{2014}]\s(?=(\S+))/u',
+			static function ( $m ) use ( $limits, $reads ) {
+				return preg_match( $limits, $m[0] ) || ! preg_match( $reads, (string) $m[1] ) ? $m[0] : ' ';
+			},
+			$s
+		);
+		$aside  = trim(
+			(string) preg_replace_callback(
+				'/\s*\([^()]{2,80}\)(?=\s*(\S*))/u',
+				static function ( $m ) use ( $limits, $reads ) {
+					return preg_match( $limits, $m[0] ) || ( '' !== (string) $m[1] && ! preg_match( '/^[.,;:!?]/u', (string) $m[1] ) && ! preg_match( $reads, (string) $m[1] ) ) ? $m[0] : '';
+				},
+				$aside
+			)
+		);
+		$tries  = array( $aside );
+		foreach ( array_unique( array( $aside, $s ) ) as $base ) {
+			if ( preg_match( '/^(.+?)(?:\s[\x{2013}\x{2014}]\s|,\s+(?=(?:so|which|because|since|while|meaning|making|so\s+that|and\s+so)\b))(.+)$/u', $base, $m ) ) {
+				$head = rtrim( trim( $m[1] ), ' ,;:' );
+				// Never a tail that turns the sentence round ("— and none of
+				// it touches the domain"): only one that adds to it.
+				if ( ! self::turns_head( trim( $m[2] ) ) && str_word_count( $head ) >= 6 && DFSEO_AI_Lang::clause_ends( (string) preg_replace( '/^.*[.!?]\s+/u', '', $head ) ) ) {
+					$tries[] = $head;
+				}
+			}
+		}
+		foreach ( $tries as $t ) {
+			$t = rtrim( trim( $t ), ' .' ) . '.';
+			if ( DFSEO_AI_Lang::len( $t ) <= $max && str_word_count( $t ) >= 8 ) {
+				return $t;
+			}
+		}
+		return self::shorten( $s, $max );
+	}
+
+	/**
+	 * Does a tail turn round or limit what came before it ("— except on the
+	 * free plan", "— but not PHP 8.4", "— only for personal sites",
+	 * "— without the PRO features")? Judged by how it starts: a tail that
+	 * adds something of its own ("— with a whitelist so you can never lock
+	 * yourself out", "— without asking a visitor to solve a puzzle") may
+	 * go, along with whatever it says inside it (2.17.1).
+	 *
+	 * @param string $tail The words after the dash or comma.
+	 * @return bool
+	 */
+	private static function turns_head( string $tail ): bool {
+		$tail = trim( (string) preg_replace( '/^[\s\x{2013}\x{2014},;:-]+/u', '', $tail ) );
+		// A limit anywhere in its first part: "— for personal and non-profit
+		// sites only —", "— on sites under 1,000 pages, unless…".
+		$part = (string) preg_split( '/\s[\x{2013}\x{2014}]\s|,\s|;\s/u', $tail, 2 )[0];
+		if ( preg_match( '/\b(?:only|solely|exclusively|except|excluding|unless|until|limited|restricted|apart\s+from|other\s+than)\b|' . self::QUALIFIES . '/iu', $part ) ) {
+			return true;
+		}
+		$w = array_slice( preg_split( '/\s+/u', strtolower( $tail ) ), 0, 4 );
+		foreach ( array_slice( $w, 0, 3 ) as $i => $word ) {
+			$word = trim( $word, ",.;:!?\"'()" );
+			if ( preg_match( "/n't$/", $word ) || in_array( $word, array( 'but', 'yet', 'however', 'except', 'excluding', 'unless', 'until', 'not', 'never', 'none', 'nothing', 'nobody', 'neither', 'nor', 'only', 'though', 'although', 'no', 'cannot', 'whereas', 'while', 'apart', 'instead', 'just', 'solely', 'limited' ), true ) ) {
+				return ! ( 'instead' === $word && 'of' === ( $w[ $i + 1 ] ?? '' ) );
+			}
+			if ( 'without' === $word ) {
+				// "without asking…" says how; "without the PRO features" limits.
+				return ! preg_match( '/^\p{L}+ing$/u', (string) ( $w[ $i + 1 ] ?? '' ) );
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A sentence that ends in a list, said with fewer of its items until it
+	 * fits: "The forum is live — report bugs, ask for features, get help, and
+	 * download all nine plugins from one post." is "The forum is live —
+	 * report bugs, ask for features and get help." What is left is still
+	 * true. '' when the sentence ends in no list, or when leaving an item
+	 * out could change what it says: a count ("three fixes", "both"),
+	 * "only", "except", "either" or "between", a list that is the subject
+	 * ("A, B and C are…"), or a last item that turns it round ("…, and
+	 * nothing else") (2.17.1).
+	 *
+	 * @param string $s   Sentence.
+	 * @param int    $max Characters.
+	 * @return string
+	 */
+	public static function trim_list( string $s, int $max ): string {
+		$s = trim( $s );
+		if ( DFSEO_AI_Lang::len( $s ) <= $max ) {
+			return $s;
+		}
+		if ( ! preg_match( '/^(.+?)([.!])$/su', $s, $m ) || preg_match( '/[.!?;]\s+\p{Lu}/u', $m[1] ) ) {
+			return ''; // One sentence, ending in a full stop.
+		}
+		$parts  = preg_split( '/,\s+/u', $m[1] );
+		$last   = (string) array_pop( $parts );
+		$oxford = false;
+		if ( preg_match( '/^(and|or)\s+(.+)$/iu', $last, $lm ) ) {
+			$conj   = strtolower( $lm[1] );
+			$drop   = $lm[2];
+			$oxford = true;
+		} elseif ( count( $parts ) >= 2 && preg_match( '/^(.+?)\s+(and|or)\s+(.+)$/iu', $last, $lm ) ) {
+			// "A, B, C and D": at least two commas before the "and", so
+			// "…a proper SMTP connection, so contact forms and receipts stop
+			// landing in spam" is no list.
+			$parts[] = $lm[1];
+			$conj    = strtolower( $lm[2] );
+			$drop    = $lm[3];
+		} else {
+			return '';
+		}
+		if ( count( $parts ) < 2 || preg_match( '/^(?:when|whenever|if|because|since|as|although|though|while|after|before|once|unless|until|whether)\b/i', trim( $parts[0] ) ) ) {
+			return '';
+		}
+		// The items are short phrases, not clauses of their own: none
+		// starts with "so", "which" or "then", none has a dash or a colon,
+		// and none is a list inside the list ("page, audience and device
+		// targeting" is three kinds of targeting, so "page" alone says
+		// nothing).
+		$single = false;
+		foreach ( array_merge( array_slice( $parts, 1 ), array( $drop ) ) as $k => $item ) {
+			$kept = $k < count( $parts ) - 1;
+			if ( preg_match( '/^(?:so|then|thus|hence|therefore|which|who|whom|whose|where|when|while|because|since|as|that|if|unless|until|though|although|yet|but|plus|also)\b/i', trim( $item ) ) || ( $kept && ( str_word_count( $item ) > 10 || preg_match( '/[:;\x{2013}\x{2014}]|\s-\s|\s(?:and|or|nor|&)\s/u', $item ) ) ) ) {
+				return '';
+			}
+			if ( $kept && 1 === count( DFSEO_AI_Lang::words( $item ) ) ) {
+				$single = true;
+			}
+		}
+		if ( $single && count( DFSEO_AI_Lang::words( $drop ) ) >= 2 ) {
+			return '';
+		}
+		// The list is the subject ("A, B and C are supported"), the last item
+		// turns it round ("…, and nothing else"), or it is the one the page
+		// says matters most ("…, and — the part that actually matters —
+		// finishes on big sites").
+		if ( preg_match( "/\\b(?:is|are|was|were|has|have|had|will|would|can|could|should|may|might|must|does|did|but|yet|however|except|unless|not|never|nothing|none|nobody|neither|nor|only|though|although|else|matters?|importantly|crucially|critically|above\\s+all|best\\s+of\\s+all|most\\s+of\\s+all|especially|above\\s+everything)\\b|n't\\b|^\\s*[\\x{2013}\\x{2014}]/iu", $drop ) ) {
+			return '';
+		}
+		// Fewer items than it counts or than "only", "except", "you need" or
+		// "most … come through" mean: what is left would no longer be true.
+		// Nor a list of what is not allowed: "not suitable for A, B or C"
+		// without C says C is fine.
+		$kept = implode( ', ', $parts );
+		if ( preg_match( '/' . self::LIMITS . '|' . self::TURNS . '|' . self::REQUIRES . '|\b(?:avoid|prohibited|banned|forbidden|unsuitable|submit|bring|provide|attach|include\s+(?:your|a|an|the)|covers?\s+(?:only)|warranty|guarantee|refunds?)\b|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|couple|pair|apart\s+from|other\s+than)\b/iu', $kept ) || preg_match( '/(?<![\d.,])\d+(?![\d.,%])\s+(?:[\p{L}-]+\s+)?[\p{L}-]+s\b/u', $kept ) ) {
+			return '';
+		}
+		for ( $left = count( $parts ); $left >= 2; $left-- ) {
+			$keep = (string) array_pop( $parts );
+			$out  = implode( ', ', $parts ) . ( $oxford ? ',' : '' ) . ' ' . $conj . ' ' . $keep . $m[2];
+			if ( DFSEO_AI_Lang::len( $out ) > $max ) {
+				// That item goes too: never one that turns the sentence round.
+				if ( preg_match( '/' . self::TURNS . '/iu', $keep ) ) {
+					return '';
+				}
+				continue;
+			}
+			// Never an item that stops on a small word ("… and the").
+			$w = DFSEO_AI_Lang::words( $keep );
+			if ( ! $w || preg_match( '/^(?:a|an|the|of|to|for|with|in|on|at|by|from|into|onto|about|as|and|or|but|nor|so|than|that|which|who|your|our|their|its|my|his|her|this|these|those|some|any|no|very|more|most)$/i', (string) end( $w ) ) || str_word_count( $out ) < 8 ) {
+				return '';
+			}
+			return $out;
+		}
+		return '';
+	}
+
+	/**
+	 * A list item said briefly inside a sentence, never cut off mid-phrase
+	 * (2.17.1): the item's first sentence when it is short enough, else the
+	 * words before its dash or colon ("From the AUR — search anydesk-bin…"
+	 * is "From the AUR"), else its first clause when that stands on its
+	 * own. '' when none of those fits.
+	 *
+	 * @param string $item Item text.
+	 * @param int    $max  Characters.
+	 * @return string
+	 */
+	private static function item_short( string $item, int $max ): string {
+		$item  = trim( DFSEO_AI_Lang::normal( $item ) );
+		$first = rtrim( trim( (string) preg_split( '/(?<=[.!?;])\s/u', $item )[0] ), '.!;: ' );
+		if ( '' === $first ) {
+			return '';
+		}
+		// "Upload your own PDFs — already invoicing through accounting
+		// software?": the name before the dash, never the aside (2.17.1).
+		$asks = '?' === substr( $first, -1 );
+		if ( ! $asks && DFSEO_AI_Lang::len( $first ) <= $max ) {
+			return $first;
+		}
+		if ( preg_match( '/^(.+?)(?:\s[\x{2013}\x{2014}-]\s|:\s)/u', $first, $m ) && str_word_count( $m[1] ) >= 2 && DFSEO_AI_Lang::len( trim( $m[1] ) ) <= $max ) {
+			return trim( $m[1] );
+		}
+		if ( $asks ) {
+			return '';
+		}
+		$cut = self::shorten( $first . '.', $max + 1 );
+		return '' !== $cut ? rtrim( $cut, '.' ) : '';
 	}
 
 	/**
@@ -2057,10 +2706,40 @@ final class DFSEO_AI_Writer {
 		if ( preg_match( '/\b(?:19|20)\d{2}\b/', $phrase ) || ! array_diff( $pw, array( 'complete', 'ultimate', 'definitive', 'essential', 'comprehensive', 'guide', 'best', 'top', 'easy', 'simple', 'quick', 'and', 'the', 'a' ) ) ) {
 			return false;
 		}
+		// Only in a notice many pages share ("…in the official WordPress
+		// plugin directory, so you can install it…"): it says nothing about
+		// this page (2.17.1).
+		if ( ! $in_head && ! self::outside_furniture( $phrase, $c ) ) {
+			return false;
+		}
 		if ( ! $c['english'] ) {
 			// Another language: the grammar here is English, so only a phrase
 			// the page uses more than once, with no small word at either end.
 			return $slots['n'] >= 2 && ! DFSEO_AI_Lang::is_small_word( $pw[0] ) && ! DFSEO_AI_Lang::is_small_word( (string) end( $pw ) ) && ! self::is_place_only( $phrase, $c );
+		}
+		// An idiom, a word that says how ("wpvibe on your radar", "customer
+		// actually"), or only words every page of this site uses or that say
+		// nothing on their own ("free version", "WordPress sites", "free
+		// self-hosted") (2.17.1).
+		if ( array_intersect( $pw, array( 'you', 'your', 'yours', 'we', 'our', 'us', 'i', 'my', 'me', 'they', 'their', 'them', 'it', 'its' ) ) ) {
+			return false;
+		}
+		foreach ( $pw as $w ) {
+			if ( DFSEO_AI_Lang::is_adverb( $w ) ) {
+				return false;
+			}
+		}
+		if ( class_exists( 'DFSEO_AI_Mind' ) ) {
+			$generic = 0;
+			foreach ( $pw as $w ) {
+				$generic += in_array( $w, DFSEO_AI_Mind::GENERIC_ONE, true ) || in_array( $w, DFSEO_AI_Mind::TAIL_WEAK, true ) || in_array( $w, DFSEO_AI_Mind::FRAME, true ) || DFSEO_AI_Mind::is_context( DFSEO_AI_Lang::stem( $w ) ) ? 1 : 0;
+			}
+			if ( $generic === count( $pw ) ) {
+				return false;
+			}
+		}
+		if ( count( $pw ) > 1 && preg_match( '/-(?:hosted|based|powered|driven|made|built|managed|friendly|ready|free|only|first|style)$/', (string) end( $pw ) ) ) {
+			return false;
 		}
 		// Who it is for, not what it is ("small South African companies").
 		$where = self::place_words( $c );
@@ -2071,8 +2750,8 @@ final class DFSEO_AI_Writer {
 		if ( count( $pw ) >= 3 && $aside >= 0.5 * count( $pw ) ) {
 			return false;
 		}
-		if ( $slots['whole'] < 1 || ( ! $in_head && $slots['n'] < 2 ) || ! DFSEO_AI_Lang::is_thing( $phrase ) || self::is_place_only( $phrase, $c ) ) {
-			return false;
+		if ( $slots['whole'] < 1 || ( ! $in_head && $slots['n'] < 2 ) || ( 1 === count( $pw ) && $slots['n'] < 3 ) || ! DFSEO_AI_Lang::is_thing( $phrase ) || self::is_place_only( $phrase, $c ) ) {
+			return false; // One word is the page's subject only when the page keeps saying it ("WPVibe", not "radar").
 		}
 		// Something to do, such as creating the mailbox or trusting the host.
 		if ( self::is_task( $pw ) || ( isset( $pw[1] ) && 'ing' === DFSEO_AI_Lang::verb_form( $pw[0] )[1] && DFSEO_AI_Lang::is_closed( $pw[1] ) ) ) {
@@ -2104,6 +2783,44 @@ final class DFSEO_AI_Writer {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * The name a title leads with, as people search it: "dadsfam live chat"
+	 * from "DadsFam Live Chat: Free Self-Hosted Live Chat…", "anydesk not
+	 * working on cachyos" from "AnyDesk Not Working on CachyOS? The Wayland
+	 * Error Fix [SOLVED]", "install microsoft edge on cachyos" from "How to
+	 * Install Microsoft Edge on CachyOS (The Easy Way)". '' when the title
+	 * leads with no such name: a clause ("WordPress 7.1 Is Out"), one long
+	 * sentence, or words the page itself never says again (2.17.1).
+	 *
+	 * @param array $c Page context.
+	 * @return string
+	 */
+	public static function title_head( array $c ): string {
+		if ( ! $c['english'] || $c['utility'] || '' !== $c['site'] || 'home' === $c['kind'] ) {
+			return '';
+		}
+		$t     = trim( (string) preg_replace( '/\s*[(\[][^)\]]*[)\]]\s*/u', ' ', DFSEO_AI_Lang::normal( $c['title'] ) ) );
+		$howto = (bool) preg_match( '/^how\s+to\s+/i', $t );
+		$parts = preg_split( '/\s*(?::|\?|\||!|\s[\x{2013}\x{2014}-]\s)\s*/u', $t, 2 );
+		$head  = trim( (string) ( $parts[0] ?? '' ) );
+		// "What Is a CDN?" leads with "CDN", not "a cdn"; "What Are the Signs
+		// of a Hacked Site?" with "signs of a hacked site" (2.17.1).
+		$head = trim( (string) preg_replace( '/^(?:(?:how\s+to|how\s+do\s+(?:i|you)|what\s+(?:is|are|was|were)|who\s+(?:is|are)|why\s+(?:is|are))\s+)?(?:(?:the|a|an)\s+)?/i', '', $head ) );
+		if ( count( (array) $parts ) < 2 && ! $howto && str_word_count( $head ) > 4 ) {
+			return ''; // One long sentence, not a name.
+		}
+		$low = strtolower( $head );
+		$w   = DFSEO_AI_Lang::words( $low );
+		if ( count( $w ) < 2 || count( $w ) > 6 || preg_match( '/[&,;]/', $low ) || preg_match( '/\b(?:is|are|was|were|has|have|had|will|can|could|should|would|does|do|did|be|been)\b/', $low ) ) {
+			return '';
+		}
+		if ( array_intersect( $w, array( 'you', 'your', 'yours', 'we', 'our', 'us', 'i', 'my', 'me', 'they', 'their', 'them', 'it', 'its' ) ) || DFSEO_AI_Lang::is_closed( (string) end( $w ) ) ) {
+			return '';
+		}
+		$slots = DFSEO_AI_Lang::slots( $low, $c['lines'] );
+		return $slots['n'] >= 2 ? $low : '';
 	}
 
 	/**
@@ -2382,7 +3099,9 @@ final class DFSEO_AI_Writer {
 			return '?' === substr( $h, -1 ) ? $h : '';
 		}
 		$q = DFSEO_AI_Lang::to_question( (string) $s['heading'], $c['context'], $topic, (string) $s['text'] );
-		if ( '' === $q || preg_match( '/\b(?:we|our|ours)\b/i', $q ) || preg_match( '/\b(?:next|then|now|after that|first|instead)\?$/i', $q ) ) {
+		// "Where does this fit…?", "What problem does this solve?": "this"
+		// is the page, and the question means nothing without it (2.17.1).
+		if ( '' === $q || preg_match( '/\b(?:we|our|ours)\b/i', $q ) || preg_match( '/\b(?:next|then|now|after that|first|instead)\?$/i', $q ) || preg_match( '/\b(?:does|do|is|was|can|will|did)\s+(?:this|that)\b(?!\s+(?:\p{L}+\s+)?(?:plugin|page|site|post|product|service|tool|feature|setting|option|one|kind|type))/iu', $q ) ) {
 			return '';
 		}
 		if ( preg_match( '/\bus\?$/i', $q ) ) {
@@ -2429,7 +3148,7 @@ final class DFSEO_AI_Writer {
 	 * @return string[]
 	 */
 	private static function idea_questions( array $c, string $topic ): array {
-		if ( ! $c['english'] || $c['utility'] || in_array( $c['kind'], array( 'home', 'news' ), true ) ) {
+		if ( ! $c['english'] || $c['utility'] || '' !== $c['site'] || in_array( $c['kind'], array( 'home', 'news' ), true ) ) {
 			return array();
 		}
 		$text  = ' ' . strtolower( $c['text'] ) . ' ';
@@ -2754,6 +3473,12 @@ final class DFSEO_AI_Writer {
 			if ( '' === $sent || ( '' === $out && str_word_count( $sent ) < 5 ) ) {
 				continue;
 			}
+			// After "…which one you are dealing with:" comes a list; what
+			// follows the list ("Those are treated separately below", "That
+			// last point…") needs it, so the answer stops (2.17.1).
+			if ( '' !== $out && ( ':' === substr( $out, -1 ) || self::points_back( $sent ) || preg_match( '/\b(?:below|above|that last|this last|the last point|those points|these points)\b/i', $sent ) ) ) {
+				break;
+			}
 			$try = '' === $out ? $sent : $out . ' ' . $sent;
 			if ( str_word_count( $try ) > 60 && '' !== $out ) {
 				break;
@@ -2763,17 +3488,30 @@ final class DFSEO_AI_Writer {
 				break;
 			}
 		}
-		if ( count( $items ) >= 2 && str_word_count( $out ) < 20 ) {
+		if ( count( $items ) >= 2 && ( str_word_count( $out ) < 20 || ':' === substr( trim( $out ), -1 ) ) ) {
 			$short = array();
 			foreach ( array_slice( $items, 0, 6 ) as $it ) {
-				$first   = trim( (string) preg_split( '/[.:;]\s/u', (string) $it )[0] );
-				$short[] = DFSEO_AI_Lang::lower_first( rtrim( DFSEO_AI_Lang::clip( $first, 70 ), '.' ), $s['text'] );
+				// Each item whole, or by its name before the dash: never cut
+				// off ("… and grab the Linux.") (2.17.1).
+				$one = self::item_short( (string) $it, 70 );
+				if ( '' !== $one ) {
+					$short[] = DFSEO_AI_Lang::lower_first( $one, $s['text'] );
+				}
 			}
-			$last = array_pop( $short );
-			$list = $short ? implode( ', ', $short ) . ' ' . __( 'and', 'dadsfam-seo' ) . ' ' . $last : $last;
-			$out  = trim( ( '' !== $out ? rtrim( $out, ':' ) . ( preg_match( '/[.!?]$/', $out ) ? ' ' : ': ' ) : '' ) . DFSEO_AI_Lang::upper_first( $list ) . '.' );
+			if ( count( $short ) >= 2 ) {
+				$last = array_pop( $short );
+				$list = implode( ', ', $short ) . ' ' . __( 'and', 'dadsfam-seo' ) . ' ' . $last;
+				$out  = trim( ( '' !== $out ? rtrim( $out, ':' ) . ( preg_match( '/[.!?]$/', $out ) ? ' ' : ': ' ) : '' ) . DFSEO_AI_Lang::upper_first( $list ) . '.' );
+			}
 		}
-		return trim( $out );
+		// An answer that only announces what follows ("Two easy routes:")
+		// answers nothing.
+		$out = trim( $out );
+		while ( '' !== $out && ':' === substr( $out, -1 ) ) {
+			$cut = (array) preg_split( '/(?<=[.!?])\s+(?=[^.!?]*$)/u', $out );
+			$out = count( $cut ) > 1 ? trim( (string) $cut[0] ) : '';
+		}
+		return $out;
 	}
 
 	/**
@@ -2820,9 +3558,14 @@ final class DFSEO_AI_Writer {
 		};
 		$topic = self::topic_np( $c );
 		$best  = null;
-		$offer = static function ( string $text, string $from, float $score, int $min = 6 ) use ( &$best, $must ) {
+		$offer = static function ( string $text, string $from, float $score, int $min = 6 ) use ( &$best, $must, $aspect ) {
 			$text = trim( $text );
 			if ( '' !== $must && ! in_array( $must, DFSEO_AI_Lang::stems_of( $text ), true ) ) {
+				return;
+			}
+			// What it costs is answered with a price, how long with a time,
+			// how often with how often: never with what the thing does (2.17.1).
+			if ( in_array( $aspect, array( 'cost', 'time', 'often' ), true ) && ! DFSEO_AI_Lang::answers( $aspect, $text ) ) {
 				return;
 			}
 			if ( str_word_count( $text ) >= $min && ( null === $best || $score > $best['score'] ) ) {
@@ -3081,7 +3824,10 @@ final class DFSEO_AI_Writer {
 	private static function steps_answer( array $steps, string $task, array $c ): string {
 		$items = array();
 		foreach ( array_slice( $steps, 0, 8 ) as $st ) {
-			$items[] = DFSEO_AI_Lang::list_item( rtrim( DFSEO_AI_Lang::clip( (string) $st, 80 ), '.' ), $c['context'] );
+			// Whole, or by the words before its dash: a step is never cut off
+			// mid-phrase (2.17.1).
+			$one     = self::item_short( (string) $st, 90 );
+			$items[] = DFSEO_AI_Lang::list_item( '' !== $one ? $one : rtrim( trim( DFSEO_AI_Lang::normal( (string) $st ) ), '.;: ' ), $c['context'] );
 		}
 		$last = (string) array_pop( $items );
 		$list = $items ? implode( ', ', $items ) . ' ' . __( 'and', 'dadsfam-seo' ) . ' ' . $last : $last;
@@ -3213,6 +3959,12 @@ final class DFSEO_AI_Writer {
 		if ( $c['utility'] ) {
 			return array();
 		}
+		// The page's own "Key takeaways" or "In short" list says it best:
+		// the writer chose those points (2.17.1).
+		$own = self::own_takeaways( $c, $n );
+		if ( $own ) {
+			return $own;
+		}
 		// A step under "When you are hacked" is said with its moment: "When
 		// you are hacked, take the site offline…" stands on its own (2.17.0).
 		$when = array();
@@ -3225,6 +3977,7 @@ final class DFSEO_AI_Writer {
 			}
 		}
 		$sents = array();
+		$about = array_flip( DFSEO_AI_Lang::stems_of( $c['title'] . ' ' . $c['keyword'] ) );
 		foreach ( $c['prose'] as $s ) {
 			$wc = str_word_count( $s );
 			if ( $wc < 7 || $wc > 40 ) {
@@ -3234,13 +3987,26 @@ final class DFSEO_AI_Writer {
 				$s = $when[ $s ] . ', ' . DFSEO_AI_Lang::lower_first( $s, $c['context'] );
 			}
 			// Ends on something said before it ("A reputable host watches
-			// for this."), or counts things not named ("one of the two").
-			if ( preg_match( '/\b(?:this|that|these|those|it|them|has|have|had|is|are|was|were|does|do|did|will|can|could|would|should)[.!?]$/i', $s ) || preg_match( '/\b(?:one|both|either|neither|each|none)\s+of\s+(?:the\s+)?(?:two|three|them|these|those)\b/i', $s ) ) {
+			// for this."), or counts things not named ("one of the two", "six
+			// of them").
+			if ( preg_match( '/\b(?:this|that|these|those|it|them|has|have|had|is|are|was|were|does|do|did|will|can|could|would|should)[.!?]$/i', $s ) || preg_match( '/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|some|many|most|all|both|either|neither|each|none|several|few)\s+of\s+(?:the\s+)?(?:two|three|them|these|those)\b/i', $s ) ) {
 				continue;
 			}
 			// Points back at something the reader has not seen ("They…",
-			// "Together they…", "Many keep only…"), or at the page itself.
-			if ( preg_match( '/^(this|it|its|they|these|those|that|he|she|together|both|also|then|but|and|so|however|instead|such|here|there|click|subscribe|share|read|see)\b/i', $s ) ) {
+			// "Together they…", "Many keep only…", "Besides…", "All six…"),
+			// or at the page itself.
+			if ( preg_match( '/^(this|it|its|they|these|those|that|he|she|together|both|also|then|but|and|so|however|instead|such|here|there|click|subscribe|share|read|see)\b/i', $s ) || self::points_back( $s ) ) {
+				continue;
+			}
+			// A question, or an invitation rather than a point ("See what
+			// DadsFam SEO can do", "Read more about…") (2.17.1).
+			if ( preg_match( '/\?["\')\]]*$/u', $s ) || self::is_call_to_action( $s ) ) {
+				continue;
+			}
+			// A list item written out ("DadsFam SMTP — makes your email
+			// arrive", "Customers with credit — a filterable table"), or one
+			// that leans on what came before ("From 1.3.0 it split in two").
+			if ( self::is_label_item( $s ) || self::leans_back( $s, $about ) || self::is_furniture( $s, $c ) ) {
 				continue;
 			}
 			// A step done to "it" ("Spoon it into a baking dish and press it
@@ -3313,6 +4079,85 @@ final class DFSEO_AI_Writer {
 	}
 
 	/**
+	 * The page's own key points: the list (or the sentences) under a
+	 * "Key takeaways", "In short", "TL;DR", "Summary", "At a glance" or
+	 * "Quick recap" heading or label. Empty unless it gives two or more.
+	 *
+	 * @param array $c Page context.
+	 * @param int   $n How many.
+	 * @return string[]
+	 */
+	private static function own_takeaways( array $c, int $n ): array {
+		$label = '(?:key\s+takeaways?|takeaways?|key\s+points|main\s+points|in\s+short|tl;?\s*dr|summary|in\s+summary|at\s+a\s+glance|(?:a\s+)?quick\s+recap|recap|the\s+short\s+version|in\s+a\s+nutshell|(?:the\s+)?bottom\s+line)';
+		$items = array();
+		foreach ( (array) $c['sections']['items'] as $sec ) {
+			if ( preg_match( '/^' . $label . '$/iu', (string) preg_replace( '/^[\s:.!?\x{2013}\x{2014}-]+|[\s:.!?\x{2013}\x{2014}-]+$/u', '', (string) $sec['heading'] ) ) ) {
+				$items = $sec['list'] ? (array) $sec['list'] : DFSEO_AI_Lang::sentences( (string) $sec['text'], 4 );
+				break;
+			}
+		}
+		// A label in bold above a list, with no heading: "<p><strong>Key
+		// takeaways</strong></p><ul>…</ul>".
+		if ( ! $items && preg_match( '/<(p|div)\b[^>]*>\s*(?:<(?:strong|b|em)\b[^>]*>\s*)?' . $label . '\s*:?\s*(?:<\/(?:strong|b|em)>\s*)?:?\s*<\/\1>\s*(?:<!--[^>]*-->\s*)*<(ul|ol)\b[^>]*>(.*?)<\/\2>/isu', (string) $c['html'], $m ) && preg_match_all( '/<li\b[^>]*>(.*?)<\/li>/is', $m[3], $lm ) ) {
+			foreach ( $lm[1] as $li ) {
+				$items[] = DFSEO_AI_Lang::normal( (string) $li );
+			}
+		}
+		$out = array();
+		foreach ( $items as $it ) {
+			$it = trim( (string) preg_replace( '/\s+/u', ' ', (string) $it ) );
+			$wc = str_word_count( $it );
+			if ( $wc < 4 || $wc > 45 || preg_match( '/\?["\')\]]*$/u', $it ) || self::is_call_to_action( $it ) || self::points_back( $it ) || preg_match( '/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|some|many|most|all|both|each|none|several|few)\s+of\s+(?:them|these|those)\b/i', $it ) ) {
+				continue;
+			}
+			if ( ! preg_match( '/[.!?]["\')\]]*$/u', $it ) ) {
+				$it = rtrim( $it, ' ;:,' ) . '.';
+			}
+			$out[] = DFSEO_AI_Lang::upper_first( $it );
+			if ( count( $out ) >= $n ) {
+				break;
+			}
+		}
+		return count( $out ) >= 2 ? $out : array();
+	}
+
+	/**
+	 * Does a sentence lean on what came before it: "Besides backups…", "In
+	 * addition…", "All six…", "the steps above"?
+	 *
+	 * @param string $s Sentence.
+	 * @return bool
+	 */
+	public static function points_back( string $s ): bool {
+		$s = trim( $s );
+		if ( preg_match( '/^(?:besides|additionally|furthermore|moreover|likewise|similarly|otherwise|meanwhile|in\s+addition|on\s+top\s+of\s+(?:that|this)|apart\s+from\s+(?:that|this)|other\s+than\s+(?:that|this)|as\s+(?:mentioned|noted|discussed|explained|shown|we\s+saw|you\s+saw|above|before)|that\s+said|even\s+so|in\s+(?:that|this|which)\s+case|for\s+(?:that|this)\s+reason|because\s+of\s+(?:that|this))(?=[\s,])/iu', $s ) ) {
+			return true;
+		}
+		// "Second, …", "Finally, …", "Also, …": one of a run of points.
+		if ( preg_match( '/^(?:first|firstly|secondly|thirdly|second|third|next|then|finally|lastly|again|still|yet|plus|anyway|also|for\s+example|for\s+instance|e\.g\.)\s*,/iu', $s ) ) {
+			return true;
+		}
+		return (bool) preg_match( '/\b(?:all|both|each)\s+(?:of\s+)?(?:the\s+|these\s+|those\s+)?(?:two|three|four|five|six|seven|eight|nine|ten)\b(?!\s+(?:years?|months?|weeks?|days?|hours?|minutes?|seconds?|times?|percent|per\s+cent))|\b(?:mentioned|listed|shown|described|covered|explained|discussed)\s+(?:above|earlier|before)\b|\bthe\s+above\b|\bas\s+above\b/iu', $s );
+	}
+
+	/**
+	 * Is a sentence an invitation rather than a point: "See what DadsFam SEO
+	 * can do", "Read more about…", "Click here", "Contact us today"? Advice
+	 * that starts with a verb ("Email your host first", "Book a domain for
+	 * two years") is a point, not an invitation.
+	 *
+	 * @param string $s Sentence.
+	 * @return bool
+	 */
+	public static function is_call_to_action( string $s ): bool {
+		$s = trim( $s );
+		if ( preg_match( '/^(?:see\s+(?:what|how|why|our|for\s+yourself|it\s+in\s+action|more|the\s+full)|read\s+(?:our|the\s+full|more|on)|click|tap\s+(?:here|the|below)|subscribe|share\s+(?:this|it|your\s+thoughts)|download\s+(?:our|the\s+free|your\s+free|it|now|free)|(?:buy|order|shop)\s+(?:now|today|yours|online)|book\s+(?:now|today|online|your\s+(?:free|spot|place|seat))|(?:call|email|e-mail|contact|phone|whatsapp)\s+us|join\s+(?:us|our|now|today)|sign\s+up|register\s+(?:now|today|for\s+free|here)|try\s+(?:it|us|our|now|for\s+free)|discover\s+(?:how|what|why|our|more)|explore\s+(?:our|more|the\s+full)|check\s+out|find\s+out\s+(?:how|what|why|more)|learn\s+more|get\s+(?:in\s+touch|started|a\s+(?:free\s+)?quote|yours|it\s+now|your\s+free)|start\s+(?:your|a)\s+free|don\'t\s+(?:miss|wait)|let\s+us\s+(?:help|know|show)|let\'s\s+(?:talk|chat|get\s+started))\b/iu', $s ) ) {
+			return true;
+		}
+		return (bool) preg_match( '/\b(?:read|learn|find\s+out)\s+more\b|\bclick\s+(?:here|below|the\s+button)\b|\b(?:contact|call|email)\s+us\s+(?:today|now)\b/iu', $s );
+	}
+
+	/**
 	 * A direct answer to the question the page is for, 40–60 words, the way
 	 * answer engines quote one: the steps of a how-to, the page's own
 	 * definition, or the section or passage that answers the main question
@@ -3327,7 +4172,7 @@ final class DFSEO_AI_Writer {
 	 */
 	public static function direct_answer( WP_Post $post ): ?array {
 		$c = self::page( $post );
-		if ( $c['utility'] || 'home' === $c['kind'] || ! $c['english'] ) {
+		if ( $c['utility'] || '' !== $c['site'] || 'home' === $c['kind'] || ! $c['english'] ) {
 			return null;
 		}
 		// Each: the question, and whether only the page's own definition may
@@ -3344,7 +4189,8 @@ final class DFSEO_AI_Writer {
 		foreach ( self::places( $c ) as $pl ) {
 			$local = $local || false !== stripos( $c['title'] . ' ' . $c['keyword'], $pl );
 		}
-		$q = '';
+		$q     = '';
+		$later = array();
 		if ( '' !== $c['task'] ) {
 			$q = 'How do you ' . $c['task'] . '?';
 		} elseif ( DFSEO_AI_Lang::is_question( $c['title'] ) ) {
@@ -3359,9 +4205,17 @@ final class DFSEO_AI_Writer {
 		} elseif ( preg_match( '/\b(?:faqs?|questions|guide|guides|tips|news|glossary|resources)$/i', $topic ) ) {
 			$q = ''; // A page of questions or news has no one thing to answer.
 		} elseif ( $c['service'] || in_array( $c['kind'], array( 'list', 'recipe' ), true ) ) {
+			// Each question people ask about it, in turn, until the page
+			// answers one; then what it is, from its own definition (2.17.1).
 			$ideas = self::idea_questions( $c, $topic );
 			$q     = (string) ( $ideas[0] ?? '' );
 			$local = false;
+			foreach ( array_slice( $ideas, 1, 3 ) as $more ) {
+				$later[] = array( (string) $more, false );
+			}
+			if ( '' !== $topic && 'list' !== $c['kind'] && ! preg_match( '/^(?:what|who)\s/i', $q ) ) {
+				$later[] = array( 'What ' . ( DFSEO_AI_Lang::is_plural( $topic ) ? 'are ' : 'is ' ) . self::with_page_article( $topic, $c ) . '?', true );
+			}
 		} elseif ( '' !== $topic ) {
 			$q = 'What ' . ( DFSEO_AI_Lang::is_plural( $topic ) ? 'are ' : 'is ' ) . self::with_page_article( $topic, $c ) . '?';
 		}
@@ -3375,6 +4229,7 @@ final class DFSEO_AI_Writer {
 				$asks[] = $own;
 			}
 		}
+		$asks = array_merge( $asks, $later );
 		foreach ( $asks as $ask ) {
 			list( $q, $own ) = $ask;
 			$a               = self::best_answer( $q, $c );
@@ -3400,6 +4255,42 @@ final class DFSEO_AI_Writer {
 				'for'   => $q,
 				'shape' => $a['from'],
 			);
+		}
+		// No searches to go by and no question the page is plainly for: the
+		// page's own question that says most of what its title says ("Why Is
+		// AnyDesk Not Working on CachyOS?" on "AnyDesk Not Working on
+		// CachyOS? The Wayland Error Fix") (2.17.1).
+		$want = array_flip( DFSEO_AI_Lang::stems_of( (string) preg_replace( '/\s*[(\[][^)\]]*[)\]]/u', '', $c['title'] ) ) );
+		$best = null;
+		foreach ( (array) $c['sections']['items'] as $sec ) {
+			$sq = self::section_question( $sec, $c, $topic );
+			if ( '' === $sq ) {
+				continue;
+			}
+			$st   = array_unique( DFSEO_AI_Lang::stems_of( $sq ) );
+			$hits = count( array_intersect_key( array_flip( $st ), $want ) );
+			if ( $hits >= 2 && $hits >= 0.5 * count( $st ) && ( null === $best || $hits > $best[0] ) ) {
+				$best = array( $hits, $sq, $sec );
+			}
+		}
+		if ( $best ) {
+			$text = self::answer_from( $best[2] );
+			$keep = '';
+			foreach ( DFSEO_AI_Lang::sentences( $text, 1 ) as $s ) {
+				if ( '' !== $keep && str_word_count( $keep . ' ' . $s ) > 60 ) {
+					break;
+				}
+				$keep = trim( $keep . ' ' . $s );
+			}
+			$aspect = DFSEO_AI_Lang::aspect( $best[1] );
+			if ( str_word_count( $keep ) >= 12 && ( ! in_array( $aspect, array( 'cost', 'time', 'often' ), true ) || DFSEO_AI_Lang::answers( $aspect, $keep ) ) ) {
+				return array(
+					'text'  => $keep,
+					'words' => str_word_count( $keep ),
+					'for'   => $best[1],
+					'shape' => 'section',
+				);
+			}
 		}
 		return null;
 	}
@@ -3435,7 +4326,9 @@ final class DFSEO_AI_Writer {
 			$items[] = array(
 				'heading' => DFSEO_AI_Lang::normal( $heading_html ),
 				'level'   => $level,
-				'text'    => DFSEO_Brain_Text::readable( (string) preg_replace( '/<(ul|ol)\b.*?<\/\1>/is', '', $body ) ),
+				// Lists are kept apart, and tables left out: their cells read
+				// as one run-on line (2.17.1).
+				'text'    => DFSEO_Brain_Text::readable( (string) preg_replace( '/<(ul|ol|table)\b.*?<\/\1>/is', '', $body ) ),
 				'list'    => array_slice( $list, 0, 20 ),
 				'words'   => str_word_count( wp_strip_all_tags( $body ) ),
 			);
@@ -3478,6 +4371,12 @@ final class DFSEO_AI_Writer {
 		$known     = DFSEO_AI_Mind::knows( $plain );
 		$place     = self::place();
 		$kind      = $is_how ? 'task' : ( $cost || preg_match( '/\b(buy|hire|service|services|company|companies|near me|cheap|best)\b/i', $topic ) ? 'commercial' : ( preg_match( '/\s(vs\.?|versus)\s/i', $topic ) ? 'compare' : 'thing' ) );
+		// "Best braai spots in Durbanville": a round-up of the best ones, not
+		// something to buy, unless it says so (2.17.1).
+		if ( ! $is_how && ! $cost && preg_match( '/^(?:the\s+)?(?:\d+\s+)?(?:best|top|greatest|favourite|favorite|most\s+\w+)\s+\w/i', $topic ) && ! preg_match( '/\b(buy|hire|price|prices|pricing|cost|costs|service|services|company|companies|near me|cheap)\b/i', $topic ) ) {
+			$kind  = 'roundup';
+			$plain = (string) preg_replace( '/^the\s+/i', '', $plain );
+		}
 		$cased     = self::site_cased( $plain, $site );
 		$questions = DFSEO_AI_Lang::questions_about( $cased, $kind, $site, 'commercial' === $kind ? (string) preg_replace( '/^the\s+/i', 'the ', $place['country'] ) : '' );
 		// Ideas the site already writes about alongside it: things, not
@@ -3520,6 +4419,13 @@ final class DFSEO_AI_Writer {
 				sprintf( __( 'How to %s', 'dadsfam-seo' ), $caser( $task ) ),
 				/* translators: %s: the task. */
 				sprintf( __( 'How to %s (Step-by-Step)', 'dadsfam-seo' ), $caser( $task ) ),
+			);
+		} elseif ( 'roundup' === $kind || ( 'commercial' === $kind && preg_match( '/^(?:the\s+)?(?:best|top)\s/i', $plain ) ) ) {
+			$titles = array(
+				/* translators: %s: a round-up, such as "Best Braai Spots in Durbanville". */
+				sprintf( __( 'The %s', 'dadsfam-seo' ), $caser( $plain ) ),
+				/* translators: %s: a round-up, such as "Best Braai Spots in Durbanville". */
+				sprintf( __( 'The %s, and How to Choose', 'dadsfam-seo' ), $caser( $plain ) ),
 			);
 		} elseif ( 'compare' === $kind ) {
 			$titles = array(
@@ -3568,12 +4474,19 @@ final class DFSEO_AI_Writer {
 			)
 		);
 		return array(
-			'topic'     => $plain,
+			'topic'     => $cased,
 			'known'     => $known,
 			'kind'      => $kind,
 			'questions' => $questions,
 			'related'   => $related,
-			'sections'  => $sections,
+			// Names spelled right in every heading too ("Google Drive", not
+			// "google drive") (2.17.1).
+			'sections'  => array_map(
+				static function ( $h ) use ( $topic ) {
+					return self::keep_typed( (string) $h, $topic );
+				},
+				$sections
+			),
 			'words'     => $words,
 			'links'     => $links,
 			'exists'    => $exists,
@@ -3597,7 +4510,7 @@ final class DFSEO_AI_Writer {
 		// Pages it should link to (content, not Contact or a log-in page),
 		// and whether one already covers the topic.
 		$skip = array_flip( array_filter( array( class_exists( 'DFSEO_Content' ) ? DFSEO_Content::front_page_id() : 0, (int) get_option( 'page_for_posts' ), $exclude ) ) );
-		$apps = class_exists( 'DFSEO_Content' ) ? DFSEO_Content::app_pages() : array();
+		$apps = class_exists( 'DFSEO_Content' ) ? DFSEO_Content::app_pages() + DFSEO_Content::site_pages() : array();
 		$near = array();
 		// Found by what it is, not where: "divorce in South Africa" is near
 		// the divorce page, not the hosting page that also says South Africa.
@@ -3853,6 +4766,13 @@ final class DFSEO_AI_Writer {
 	 * @return string
 	 */
 	private static function keep_typed( string $text, string $typed ): string {
+		// Names everyone writes one way, typed in small letters ("dkim on
+		// cpanel", "seo for woocommerce"): "DKIM on cPanel" (2.17.1).
+		foreach ( self::KNOWN_NAMES as $name ) {
+			if ( false !== stripos( $text, $name ) ) {
+				$text = (string) preg_replace( '/(?<![\p{L}\p{N}])' . preg_quote( $name, '/' ) . '(?![\p{L}\p{N}])/iu', $name, $text );
+			}
+		}
 		foreach ( (array) preg_split( '/[^\p{L}\p{N}\'-]+/u', $typed ) as $w ) {
 			$w = trim( (string) $w, "'-" );
 			if ( function_exists( 'mb_strlen' ) ? mb_strlen( $w ) < 2 : strlen( $w ) < 2 ) {
@@ -3968,14 +4888,16 @@ final class DFSEO_AI_Writer {
 		if ( ( $wid > 0 && $wid <= 40 && $hei > 0 && $hei <= 40 ) || preg_match( '/(^|[-_ ])(divider|spacer|separator|bg|background|pattern|texture|ornament|shape|blob|wave|gradient|line)([-_ \d]|$)/', $base ) ) {
 			return $res( '', 0.85, 'decorative', __( 'A decoration (a divider, background or tiny shape): screen readers should skip it, so it is best left without alt text.', 'dadsfam-seo' ), true );
 		}
-		$caption = trim( wp_strip_all_tags( (string) $a->post_excerpt ) );
+		// A caption without its photo credit: "Photo: Jane Doe on Unsplash"
+		// says who took the picture, not what it shows (2.17.1).
+		$caption = self::unlabel( DFSEO_Brain_Text::strip_credit( (string) $a->post_excerpt ) );
 		if ( '' !== $caption && str_word_count( $caption ) >= 2 ) {
 			return $res( $caption, 0.86, 'caption', __( 'Taken from the caption you wrote for this picture.', 'dadsfam-seo' ) );
 		}
 		// What the photographer or camera saved in the picture (IPTC/EXIF).
 		$im = (array) ( $meta['image_meta'] ?? array() );
 		foreach ( array( 'caption', 'title' ) as $k ) {
-			$v = trim( wp_strip_all_tags( (string) ( $im[ $k ] ?? '' ) ) );
+			$v = DFSEO_Brain_Text::strip_credit( (string) ( $im[ $k ] ?? '' ) );
 			if ( '' !== $v && str_word_count( $v ) >= 3 && ! preg_match( '/^(img|dsc|untitled|photo|image)[\s_-]*\d*$/i', $v ) && ! preg_match( '/[a-f0-9]{8,}/i', $v ) ) {
 				return $res( $v, 0.8, 'embedded', __( 'Taken from the description saved inside the picture by the photographer or camera.', 'dadsfam-seo' ) );
 			}
@@ -3988,6 +4910,25 @@ final class DFSEO_AI_Writer {
 			return null;
 		}
 		$title = DFSEO_Brain_Text::clean_title( (string) $post->post_title );
+		$html  = (string) $post->post_content;
+		$page  = DFSEO_AI_Lang::normal( $html );
+		// The picture's own name, when it says what the picture shows
+		// ("Opus 5.5 for WordPress - developer working late at night",
+		// "padlock beside a laptop") (2.17.1). Spelled the way the page
+		// spells it when it was all one case.
+		$name  = DFSEO_Brain_Text::picture_name( $att );
+		$named = '';
+		$known = 0.0;
+		if ( $name ) {
+			$named = $name['cased'] ? $name['text'] : DFSEO_AI_Lang::sentence_case( DFSEO_Brain_Text::title_case_from( self::join_names( strtolower( $name['text'] ), $page ), $page ), $page );
+			$vocab = DFSEO_Brain_Text::stems( DFSEO_Brain_Text::unique_words( $post ) );
+			$hits  = 0;
+			foreach ( $name['words'] as $w ) {
+				$hits += isset( $vocab[ DFSEO_Brain_Text::stem( $w ) ] ) ? 1 : 0;
+			}
+			$known = $hits / count( $name['words'] ); // How much of it the page itself says.
+		}
+		$name_why = __( 'Taken from the picture\'s own name, which says what it shows.', 'dadsfam-seo' );
 		if ( 'product' === $post->post_type ) {
 			$variation = self::variation_for( $att, (int) $post->ID );
 			if ( '' !== $variation ) {
@@ -4000,20 +4941,43 @@ final class DFSEO_AI_Writer {
 		}
 		if ( (int) get_post_thumbnail_id( $post ) === $att && '' !== $title ) {
 			$one_word = str_word_count( $title ) < 2;
-			return $res( $title, $one_word ? 0.55 : 0.78, 'featured', __( 'This is the page\'s main picture, so its alt text is the page\'s own title.', 'dadsfam-seo' ) );
+			// Its own name, when it says what the picture shows (2.17.1): one
+			// you typed for it in the media library ("WordPress 7.1 update
+			// checklist"), or one that says more than the title ("Opus 5.5 for
+			// WordPress – developer working late at night").
+			if ( $name && ! $name['stuffed'] && $known >= 0.5 && ( ( $name['phrase'] && self::adds_words( $name['words'], $title ) ) || ( $name['cased'] && count( $name['words'] ) >= 3 ) ) ) {
+				return $res( $named, 0.8, 'name', $name_why );
+			}
+			// "Home" says nothing about the picture: its name instead, for you
+			// to check.
+			if ( $one_word ) {
+				return $name && ! $name['stuffed'] ? $res( $named, 0.62, 'name', $name_why . ' ' . __( 'Worth a quick look before you apply it.', 'dadsfam-seo' ) ) : $res( $title, 0.55, 'featured', __( 'This is the page\'s main picture, so its alt text is the page\'s own title.', 'dadsfam-seo' ) );
+			}
+			return $res( self::alt_title( $title ), 0.78, 'featured', __( 'This is the page\'s main picture, so its alt text is the page\'s own title.', 'dadsfam-seo' ) );
 		}
-		$html = (string) $post->post_content;
 		// The caption under it on the page.
 		if ( preg_match( '/<figure\b[^>]*>(?:(?!<\/figure>).)*wp-image-' . $att . '\b(?:(?!<\/figure>).)*<figcaption[^>]*>(.*?)<\/figcaption>/is', $html, $fm ) ) {
-			$fc = DFSEO_AI_Lang::normal( (string) $fm[1] );
+			$fc = self::unlabel( DFSEO_Brain_Text::strip_credit( DFSEO_AI_Lang::normal( (string) $fm[1] ) ) );
 			if ( str_word_count( $fc ) >= 2 ) {
 				return $res( $fc, 0.84, 'figcaption', __( 'Taken from the caption shown under the picture on your page.', 'dadsfam-seo' ) );
 			}
 		}
+		// Its own name, when it describes the picture and the page says
+		// most of it (2.17.1).
+		if ( $name && $name['phrase'] && $known >= 0.5 ) {
+			return $res( $named, 0.78, 'name', $name_why );
+		}
+		// Its own name, when every word of it is on the page: spelled the way
+		// you typed it, or the way the page spells it (2.17.1).
+		if ( $name && ! $name['stuffed'] && $known >= 1.0 ) {
+			return $res( $named, 0.74, 'file', __( 'Built from the picture\'s file name. Every word of it also appears on your page, so it is spelled right and on topic.', 'dadsfam-seo' ) );
+		}
 		// Its file name, when every word of it is on the page.
 		$alt = DFSEO_Brain_Text::alt_for_image( $att, $title, 'content', DFSEO_Brain_Text::stems( DFSEO_Brain_Text::unique_words( $post ) ) );
 		if ( $alt && 'file' === $alt['from'] ) {
-			return $res( $alt['text'], 0.74, 'file', __( 'Built from the picture\'s file name. Every word of it also appears on your page, so it is spelled right and on topic.', 'dadsfam-seo' ) );
+			// Spelled the way the page spells it: "DadsFam Backups Google
+			// Drive", not "Dadsfam backups google drive" (2.17.1).
+			return $res( DFSEO_AI_Lang::sentence_case( DFSEO_Brain_Text::title_case_from( $alt['text'], $page ), $page ), 0.74, 'file', __( 'Built from the picture\'s file name. Every word of it also appears on your page, so it is spelled right and on topic.', 'dadsfam-seo' ) );
 		}
 		// The heading of the section it sits in: a screenshot of a step shows
 		// that step; any other picture under a heading that names something
@@ -4031,19 +4995,99 @@ final class DFSEO_AI_Writer {
 				}
 			}
 			$words = DFSEO_AI_Lang::words( $h );
-			$shot  = (bool) preg_match( '/screen-?shot|screen-?grab|capture|screen\b/', $base );
+			// A screenshot by its name ("Screenshot 2026-…", "screen-grab-3"),
+			// not a photo of a screen ("code-on-a-laptop-screen") (2.17.1).
+			$shot = (bool) preg_match( '/screen[-_ ]?(?:shot|grab|capture)|^(?:capture|screen)[-_ ]?\d/', $base );
 			if ( $shot && count( $words ) >= 2 && count( $words ) <= 12 ) {
 				/* translators: %s: the step the screenshot shows. */
 				return $res( sprintf( __( 'Screenshot: %s', 'dadsfam-seo' ), DFSEO_AI_Lang::lower_first( $h, $html ) ), 0.66, 'heading', __( 'A screenshot under this step, so it shows the step. Worth a quick look before you apply it.', 'dadsfam-seo' ) );
 			}
-			if ( count( $words ) >= 3 && count( $words ) <= 10 && ! in_array( $words[0], DFSEO_AI_Lang::TASK_VERBS, true ) && ! in_array( $words[0], self::ASKS, true ) && ! DFSEO_AI_Lang::is_question( $h ) ) {
+			if ( count( $words ) >= 3 && count( $words ) <= 10 && ! in_array( $words[0], DFSEO_AI_Lang::TASK_VERBS, true ) && ! in_array( $words[0], self::ASKS, true ) && ! DFSEO_AI_Lang::is_question( $h ) && ! $name ) {
 				return $res( $h, 0.6, 'heading', __( 'The picture sits under this heading, so it most likely shows what the heading names. Worth a quick look before you apply it.', 'dadsfam-seo' ) );
 			}
+		}
+		// Its own name, offered for you to check: closer to what the picture
+		// shows than the page title (2.17.1).
+		if ( $name && ! $name['stuffed'] ) {
+			return $res( $named, 0.62, 'name', $name_why . ' ' . __( 'Worth a quick look before you apply it.', 'dadsfam-seo' ) );
 		}
 		if ( '' !== $title ) {
 			return $res( $title, 0.55, 'title', __( 'The picture\'s file name does not match your page, so this uses the page title. Worth a quick look before you apply it.', 'dadsfam-seo' ) );
 		}
 		return null;
+	}
+
+	/**
+	 * A caption without the label in front of it: "Photo: The view over
+	 * Table Mountain" is "The view over Table Mountain". A screen reader
+	 * already says it is a picture (2.17.1).
+	 *
+	 * @param string $caption Caption.
+	 * @return string
+	 */
+	private static function unlabel( string $caption ): string {
+		$c = trim( (string) preg_replace( '/^(?:photo(?:graph)?|image|picture|pic|screenshot|illustration|graphic)\s*[:\x{2013}\x{2014}-]\s*/iu', '', trim( $caption ) ) );
+		return str_word_count( $c ) >= 2 ? DFSEO_AI_Lang::upper_first( $c ) : trim( $caption );
+	}
+
+	/**
+	 * A page title said as alt text (2.17.1): without "[SOLVED]" or "(The
+	 * Easy Way)", and only its first part when it is a long headline
+	 * ("WordPress 7.1.2: A Critical Fix, and How to Check Your Fleet for…"
+	 * is "WordPress 7.1.2: A Critical Fix").
+	 *
+	 * @param string $title Page title.
+	 * @return string
+	 */
+	private static function alt_title( string $title ): string {
+		$t = trim( (string) preg_replace( '/\s+/u', ' ', (string) preg_replace( '/\s*[(\[][^)\]]*[)\]]\s*/u', ' ', $title ) ) );
+		if ( DFSEO_AI_Lang::len( $t ) > 80 && preg_match( '/^(.{8,}?)(?:,\s|\s[\x{2013}\x{2014}|]\s|\?\s|:\s(?=.{40,}))/u', $t, $m ) ) {
+			$head = rtrim( trim( $m[1] ), ' ,;:' );
+			$t    = count( DFSEO_AI_Lang::words( $head ) ) >= 3 ? $head : $t;
+		}
+		return '' !== $t ? $t : $title;
+	}
+
+	/**
+	 * Two words of a file name that the page writes as one ("dads fam" is
+	 * "DadsFam", "any desk" is "AnyDesk"), joined (2.17.1).
+	 *
+	 * @param string $text Lower-case name.
+	 * @param string $page The page's text.
+	 * @return string
+	 */
+	private static function join_names( string $text, string $page ): string {
+		$w   = preg_split( '/\s+/u', trim( $text ) );
+		$out = array();
+		$n   = count( $w );
+		for ( $i = 0; $i < $n; $i++ ) {
+			$a = (string) $w[ $i ];
+			$b = (string) ( $w[ $i + 1 ] ?? '' );
+			if ( '' !== $b && preg_match( '/^\p{L}{3,}$/u', $a ) && preg_match( '/^\p{L}{3,}$/u', $b ) && preg_match( '/(?<![\p{L}\p{N}])(' . preg_quote( $a . $b, '/' ) . ')(?![\p{L}\p{N}])/iu', $page ) ) {
+				$out[] = $a . $b;
+				++$i;
+				continue;
+			}
+			$out[] = $a;
+		}
+		return implode( ' ', $out );
+	}
+
+	/**
+	 * Does a picture's name say something the title does not: two words or
+	 * more it has and the title lacks (2.17.1)?
+	 *
+	 * @param string[] $words The name's words, lower case.
+	 * @param string   $title The page title.
+	 * @return bool
+	 */
+	private static function adds_words( array $words, string $title ): bool {
+		$have = DFSEO_Brain_Text::stems( DFSEO_Brain_Text::words( DFSEO_Analysis::normalise_text( $title ) ) );
+		$new  = 0;
+		foreach ( $words as $w ) {
+			$new += isset( $have[ DFSEO_Brain_Text::stem( $w ) ] ) ? 0 : 1;
+		}
+		return $new >= 2;
 	}
 
 	/**
@@ -4192,12 +5236,14 @@ final class DFSEO_AI_Writer {
 		// Contact, About, the forum: people find them by your name. Length,
 		// headings, pictures and answers for AI engines do not matter there;
 		// a title and a description do (2.17.0).
-		$nav_page = '' !== self::nav_keyword( $c );
+		// The privacy policy and the terms (2.17.1): the same, and the
+		// keyword's density with them; they are read, not searched.
+		$nav_page = '' !== self::nav_keyword( $c ) || '' !== $c['site'];
 		foreach ( $checks as $id => $chk ) {
 			if ( ! in_array( (string) ( $chk['status'] ?? '' ), array( 'bad', 'ok' ), true ) || '' === (string) ( $chk['message'] ?? '' ) ) {
 				continue;
 			}
-			if ( $nav_page && ( 0 === strpos( (string) $id, 'geo_' ) || 0 === strpos( (string) $id, 'readability_' ) || in_array( (string) $id, array( 'content_length', 'has_subheadings', 'has_images', 'keyword_density', 'has_external_links', 'title_length' ), true ) ) ) {
+			if ( $nav_page && ( 0 === strpos( (string) $id, 'geo_' ) || 0 === strpos( (string) $id, 'readability_' ) || in_array( (string) $id, array( 'content_length', 'has_subheadings', 'has_images', 'keyword_density', 'has_external_links', 'title_length', 'keyword_in_subheadings', 'keyword_in_url', 'keyword_in_first_para', 'image_alt_keyword' ), true ) ) ) {
 				continue;
 			}
 			// The H1 check says the same as the SEO title check when both fail.
@@ -4355,11 +5401,35 @@ final class DFSEO_AI_Writer {
 				$mine[ $k['key'] ] = true;
 			}
 			$missing = array();
+			// Not another page's own subject ("invoice manager" is that page's
+			// to cover; a link does it), not the site's own name ("DadsFam
+			// Anti-Spam") and not a version or a filler ("7.0.4", "pro
+			// add-on") (2.17.1).
+			$others  = self::taken_keywords( (int) $post->ID );
+			$context = DFSEO_AI_Mind::context_keys();
+			$theirs  = static function ( string $name ) use ( $others ): bool {
+				$n = ' ' . DFSEO_Analysis::normalise_text( $name ) . ' ';
+				foreach ( array_keys( $others ) as $k ) {
+					if ( false !== strpos( ' ' . $k . ' ', $n ) ) {
+						return true;
+					}
+				}
+				return false;
+			};
 			foreach ( array_keys( $similar ) as $sid ) {
 				foreach ( DFSEO_AI_Mind::concepts_of( (int) $sid, 6 ) as $k ) {
-					if ( ! isset( $mine[ $k['key'] ] ) && ! self::on_page( (string) $k['name'], $c ) && DFSEO_AI_Lang::is_thing( (string) $k['name'] ) ) {
-						$missing[ $k['name'] ] = ( $missing[ $k['name'] ] ?? 0 ) + 1;
+					if ( isset( $mine[ $k['key'] ] ) || self::on_page( (string) $k['name'], $c ) || ! DFSEO_AI_Lang::is_thing( (string) $k['name'] ) || ! DFSEO_AI_Mind::nameable( (string) $k['name'] ) ) {
+						continue;
 					}
+					$brand = false;
+					foreach ( explode( ' ', (string) $k['key'] ) as $st ) {
+						$brand = $brand || isset( $context[ $st ] );
+					}
+					$parts = explode( ' ', (string) $k['key'] );
+					if ( $brand || in_array( $parts[0], array( 'pro', 'premium', 'free', 'paid' ), true ) || $theirs( (string) $k['name'] ) ) {
+						continue;
+					}
+					$missing[ $k['name'] ] = ( $missing[ $k['name'] ] ?? 0 ) + 1;
 				}
 			}
 			arsort( $missing );
@@ -4478,7 +5548,7 @@ final class DFSEO_AI_Writer {
 				)
 			)
 		);
-		$apps = class_exists( 'DFSEO_Content' ) ? DFSEO_Content::app_pages() : array();
+		$apps = class_exists( 'DFSEO_Content' ) ? DFSEO_Content::app_pages() + DFSEO_Content::site_pages() : array();
 		$out  = array();
 		foreach ( DFSEO_AI_Mind::similar_pages( $post_id, $n + 4 ) as $pid => $sim ) {
 			if ( isset( $skip[ $pid ] ) || isset( $apps[ $pid ] ) ) {
@@ -4605,9 +5675,20 @@ final class DFSEO_AI_Writer {
 				return '';
 			case 'keyword_in_meta_desc':
 			case 'meta_desc_length':
-				$d = self::descriptions( $post, 1 );
-				/* translators: %s: an example: a title, a description or questions people ask. */
-				return $d ? sprintf( __( 'For example: %s', 'dadsfam-seo' ), $d[0]['text'] ) : '';
+				// One that would pass the check, and never the description the
+				// page already has (2.17.1).
+				$now = DFSEO_Analysis::normalise_text( (string) get_post_meta( $post->ID, '_dfseo_meta_desc', true ) );
+				$kw  = DFSEO_Analysis::normalise_text( (string) get_post_meta( $post->ID, '_dfseo_focus_keyword', true ) );
+				foreach ( self::descriptions( $post, 4 ) as $d ) {
+					$norm = DFSEO_Analysis::normalise_text( $d['text'] );
+					$len  = DFSEO_AI_Lang::len( $d['text'] );
+					if ( $norm === $now || ( 'meta_desc_length' === $id && ( $len < 120 || $len > 160 ) ) || ( 'keyword_in_meta_desc' === $id && '' !== $kw && DFSEO_Analysis::kw_match( $d['text'], $kw ) <= 0 ) ) {
+						continue;
+					}
+					/* translators: %s: an example: a title, a description or questions people ask. */
+					return sprintf( __( 'For example: %s', 'dadsfam-seo' ), $d['text'] );
+				}
+				return '';
 			case 'geo_question_heading':
 			case 'geo_faq_pairs':
 				$q = array_slice(

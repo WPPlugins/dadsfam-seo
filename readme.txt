@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.17.0
+Stable tag: 2.17.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,20 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 
 == Changelog ==
 
+= 2.17.1 =
+
+* Improved: DadsFam AI, tested on a live site's own pages and better for it. Descriptions start from the summary you wrote for a page (its excerpt), cut to fit Google only where what is left says the same thing: "except", "only", "unless" and "you need" always stay, a list is never cut short, and a sentence is never cut at a semicolon. A description is never half a sentence, the page's title said again, a line that leans on the one before it, a note about another version or a notice many of your pages share. Where nothing is good enough, the SEO Brain offers nothing.
+* Improved: Autopilot never writes a description under 70 characters or one that does not say what the page is, never gives two pages the same one, never applies one that was cut to fit (even from your own summary: those wait for you), and never puts a price, a sale or an offer that ends in a product's description. Any other description that quotes a price or an offer waits for you, because Google keeps showing it after it changes.
+* Improved: focus keywords are the name a title leads with ("DadsFam Live Chat", "AnyDesk not working on CachyOS"), never with "a" in front ("What Is a Staging Site?" is "staging site") and never an idiom or a filler ("wpvibe on your radar", "free version"). One that contains another page's keyword waits for you.
+* Improved: names keep their spelling: "iPhone", "eThekwini" and "macOS" at the start of a sentence, "DKIM", "cPanel" and "WooCommerce" in briefs, and no "a" before a name or a subject such as SEO. A brief for "best braai spots in Durbanville" is a round-up ("The Best Braai Spots in Durbanville"), not a price guide.
+* Improved: key takeaways come from the page's own "Key takeaways" or "In short" list when it has one, and are never a question, an invitation or a line that needs the one before it.
+* Improved: questions and answers. Headings are asked properly, questions written In Title Case are asked in sentence case, a table is never read as one line, and a cost question is only answered with a price.
+* Improved: alt text from the picture's own name when it says what the picture shows ("Opus 5.5 for WordPress – developer working late at night"), with version numbers kept and camera codes, dates, "1 of 4", emoji and stock-site names left out. Never a photo credit or a "Photo:" label, never "[SOLVED]", never "Screenshot" for a photo of a screen, never "Home", never a name stuffed with keywords, and never the same words for two pictures on one page.
+* Improved: big sites. The SEO Brain's full pass writes fixes for at most 15 seconds at a time, inside PHP's time limit, so a site of 1,000 pages or more on shared hosting never hits it. Pages it does not reach keep their fixes and go first next time.
+* Improved: your topics. Contact, the privacy policy and the terms are never a topic's main page, an orphan to fix or a page to link from, and a topic is named by a real subject, never your own name, a filler or a version.
+* Fixed: the llms.txt summary no longer repeats your site name; X-ray no longer suggests covering another product's name or a version number; and a caption such as "Burst of colour at the office" is no longer taken for a stock photo credit. The setup wizard no longer logs deprecation notices on WordPress 6.4 and later.
+* Developers: DFSEO_Content::site_pages() and the dfseo_site_pages filter.
+
 = 2.17.0 =
 
 * New: DadsFam AI, built into the free plugin. It runs entirely on your own server, from your own pages: no outside AI service, no API key, no account, nothing sent anywhere and nothing to pay per use. It builds a map of what your site knows (the ideas it writes about, the topics its pages form and the main page of each topic) and, with search results connected, learns your own click rate at every position in Google and which kinds of titles and descriptions earn clicks on your site.
@@ -299,6 +313,9 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 The full history, back to 1.0.0, is in the plugin under DadsFam SEO → What's new.
 
 == Upgrade Notice ==
+
+= 2.17.1 =
+DadsFam AI tested on a live site's own pages: descriptions from your own summary and whole sentences, keywords from your titles, the page's own key takeaways, alt text from your pictures' names, and topics without your contact or privacy page.
 
 = 2.17.0 =
 DadsFam AI is built in and runs on your own server: better keywords, descriptions, titles and alt text from the SEO Brain, a new X-ray, your topics and the pages worth writing. Also right dates in sitemaps and schema, and a homepage sitemap.

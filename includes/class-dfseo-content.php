@@ -405,6 +405,168 @@ final class DFSEO_Content {
 	 */
 	public static function forget_app_pages(): void {
 		delete_transient( self::APP_KEY );
+		delete_transient( self::SITE_KEY );
+	}
+
+	/** Transient holding the site's own pages (contact, policies). */
+	const SITE_KEY = 'dfseo_site_pages';
+
+	/** What a site's own pages are called (plain lower-case words, "&" read as "and"). */
+	const SITE_NAMES = array(
+		'contact'  => '/^(?:contact(?: us| me| page| details| info| information)?|get in touch|reach us|kontak(?: ons)?)$/',
+		'privacy'  => '/^(?:privacy(?: and cookies?)?(?: policy| notice| statement)?|(?:popi|popia|paia|gdpr)(?: act)? (?:manual|policy|notice|statement)|data protection(?: policy| notice)?|privaatheid(?:sbeleid)?)$/',
+		'cookies'  => '/^cookies?(?: policy| notice| statement| settings| preferences| consent)$/',
+		'terms'    => '/^(?:(?:website |legal )?terms(?: and conditions| of (?:service|use|sale|business))?|terms conditions|ts? and cs?|t s and c s|user agreement|(?:bepalings|terme) en voorwaardes)$/',
+		'legal'    => '/^(?:legal(?: notice| information| info| disclaimer)?|disclaimer|impressum|copyright (?:notice|policy)|dmca(?: policy| notice)?)$/',
+		'refunds'  => '/^(?:refunds?(?: policy)?|(?:refunds?|returns?|cancellations?|exchanges?)(?: (?:and )?(?:refunds?|returns?|cancellations?|exchanges?))+(?: policy)?|(?:returns?|cancellations?|exchanges?) policy)$/',
+		'shipping' => '/^(?:(?:shipping|delivery)(?: and (?:shipping|delivery|returns?))*(?: policy| information| info| details)|(?:shipping|delivery) and (?:shipping|delivery|returns?))$/',
+		'access'   => '/^(?:web )?accessibility (?:statement|policy|notice)$/',
+		'sitemap'  => '/^(?:html )?site ?map$/',
+	);
+
+	/**
+	 * The site's own pages: contact, privacy, cookies, terms, disclaimer,
+	 * refunds, shipping, POPIA/PAIA, accessibility and the HTML sitemap.
+	 * They belong in Google, but they are about the site, not its subject:
+	 * DadsFam AI leaves them out of its map of ideas (a topic's main page is
+	 * never Contact), out of link ideas both ways, and out of related pages
+	 * (2.17.1).
+	 *
+	 * @return array<int,string> Page ID => kind ("contact", "privacy"…).
+	 */
+	public static function site_pages(): array {
+		$cached = get_transient( self::SITE_KEY );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+		global $wpdb;
+		$out = array();
+		foreach (
+			array(
+				'privacy'  => (int) get_option( 'wp_page_for_privacy_policy' ),
+				'terms'    => (int) get_option( 'woocommerce_terms_page_id' ),
+				'refunds'  => (int) get_option( 'woocommerce_refund_returns_page_id' ),
+			) as $kind => $id
+		) {
+			if ( $id > 0 ) {
+				$out[ $id ] = $kind;
+			}
+		}
+		$own = self::own_words();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one read of the site's page titles, kept for 12 hours.
+		$rows = $wpdb->get_results( "SELECT ID, post_title, post_name FROM {$wpdb->posts} WHERE post_type = 'page' AND post_status = 'publish' ORDER BY ID ASC LIMIT 3000" );
+		foreach ( (array) $rows as $r ) {
+			$id = (int) $r->ID;
+			if ( isset( $out[ $id ] ) || self::front_page_id() === $id ) {
+				continue;
+			}
+			$kind = self::site_page_kind( (string) $r->post_title, (string) $r->post_name, $own );
+			if ( '' !== $kind ) {
+				$out[ $id ] = $kind;
+			}
+		}
+		/**
+		 * Filters the site's own pages (contact, policies, terms): kept in
+		 * Google, but left out of DadsFam AI's topics, link ideas and related
+		 * pages.
+		 *
+		 * @since 2.17.1
+		 *
+		 * @param array<int,string> $pages Page ID => kind.
+		 */
+		$out = (array) apply_filters( 'dfseo_site_pages', $out );
+		set_transient( self::SITE_KEY, $out, 12 * HOUR_IN_SECONDS );
+		return $out;
+	}
+
+	/**
+	 * IDs of the site's own pages.
+	 *
+	 * @return int[]
+	 */
+	public static function site_page_ids(): array {
+		return array_map( 'intval', array_keys( self::site_pages() ) );
+	}
+
+	/**
+	 * What kind of site page a title (or, for a title of three words or
+	 * fewer, its web address) names: "contact", "privacy"… or ''.
+	 * "Privacy Policy", "Contact Us", "T&Cs", "DadsFam Privacy Policy" and
+	 * "Terms of Use for this website" are; "Cookies" (a bakery's page),
+	 * "Shipping" and "Privacy policy for apps: a guide" are not.
+	 *
+	 * @param string   $title Title.
+	 * @param string   $slug  Web address part.
+	 * @param string[] $own   Words of the site's own name (from own_words()).
+	 * @return string
+	 */
+	public static function site_page_kind( string $title, string $slug = '', array $own = array() ): string {
+		$name  = self::plain_name( $title );
+		$tries = array( $name, self::without_own( $name, $own ) );
+		if ( '' !== $slug && count( explode( ' ', $name ) ) <= 3 ) {
+			$tries[] = self::plain_name( str_replace( array( '-', '_' ), ' ', urldecode( $slug ) ) );
+		}
+		foreach ( array_unique( array_filter( $tries ) ) as $try ) {
+			foreach ( self::SITE_NAMES as $kind => $re ) {
+				if ( preg_match( $re, $try ) ) {
+					return $kind;
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * The words of the site's name and web address, plus the words a title
+	 * adds around a policy's name ("our", "this website", "Pty Ltd").
+	 *
+	 * @return string[]
+	 */
+	public static function own_words(): array {
+		$host  = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$words = explode( ' ', self::plain_name( get_bloginfo( 'name' ) . ' ' . str_replace( '.', ' ', $host ) ) );
+		return array_values( array_unique( array_filter( array_merge( $words, array( 'our', 'the', 'this', 'website', 'site', 'web', 'us', 'pty', 'ltd', 'llc', 'inc', 'cc', 'co', 'za', 'com', 'net', 'org', 'www' ) ) ) ) );
+	}
+
+	/**
+	 * A title as plain lower-case words, "&" read as "and".
+	 *
+	 * @param string $s Title.
+	 * @return string
+	 */
+	private static function plain_name( string $s ): string {
+		$s = html_entity_decode( wp_strip_all_tags( $s ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$s = strtolower( remove_accents( str_replace( '&', ' and ', $s ) ) );
+		$s = (string) preg_replace( '/[^a-z0-9 ]+/', ' ', $s );
+		return trim( (string) preg_replace( '/\s+/', ' ', $s ) );
+	}
+
+	/**
+	 * A title without the site's own name around it: "dadsfam privacy
+	 * policy" and "privacy policy for dadsfam" become "privacy policy".
+	 *
+	 * @param string   $name Plain title.
+	 * @param string[] $own  Own words.
+	 * @return string
+	 */
+	private static function without_own( string $name, array $own ): string {
+		if ( ! $own ) {
+			return $name;
+		}
+		$own   = array_flip( $own );
+		$words = explode( ' ', $name );
+		while ( $words && isset( $own[ $words[0] ] ) ) {
+			array_shift( $words );
+		}
+		$cut = false;
+		while ( $words && isset( $own[ (string) end( $words ) ] ) ) {
+			array_pop( $words );
+			$cut = true;
+		}
+		if ( $cut && $words && in_array( (string) end( $words ), array( 'for', 'of', 'at', 'on' ), true ) ) {
+			array_pop( $words );
+		}
+		return implode( ' ', $words );
 	}
 
 	/**

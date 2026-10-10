@@ -17,6 +17,50 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.17.1 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.17.1</span>
+            <span class="dfseo-cl-date">10 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--improved">DadsFam AI on real pages</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">Improved</span>
+                <ul>
+                    <li><strong>Descriptions you can trust on Autopilot.</strong> The summary you wrote for a page comes first: its first sentence when the next only announces what follows, or the same summary cut to fit Google, never losing the part the page says matters most. Never half a sentence (&ldquo;When there&rsquo;s a new plugin.&rdquo;), never the page&rsquo;s title said again, never a line that leans on the one before it, never a note about another version, and never a notice many of your pages share. A long sentence is made to fit by taking out its aside, never by cutting off the part that turns it round. Where nothing on a page is good enough, the SEO Brain offers nothing and Google writes its own snippet; a description that is only fair waits for you.</li>
+                    <li><strong>Cuts that never change the meaning.</strong> A description is only cut where what is left says the same thing: &ldquo;except&rdquo;, &ldquo;only&rdquo;, &ldquo;but not&rdquo; and &ldquo;you need&rdquo; always stay, and no list is cut short. Autopilot never writes a description under 70 characters or one that does not say what the page is, never gives two pages the same one, never applies one cut to fit (even from your own summary) and never puts a price, a sale or an offer that ends in a product&rsquo;s description. Any other description that quotes a price waits for you.</li>
+                    <li><strong>Focus keywords from your titles.</strong> The name a title leads with (&ldquo;DadsFam Live Chat&rdquo;, &ldquo;AnyDesk not working on CachyOS&rdquo;), never with &ldquo;a&rdquo; in front, never an idiom or a filler (&ldquo;wpvibe on your radar&rdquo;, &ldquo;free version&rdquo;). One that contains another page&rsquo;s keyword waits for you.</li>
+                    <li><strong>Names spelled right.</strong> &ldquo;iPhone&rdquo;, &ldquo;eThekwini&rdquo; and &ldquo;macOS&rdquo; keep their small first letter, and briefs spell &ldquo;DKIM&rdquo;, &ldquo;cPanel&rdquo; and &ldquo;WooCommerce&rdquo; properly.</li>
+                    <li><strong>Big sites.</strong> The SEO Brain&rsquo;s full pass writes fixes for at most 15 seconds at a time, inside PHP&rsquo;s time limit; pages it does not reach keep their fixes and go first next time.</li>
+                    <li><strong>Key takeaways</strong> come from the page&rsquo;s own &ldquo;Key takeaways&rdquo; or &ldquo;In short&rdquo; list when it has one, and are never a question, an invitation or a list item written out.</li>
+                    <li><strong>Questions and answers.</strong> Headings asked properly (&ldquo;What does each plugin store on your site?&rdquo;), product names without &ldquo;a&rdquo;, Title Case questions in sentence case, tables never read as one line, cost questions only answered with a price, and pages with no searches to go by answered from their own question.</li>
+                    <li><strong>Alt text</strong> from the picture&rsquo;s own name when the name says what it shows (&ldquo;Opus 5.5 for WordPress &ndash; developer working late at night&rdquo;), with version numbers kept and camera codes, dates, &ldquo;1 of 4&rdquo;, emoji and stock-site names left out. Never a photo credit or a &ldquo;Photo:&rdquo; label, never &ldquo;[SOLVED]&rdquo;, never &ldquo;Screenshot&rdquo; for a photo of a screen, never &ldquo;Home&rdquo;, never a name stuffed with keywords, never the same words for two pictures on one page, and spelled the way the page spells it.</li>
+                    <li><strong>Your topics.</strong> Contact, the privacy policy and the terms are never a topic&rsquo;s main page, an orphan or a page to link from; a topic&rsquo;s main page is the one whose title names it; and a topic is named by a real subject, never your own name, a filler or a version.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li>The llms.txt summary no longer repeats your site name, and keeps the capitals your pages use. X-ray no longer suggests covering another product&rsquo;s name or a version number, and does not ask the privacy policy or the terms for a definition. The setup wizard no longer logs deprecation notices on WordPress 6.4 and later.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--pro">With DadsFam SEO Pro 1.12.1</span>
+                <ul>
+                    <li>The AI assistant says what it can do when you ask (&ldquo;What do you do?&rdquo;), answers short follow-ups (&ldquo;Where?&rdquo;, &ldquo;How?&rdquo;, &ldquo;Why?&rdquo;, &ldquo;Apply it&rdquo;, &ldquo;Undo that&rdquo;) about its last answer, shows where a redirect leads, never cuts a reason off mid-sentence, finds quick wins on your pages without Search Console, and lists the pages with most to gain instead of saying all is well.</li>
+                    <li>It understands typing slips (&ldquo;trafic&rdquo;, &ldquo;the smpt post&rdquo;), &ldquo;what&rsquo;s wrong with my &hellip; post&rdquo;, &ldquo;is my contact page in Google?&rdquo;, &ldquo;which of my posts are about &hellip;&rdquo;, &ldquo;how many pages&rdquo; and &ldquo;thanks&rdquo;; gives titles when you ask for a title; never offers a description worse than the one a page has; and says plainly that it does not rewrite text or delete pages.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">For developers</span>
+                <ul>
+                    <li><code>DFSEO_Content::site_pages()</code> and the <code>dfseo_site_pages</code> filter.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.17.0 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

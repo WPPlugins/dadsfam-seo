@@ -174,6 +174,7 @@ $dfseo_options = [
 	'dfseo_ai_mind_related',
 	'dfseo_ai_learn',
 	'dfseo_ai_spelling',
+	'dfseo_ai_furniture', // 2.17.1: sentences many pages share.
 	// Safety net for PRO 1.11.0's AI service settings (PRO 1.12.0 removes
 	// them on update; they included a stored API key).
 	'dfseo_ai_usage',
@@ -199,6 +200,7 @@ delete_transient( 'dfseo_brain_lock' );
 delete_transient( 'dfseo_front_render' );
 delete_transient( 'dfseo_hreflang_twins' );
 delete_transient( 'dfseo_app_pages' );
+delete_transient( 'dfseo_site_pages' );
 delete_transient( 'dfseo_ai_style' );
 delete_transient( 'dfseo_ai_spelling_learned' );
 

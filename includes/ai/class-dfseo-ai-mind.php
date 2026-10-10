@@ -53,8 +53,14 @@ final class DFSEO_AI_Mind {
 	/** Words that never make an idea on their own. */
 	const WEAK = array( 'page', 'pages', 'site', 'website', 'websites', 'click', 'here', 'read', 'more', 'post', 'posts', 'blog', 'home', 'menu', 'search', 'login', 'log', 'cart', 'checkout', 'account', 'copyright', 'rights', 'reserved', 'privacy', 'policy', 'terms', 'cookie', 'cookies', 'share', 'comment', 'comments', 'reply', 'skip', 'content', 'toggle', 'navigation', 'next', 'previous', 'older', 'newer', 'category', 'categories', 'tag', 'tags', 'admin', 'uncategorized', 'uncategorised', 'author', 'view', 'views', 'like', 'follow', 'subscribe', 'tweet', 'facebook', 'instagram', 'twitter', 'linkedin', 'whatsapp', 'pinterest', 'youtube', 'often', 'also', 'many', 'much', 'well', 'way', 'ways', 'thing', 'things', 'lot', 'lots', 'part', 'parts', 'first', 'new', 'best', 'good', 'great', 'top', 'make', 'get', 'use', 'used', 'using', 'need', 'needs', 'want', 'help', 'know', 'see', 'take', 'come', 'find', 'give', 'look', 'time', 'times', 'people', 'easy', 'simple', 'quick', 'every', 'everything', 'something', 'anything', 'nothing', 'always', 'never', 'sure', 'right', 'today', 'work', 'works', 'working', 'really', 'still', 'even', 'back', 'start', 'end', 'keep', 'thank', 'thanks', 'welcome', 'please', 'info', 'information', 'details', 'item', 'items', 'example', 'examples', 'list', 'step', 'steps', 'question', 'questions', 'answer', 'answers', 'ask', 'asked', 'common', 'tip', 'tips', 'beginner', 'beginners', 'guide', 'guides', 'basics', 'introduction', 'overview', 'mistake', 'mistakes', 'idea', 'ideas', 'complete', 'ultimate', 'started', 'starting', 'getting', 'faq', 'faqs', 'frequently', 'conclusion', 'summary', 'final', 'thoughts', 'related', 'explained' );
 
+	/** Words that never end the name of a topic: "WordPress work", "backup tips" (2.17.1). */
+	const TAIL_WEAK = array( 'work', 'works', 'working', 'way', 'ways', 'thing', 'things', 'stuff', 'lot', 'lots', 'part', 'parts', 'time', 'times', 'people', 'info', 'information', 'details', 'item', 'items', 'example', 'examples', 'list', 'step', 'steps', 'question', 'questions', 'answer', 'answers', 'tip', 'tips', 'idea', 'ideas', 'mistake', 'mistakes', 'basics', 'guide', 'guides', 'overview', 'introduction', 'summary', 'thoughts', 'here', 'more', 'today', 'use', 'uses', 'using', 'need', 'needs', 'help', 'look', 'start', 'end', 'click', 'read', 'version', 'versions', 'bits', 'others', 'one', 'ones', 'site', 'sites', 'website', 'websites', 'page', 'pages', 'post', 'posts' );
+
+	/** Words that never name a topic on their own: "Pro", "features", "updates" (2.17.1). */
+	const GENERIC_ONE = array( 'pro', 'premium', 'free', 'paid', 'version', 'versions', 'plugin', 'plugins', 'feature', 'features', 'setting', 'settings', 'option', 'options', 'tool', 'tools', 'update', 'updates', 'release', 'releases', 'support', 'download', 'downloads', 'help', 'price', 'prices', 'cost', 'costs', 'plan', 'plans', 'account', 'accounts', 'user', 'users', 'customer', 'customers', 'client', 'clients', 'site', 'sites', 'website', 'websites', 'page', 'pages', 'post', 'posts', 'content', 'data', 'file', 'files', 'code', 'app', 'apps', 'service', 'services', 'product', 'products', 'business', 'businesses', 'company', 'team', 'home', 'blog', 'news', 'info', 'review', 'reviews', 'system', 'systems', 'solution', 'solutions', 'problem', 'problems', 'issue', 'issues', 'fix', 'fixes', 'error', 'errors', 'change', 'changes', 'addon', 'addons', 'add-on', 'add-ons', 'extension', 'extensions', 'module', 'modules', 'dashboard', 'admin', 'setup', 'installation', 'online', 'digital', 'official', 'custom', 'basic', 'advanced', 'full', 'complete', 'real', 'honest', 'fast', 'simple', 'easy', 'quick', 'new', 'best', 'top', 'good', 'great', 'order', 'orders', 'item', 'items', 'list', 'type', 'types', 'model', 'models', 'test', 'tests', 'report', 'reports', 'message', 'messages', 'link', 'links', 'button', 'buttons', 'screen', 'screens', 'form', 'forms', 'text', 'name', 'names', 'number', 'numbers', 'year', 'years', 'month', 'months', 'today', 'world', 'life', 'actually', 'really', 'simply', 'finally', 'usually', 'already', 'always', 'never', 'often', 'just', 'only', 'still', 'even', 'very', 'quite', 'rather', 'almost', 'nearly', 'probably', 'definitely', 'certainly', 'honestly', 'genuinely', 'literally', 'basically', 'automatically', 'completely', 'totally', 'fully', 'worth', 'check', 'enough', 'other', 'others', 'many', 'much', 'more', 'most', 'every', 'each', 'another', 'same', 'different', 'own', 'whole', 'sure', 'need', 'needs', 'want', 'way', 'ways' );
+
 	/** Words that frame a subject rather than name it: "best …", "… tips" (2.17.0). */
-	const FRAME = array( 'best', 'top', 'complete', 'ultimate', 'common', 'easy', 'quick', 'simple', 'cheap', 'cheapest', 'free', 'new', 'good', 'great', 'cost', 'costs', 'price', 'prices', 'pricing', 'tips', 'guide', 'mistakes', 'ideas', 'examples', 'basics', 'review', 'reviews', 'questions', 'steps', 'benefits', 'explained', 'beginners', 'checklist' );
+	const FRAME = array( 'best', 'top', 'complete', 'ultimate', 'common', 'easy', 'quick', 'simple', 'cheap', 'cheapest', 'free', 'pro', 'premium', 'paid', 'new', 'good', 'great', 'cost', 'costs', 'price', 'prices', 'pricing', 'tips', 'guide', 'mistakes', 'ideas', 'examples', 'basics', 'review', 'reviews', 'questions', 'steps', 'benefits', 'explained', 'beginners', 'checklist' );
 
 	/**
 	 * What has been loaded this request.
@@ -210,7 +216,7 @@ final class DFSEO_AI_Mind {
 		foreach ( $bags as $pid => $bag ) {
 			$v = array();
 			foreach ( $bag as $key => $w ) {
-				if ( isset( $index[ $key ] ) && ! isset( $context[ $key ] ) ) {
+				if ( isset( $index[ $key ] ) && ! self::is_context( (string) $key ) ) {
 					$i = $index[ $key ];
 					if ( $c_df[ $i ] > 1 && $c_df[ $i ] <= $common ) {
 						$v[ $i ] = $w * self::idf( $docs, $c_df[ $i ] );
@@ -429,6 +435,28 @@ final class DFSEO_AI_Mind {
 	}
 
 	/**
+	 * Is a key made only of context words: the site's own name in any order
+	 * or part ("dadsfam plugin" on "DadsFam WordPress Plugins"), a place, or
+	 * a measure of time? Every page of the site says those, so they never
+	 * make pages alike or name a topic (2.17.1).
+	 *
+	 * @param string $key Key (stems).
+	 * @return bool
+	 */
+	public static function is_context( string $key ): bool {
+		$context = self::context_keys();
+		if ( isset( $context[ $key ] ) ) {
+			return true;
+		}
+		foreach ( explode( ' ', $key ) as $st ) {
+			if ( '' !== $st && ! isset( $context[ $st ] ) ) {
+				return false;
+			}
+		}
+		return '' !== $key;
+	}
+
+	/**
 	 * Is a phrase too weak to be an idea: dates, sizes, numbers, or only
 	 * everyday words ("click here", "read more")?
 	 *
@@ -543,10 +571,15 @@ final class DFSEO_AI_Mind {
 		$tid    = 0;
 		// The pillar: the page the others should point to — central to the
 		// group, important in the site's own links, already linked to by the
-		// group, a page rather than a post, and broad (a short title).
-		$pick_pillar = static function ( array $members ) use ( $vectors, $pages, $graph ): int {
+		// group, a page rather than a post, and broad (a short title). Once
+		// the topic has a name, the page whose title or focus keyword says it
+		// is the one ("Invoice manager" is the invoice manager's page, not
+		// the quotation creator's), and the front page and the blog page are
+		// every topic's home already, never one topic's main page (2.17.1).
+		$homes       = array_flip( array_filter( array( class_exists( 'DFSEO_Content' ) ? DFSEO_Content::front_page_id() : (int) get_option( 'page_on_front' ), (int) get_option( 'page_for_posts' ) ) ) );
+		$pick_pillar = static function ( array $members, array $want = array() ) use ( $vectors, $pages, $graph, $homes ): int {
 			$best   = 0;
-			$best_s = -1.0;
+			$best_s = -1000.0;
 			foreach ( $members as $m ) {
 				$central = 0.0;
 				$from_in = 0;
@@ -559,13 +592,24 @@ final class DFSEO_AI_Mind {
 				$central /= max( 1, count( $members ) - 1 );
 				$words    = count( DFSEO_AI_Lang::words( (string) ( $pages[ $m ]['title'] ?? '' ) ) );
 				$seen     = class_exists( 'DFSEO_Brain_Demand' ) ? DFSEO_Brain_Demand::impressions_for( (int) $m ) : 0;
-				$s        = (float) ( $graph[ $m ][0] ?? 0 ) / 100
+				$says = 0.0;
+				if ( $want ) {
+					$own  = array_flip( array_merge( DFSEO_AI_Lang::stems_of( (string) ( $pages[ $m ]['title'] ?? '' ) ), DFSEO_AI_Lang::stems_of( (string) ( $pages[ $m ]['kw'] ?? '' ) ) ) );
+					$hits = 0;
+					foreach ( $want as $st ) {
+						$hits += isset( $own[ $st ] ) ? 1 : 0;
+					}
+					$says = $hits / count( $want );
+				}
+				$s = (float) ( $graph[ $m ][0] ?? 0 ) / 100
 					+ 0.1 * log10( 1 + $seen )
 					+ 0.8 * $central
 					+ 0.15 * min( 4, $from_in )
 					+ ( 'page' === ( $pages[ $m ]['type'] ?? '' ) ? 0.3 : 0.0 )
 					+ 0.25 * max( 0.0, 1 - $words / 8 )
-					+ 0.2 * min( 1.0, (int) ( $pages[ $m ]['fp']['w'] ?? 0 ) / 1500 );
+					+ 0.2 * min( 1.0, (int) ( $pages[ $m ]['fp']['w'] ?? 0 ) / 1500 )
+					+ ( $says >= 1.0 ? 0.9 : 0.4 * $says )
+					- ( isset( $homes[ (int) $m ] ) ? 1.0 : 0.0 );
 				if ( $s > $best_s ) {
 					$best_s = $s;
 					$best   = (int) $m;
@@ -582,7 +626,7 @@ final class DFSEO_AI_Mind {
 				continue;
 			}
 			$pillar = $pick_pillar( $members );
-			$named  = self::name_topic( $members, $bags, $vectors, $index, $keys, $df, $shown, $docs, $used, $pages[ $pillar ] ?? array(), $names );
+			$named  = self::name_topic( $members, $bags, $vectors, $index, $keys, $df, $shown, $docs, $used, $pages[ $pillar ] ?? array(), $names, $pages );
 			if ( null === $named ) {
 				continue;
 			}
@@ -618,9 +662,7 @@ final class DFSEO_AI_Mind {
 			if ( count( $members ) < $min_size ) {
 				continue;
 			}
-			if ( ! in_array( $pillar, $members, true ) ) {
-				$pillar = $pick_pillar( $members );
-			}
+			$pillar = $pick_pillar( $members, explode( ' ', (string) $keys[ $name_i ] ) );
 			foreach ( $members as $m ) {
 				$placed[ $m ] = true;
 			}
@@ -760,9 +802,10 @@ final class DFSEO_AI_Mind {
 	 * @param array $used    Names taken.
 	 * @param array $pillar  The pillar page (its title names the topic best).
 	 * @param array $names   Concept names, as the pages write them.
+	 * @param array $pages   Brain pages (titles).
 	 * @return array|null [ concept index, how the pillar's keyword says it ('' if not from it) ].
 	 */
-	private static function name_topic( array $members, array $bags, array $vectors, array $index, array $keys, array $df, array $shown, int $docs, array $used, array $pillar = array(), array $names = array() ): ?array {
+	private static function name_topic( array $members, array $bags, array $vectors, array $index, array $keys, array $df, array $shown, int $docs, array $used, array $pillar = array(), array $names = array(), array $pages = array() ): ?array {
 		$size   = count( $members );
 		$named  = ' ' . DFSEO_AI_Lang::key( (string) ( $pillar['title'] ?? '' ) ) . ' ';
 		$covers = static function ( string $key ) use ( $members, $bags ): float {
@@ -797,7 +840,7 @@ final class DFSEO_AI_Mind {
 		for ( $len = min( 4, $count ); $len >= 2; $len-- ) {
 			$key   = implode( ' ', array_slice( $kw, 0, $len ) );
 			$share = $covers( $key );
-			if ( isset( $index[ $key ] ) && ! isset( $used[ $key ] ) && $share >= 0.4 && $share * $size >= 2 - 1e-9 ) {
+			if ( isset( $index[ $key ] ) && ! isset( $used[ $key ] ) && ! self::is_context( $key ) && self::nameable( implode( ' ', array_slice( $said, 0, $len ) ) ) && $share >= 0.4 && $share * $size >= 2 - 1e-9 ) {
 				return array( (int) $index[ $key ], implode( ' ', array_slice( $said, 0, $len ) ) );
 			}
 		}
@@ -819,7 +862,7 @@ final class DFSEO_AI_Mind {
 		$frame = array_flip( array_map( array( 'DFSEO_AI_Lang', 'stem' ), self::FRAME ) );
 		foreach ( array_keys( $cands ) as $i ) {
 			$key = (string) $keys[ $i ];
-			if ( isset( $used[ $key ] ) || isset( $where[ $key ] ) || (int) $shown[ $i ] < 1 || self::weak_phrase( $key ) ) {
+			if ( isset( $used[ $key ] ) || isset( $where[ $key ] ) || (int) $shown[ $i ] < 1 || self::weak_phrase( $key ) || self::is_context( $key ) ) {
 				continue;
 			}
 			$stems = explode( ' ', $key );
@@ -855,11 +898,19 @@ final class DFSEO_AI_Mind {
 			if ( $cover < min( 2, $size ) ) {
 				continue;
 			}
+			// How much the idea is this group's own: of the pages that use it,
+			// the share in this group. A word the whole site uses ("actually",
+			// "check") names no group; "CachyOS" on two pages, both here, does.
+			$own = $cover / max( $cover, (int) $df[ $i ] );
+			if ( 1 === count( $stems ) && ( $own < 0.6 || (int) $df[ $i ] > max( 3, 0.3 * $docs ) || ! self::names_one( (string) ( $names[ $i ] ?? $key ), $key, $members, $pages ) ) ) {
+				continue;
+			}
 			$share = $cover / $size;
 			$s     = $share ** 1.5
 				* ( count( $stems ) > 1 ? 1.4 : 1.0 )
 				* ( 0.5 + min( 1.0, (int) $shown[ $i ] / $size ) )
 				* ( (int) $df[ $i ] > 0.4 * $docs ? 0.4 : 1.0 )
+				* ( 0.3 + 0.7 * $own )
 				* ( 1 + log( 1 + $sum / $cover ) )
 				// What the main page's own title calls it.
 				* ( false !== strpos( $named, ' ' . $key . ' ' ) ? 1.8 : 1.0 )
@@ -877,7 +928,7 @@ final class DFSEO_AI_Mind {
 			foreach ( array_keys( $cands ) as $i ) {
 				$key   = (string) $keys[ $i ];
 				$parts = explode( ' ', $key );
-				if ( isset( $used[ $key ] ) || false === strpos( $key, ' ' ) || substr_count( $key, ' ' ) > 2 || ! in_array( (string) $keys[ $best ], $parts, true ) || (int) $shown[ $i ] < 1 || isset( $frame[ $parts[0] ] ) || isset( $frame[ (string) end( $parts ) ] ) || ! self::nameable( (string) ( $names[ $i ] ?? $key ) ) ) {
+				if ( isset( $used[ $key ] ) || false === strpos( $key, ' ' ) || substr_count( $key, ' ' ) > 2 || ! in_array( (string) $keys[ $best ], $parts, true ) || (int) $shown[ $i ] < 1 || isset( $frame[ $parts[0] ] ) || isset( $frame[ (string) end( $parts ) ] ) || self::is_context( $key ) || ! self::nameable( (string) ( $names[ $i ] ?? $key ) ) ) {
 					continue;
 				}
 				$c = $covers( $key );
@@ -894,6 +945,46 @@ final class DFSEO_AI_Mind {
 	}
 
 	/**
+	 * Can one word name a group of pages: a name ("CachyOS", "Opus", "SEO",
+	 * written with a capital in the middle of sentences), or a subject in
+	 * the titles of half the group or more ("Divorce Lawyers…", "Uncontested
+	 * Divorce…"). "Patch" or "key", used in passing, cannot (2.17.1).
+	 *
+	 * @param string $word    The word as the pages write it.
+	 * @param string $key     Its stem.
+	 * @param int[]  $members Pages.
+	 * @param array  $pages   Brain pages.
+	 * @return bool
+	 */
+	private static function names_one( string $word, string $key, array $members, array $pages ): bool {
+		$titled = 0;
+		foreach ( $members as $m ) {
+			$titled += in_array( $key, DFSEO_AI_Lang::stems_of( (string) ( $pages[ $m ]['title'] ?? '' ) ), true ) ? 1 : 0;
+		}
+		if ( $titled >= max( 2, (int) ceil( 0.5 * count( $members ) ) ) && ! DFSEO_AI_Lang::is_plain_verb( $word ) ) {
+			return true;
+		}
+		// A name: written with a capital where a sentence does not start.
+		$caps = 0;
+		$all  = 0;
+		foreach ( array_slice( $members, 0, 8 ) as $m ) {
+			$text = DFSEO_Brain_Text::readable( (string) get_post_field( 'post_content', (int) $m, 'raw' ) );
+			if ( ! preg_match_all( '/(?<=[^\p{L}\p{N}\-])(' . preg_quote( $word, '/' ) . ')(?=[^\p{L}\p{N}]|$)/iu', ' ' . $text, $mm, PREG_OFFSET_CAPTURE ) ) {
+				continue;
+			}
+			foreach ( $mm[1] as $hit ) {
+				$before = rtrim( substr( ' ' . $text, 0, (int) $hit[1] ) );
+				if ( '' === $before || preg_match( '/[.!?:\x{2014}\x{2013}|"\(]$|\n$/u', $before ) ) {
+					continue; // A sentence or a line starts here.
+				}
+				++$all;
+				$caps += preg_match( '/^\p{Lu}/u', (string) $hit[0] ) ? 1 : 0;
+			}
+		}
+		return $all >= 2 && $caps / $all >= 0.6;
+	}
+
+	/**
 	 * Can a phrase name a topic: a thing ("shared hosting"), not a piece of
 	 * a sentence ("started with …"), an instruction ("choose disaster") or a
 	 * dated title ("… in 2026")?
@@ -901,9 +992,19 @@ final class DFSEO_AI_Mind {
 	 * @param string $name Phrase as the pages write it.
 	 * @return bool
 	 */
-	private static function nameable( string $name ): bool {
+	public static function nameable( string $name ): bool {
 		$w = DFSEO_AI_Lang::words( $name );
 		if ( ! $w || ! DFSEO_AI_Lang::is_thing( $name ) || preg_match( '/\b(?:19|20)\d{2}\b|\d$/', $name ) ) {
+			return false;
+		}
+		// Not a version or a count ("5.5 for WordPress", "10 plugins"), and
+		// not ending in a filler word ("WordPress work", "backup tips") (2.17.1).
+		if ( preg_match( '/^\d/', trim( $name ) ) || in_array( (string) end( $w ), self::TAIL_WEAK, true ) ) {
+			return false;
+		}
+		// One word names a subject ("backups", "CachyOS", "SEO"), not a word
+		// every product page has ("Pro", "features") or an action ("install").
+		if ( 1 === count( $w ) && ( in_array( $w[0], self::GENERIC_ONE, true ) || DFSEO_AI_Lang::is_plain_verb( $w[0] ) || strlen( $w[0] ) < 3 ) ) {
 			return false;
 		}
 		return ! ( count( $w ) > 1 && DFSEO_AI_Lang::is_plain_verb( $w[0] ) );
@@ -1400,12 +1501,11 @@ final class DFSEO_AI_Mind {
 	 * @return array<int,float> Page => weight.
 	 */
 	public static function pages_about( string $phrase, int $n = 10 ): array {
-		$seed = self::seeds( DFSEO_AI_Lang::key( $phrase ) );
-		if ( ! $seed ) {
-			return array();
-		}
-		$out = array();
-		foreach ( self::part( 'pages' ) as $pid => $row ) {
+		$key  = DFSEO_AI_Lang::key( $phrase );
+		$seed = self::seeds( $key );
+		$out  = array();
+		$rows = self::part( 'pages' );
+		foreach ( $seed ? $rows : array() as $pid => $row ) {
 			$s = 0.0;
 			foreach ( $seed as $i => $w ) {
 				$s += (float) ( $row['v'][ $i ] ?? 0 ) * $w;
@@ -1414,6 +1514,34 @@ final class DFSEO_AI_Mind {
 				$out[ (int) $pid ] = round( $s, 3 );
 			}
 		}
+		// "WordPress security" on a site where every page is about WordPress:
+		// the pages about security too, after the ones that say it all
+		// (2.17.1).
+		$words = explode( ' ', $key );
+		if ( count( $out ) < 3 && count( $words ) > 1 ) {
+			$best = $out ? (float) min( $out ) : 1.0;
+			foreach ( $words as $word ) {
+				if ( '' === $word || self::is_context( $word ) ) {
+					continue;
+				}
+				$ws = self::seeds( $word );
+				foreach ( $ws ? $rows : array() as $pid => $row ) {
+					if ( isset( $out[ (int) $pid ] ) ) {
+						continue;
+					}
+					$s = 0.0;
+					foreach ( $ws as $i => $w ) {
+						$s += (float) ( $row['v'][ $i ] ?? 0 ) * $w;
+					}
+					if ( $s > 0.05 ) {
+						$out[ (int) $pid ] = round( min( $best * 0.99, $s * 0.5 ), 3 );
+					}
+				}
+			}
+		}
+		// The home and blog pages mention everything, and are about nothing
+		// in particular.
+		unset( $out[ (int) get_option( 'page_on_front' ) ], $out[ (int) get_option( 'page_for_posts' ) ] );
 		arsort( $out );
 		return array_slice( $out, 0, $n, true );
 	}

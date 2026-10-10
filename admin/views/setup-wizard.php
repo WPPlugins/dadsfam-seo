@@ -17,7 +17,18 @@ $sitemap   = home_url( '/sitemap.xml' );
 <meta charset="<?php bloginfo( 'charset' ); ?>">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php esc_html_e( 'DadsFam SEO — Setup Wizard', 'dadsfam-seo' ); ?></title>
-<?php wp_head(); ?>
+<?php
+// The front-end head on an admin screen: WordPress 6.4+ already prints its
+// emoji and admin bar styles the new way, so the old printers (which log a
+// deprecation notice) are taken off (2.17.1).
+if ( function_exists( 'wp_enqueue_emoji_styles' ) ) {
+	remove_action( 'wp_print_styles', 'print_emoji_styles' );
+}
+if ( function_exists( 'wp_enqueue_admin_bar_header_styles' ) ) {
+	remove_action( 'wp_head', 'wp_admin_bar_header' );
+}
+wp_head();
+?>
 </head>
 <body class="wp-admin">
 <div class="wz-body">

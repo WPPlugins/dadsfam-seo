@@ -102,6 +102,35 @@ final class DFSEO_Core {
 			}
 		}
 
+		// 2.17.1: DadsFam AI reads real pages better (topics without your
+		// contact or privacy page, whole-sentence descriptions, keywords
+		// from your titles). Its map of the site is drawn again, and the
+		// keywords, descriptions, titles and alt text it offered the old way
+		// are taken off the list until the Brain thinks again, soon, so
+		// Autopilot never applies one of them in between.
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.17.1', '<' ) ) {
+			if ( class_exists( 'DFSEO_AI_Engine' ) ) {
+				DFSEO_AI_Engine::relearn();
+			}
+			if ( class_exists( 'DFSEO_Brain' ) ) {
+				$queue = array_values(
+					array_filter(
+						DFSEO_Brain::queue(),
+						static function ( $p ) {
+							return ! in_array( (string) ( $p['type'] ?? '' ), array( 'keyword', 'description', 'title', 'alt' ), true );
+						}
+					)
+				);
+				update_option( DFSEO_Brain::OPT_QUEUE, $queue, false );
+				if ( ! wp_next_scheduled( DFSEO_Brain::CRON, array( 'soon' ) ) ) {
+					wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, DFSEO_Brain::CRON, array( 'soon' ) );
+				}
+			}
+			if ( class_exists( 'DFSEO_Content' ) ) {
+				DFSEO_Content::forget_app_pages();
+			}
+		}
+
 		update_option( 'dfseo_version', DFSEO_VERSION );
 	}
 
