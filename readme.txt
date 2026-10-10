@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.17.2
+Stable tag: 2.17.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,15 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 
 == Changelog ==
 
+= 2.17.3 =
+
+* Fixed: the SEO Brain no longer suggests a focus keyword made from your name ("dadsfam contact", "ray tac shop") for a page that never uses it. A keyword the page does not use fails every keyword check, and on live sites it took 11 to 17 points off. Any keyword that would lower a page's score now waits for you, with the score before and after, until the title or description uses it.
+* Fixed: a dead address that only says how much or how it is packed ("2-ply-24-rolls-300-sheets-pack") was sent to the first page with the same words, a kitchen towel. The SEO Brain now finds the product that lists the same amounts (24 rolls, 300 sheets) and offers it for you to check, or offers nothing.
+* Fixed: a product's dead address is never sent to a product with other numbers in its address: the 24-roll pack is not the 12-roll pack, nor the iPhone 13 case the iPhone 14 case. Before, Autopilot could apply that. An article whose number changed ("best-laptops-2025") waits for you.
+* Improved: the front page is scored by the title and description Google shows for it: its own, or else the Homepage Title and Description settings. A keyword in the Homepage Title was reported missing from the title.
+* Fixed: alt text for a logo cropped in the Customizer no longer starts "Cropped cropped", and which logo file it is ("main", "transparent", "footer") is left out: "DadsFam logo".
+* Fixed: a description never names its subject twice in a row ("Portable sensory play tray, 58cm x 43.5cm. A portable sensory play tray made for…").
+
 = 2.17.2 =
 
 * Fixed: a brief for a longer how-to ("How to set up DKIM on cPanel for a Cape Town business") came back as an empty "How to". The title now keeps who the page is for, and the sections plan the task itself.
@@ -291,33 +300,13 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 * Improved: the site summary for AI assistants (llms.txt) is built from the keywords of your most important pages, never from dates, and always waits for your approval.
 * Changed: after this update the Brain starts fresh on how much to trust its alt text and keywords, because both are now made differently.
 
-= 2.12.1 =
-
-* New: the SEO Brain, a self-learning brain for SEO, AEO and GEO built into the free plugin. It reads every page in the background, a few dozen at a time so the site never slows down, and learns your site: which phrases each page is about, how rare each phrase is across the whole site, and which pages your own links treat as the most important.
-* New: it prepares fixes and explains each one in plain English: a focus keyword for every page without one, a meta description written from the page's own sentences, alt text for pictures, the right schema for contact, about and FAQ pages, broken links between your own pages, and site settings left empty (business name, logo, sharing picture and the llms.txt summary AI assistants read).
-* New: "Ask me first", the default, waits for one tap, or "Fix all for me". Autopilot applies the fixes it is sure of by itself, new pages included, within minutes of publishing. Either way it only fills in what is empty, never overwrites your own work, and lists every change with an Undo, plus "Undo everything".
-* New: it learns from you. Apply, "Not this one" and Undo all teach it. Undo one kind of fix a few times and Autopilot stops doing it and asks instead, a keyword you turn down is never suggested for that page again, and it learns whether you prefer two- or three-word keywords.
-* New: it keeps watch for things that quietly wreck search traffic: search engines blocked in Settings → Reading, a second SEO plugin running, plain ?p=123 addresses and important pages set to noindex. It also shows pages nothing links to (and which pages to link them from), pages chasing the same keyword, and descriptions repeated across pages.
-* New: the Brain's ideas also appear in the SEO box under the editor, where you write. One tap fills in the suggested keyword or description for you to check, and nothing is saved until you save the page.
-* New: it never proposes the same keyword for two pages, or a piece of one another page already targets, so it can't create the keyword clash it warns you about. Cart, checkout, account and hidden pages are left alone.
-* Tested against a real 246-page shop and blog: its keyword picks matched the keywords already chosen by hand on 83% of pages, and it found real broken links between the site's own pages.
-* New: X-ray any page to see the keyword the Brain would pick and why, a ready description, key takeaways and question headings AI answer engines like to quote, and the pages it should link to.
-* New: AI assistants can reach all of it through eight new abilities (brain-status, brain-suggestions, brain-apply, brain-dismiss, brain-undo, brain-learn, brain-settings and brain-page), and so can the command line with `wp dfseo brain`. It all runs on your own server and nothing is sent anywhere.
-* Fixed: prices in Rand now count as concrete figures in the GEO score. The check looks for prices, percentages and dates, but it reads your text in lower case and was looking for a capital R, so "R500" was never found and every South African price was ignored. Rand amounts such as R500, R 1 000, ZAR 250 and 500 rand now count, and "for 2" is not mistaken for a price.
-* Fixed: keywords with a dot, an apostrophe, "&" or an accented letter can now pass "keyword in URL". WordPress turns "WordPress 7.1.2" into the address wordpress-7-1-2, but the check looked for wordpress-7.1.2, so version numbers and names like these could never pass. The keyword is now cleaned the same way WordPress cleans an address.
-* Fixed: a keyword with "&" or an apostrophe now matches its own title and text. WordPress saves "&" as "&amp;", and many editors turn ' into a curly one, so those keywords were never found. Both sides are now compared the same way.
-* Fixed: full stops inside "WordPress.org", version numbers, prices like R1.50 and web addresses no longer end a sentence. They chopped sentences into fragments, which threw off sentence length, transition words and reading ease.
-* Fixed: content saved on a single line, as page builders, imports and the REST API often do, is no longer read as one giant paragraph. Each paragraph, heading and list item now counts on its own, so the paragraph-length check judges the paragraphs you actually wrote.
-* Fixed: transition words are matched as whole words. "Concept" no longer counts as "once", "seconds" as "second", or "third-party" as "third".
-* Fixed: the home page is no longer marked down for a keyword missing from its address. Its address is just your domain name, but the check looked at the page's slug, which never appears in it. It now says there is nothing to do.
-* Fixed: links to your own site written with or without "www.", or with http:// instead of https://, now count as internal links, and a look-alike address such as yoursite.com.example.net no longer does.
-* Fixed: checks that do not apply to a page, such as the home page's address, now sit in their own "Does not apply here" group in the editor instead of under "Needs improvement".
-* Scores you already have are refreshed in the background after the update, 25 pages a minute, so the dashboard shows the new numbers without you saving each page again.
-
 = Earlier versions =
 The full history, back to 1.0.0, is in the plugin under DadsFam SEO → What's new.
 
 == Upgrade Notice ==
+
+= 2.17.3 =
+No focus keyword that lowers a page's score, the right page for old shop addresses, cleaner logo alt text, and no product name said twice in a description.
 
 = 2.17.2 =
 Briefs: a longer how-to gets a full brief, and places and names keep the capitals you type.

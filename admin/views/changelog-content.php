@@ -17,6 +17,28 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.17.3 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.17.3</span>
+            <span class="dfseo-cl-date">10 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">SEO Brain</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>No keyword that lowers a page&rsquo;s score.</strong> The SEO Brain no longer suggests a focus keyword made from your name (&ldquo;dadsfam contact&rdquo;, &ldquo;ray tac shop&rdquo;) for a page that never uses it: such a keyword fails every keyword check, and on live sites it took 11 to 17 points off. Any keyword that would lower a page&rsquo;s score now waits for you, with the score before and after, until the title or description uses it.</li>
+                    <li><strong>Old shop addresses go to the right page.</strong> A dead address that only says how much or how it is packed (&ldquo;2-ply-24-rolls-300-sheets-pack&rdquo;) was sent to the first page with the same words, a kitchen towel. The SEO Brain now finds the product that lists the same amounts (24 rolls, 300 sheets) and offers it for you to check, or offers nothing.</li>
+                    <li><strong>Other numbers, other product.</strong> A product&rsquo;s dead address is never sent to a product with other numbers in its address: the 24-roll pack is not the 12-roll pack, nor the iPhone 13 case the iPhone 14 case. Before, Autopilot could apply that. An article whose number changed (&ldquo;best-laptops-2025&rdquo;) waits for you.</li>
+                    <li><strong>Your front page&rsquo;s score.</strong> It is judged by the title and description Google shows for it: its own, or else the Homepage Title and Description settings. A keyword in the Homepage Title was reported missing from the title.</li>
+                    <li><strong>Logo alt text.</strong> A logo cropped in the Customizer no longer gets &ldquo;Cropped cropped&hellip;&rdquo;, and which logo file it is (&ldquo;main&rdquo;, &ldquo;transparent&rdquo;, &ldquo;footer&rdquo;) is left out: &ldquo;DadsFam logo&rdquo;.</li>
+                    <li><strong>Descriptions.</strong> Never the same name twice in a row (&ldquo;Portable sensory play tray, 58cm x 43.5cm. A portable sensory play tray made for&hellip;&rdquo;).</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.17.2 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

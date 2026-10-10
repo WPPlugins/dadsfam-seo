@@ -1749,7 +1749,8 @@ final class DFSEO_AI_Writer {
 				$add( self::fit( $s, self::DESC_MAX ), 'tight', $i );
 				$add( self::trim_list( $s, self::DESC_MAX ), 'tight', $i );
 			}
-			if ( $i + 1 < $count && ( $blocks[ $i ] === $blocks[ $i + 1 ] || -1 === $blocks[ $i ] || -1 === $blocks[ $i + 1 ] ) ) {
+			// Never a pair that names its subject twice in a row (2.17.3).
+			if ( $i + 1 < $count && ( $blocks[ $i ] === $blocks[ $i + 1 ] || -1 === $blocks[ $i ] || -1 === $blocks[ $i + 1 ] ) && ! self::names_again( $s, $sents[ $i + 1 ] ) ) {
 				$first = $product && ! preg_match( '/[.!?]$/', $s ) ? $s . '.' : $s;
 				$pair  = $first . ' ' . $sents[ $i + 1 ];
 				$snug  = self::tighten( $first ) . ' ' . self::tighten( $sents[ $i + 1 ] );
@@ -2647,11 +2648,14 @@ final class DFSEO_AI_Writer {
 		if ( 'product' === $c['kind'] && ! empty( $c['product']['name'] ) ) {
 			$add( DFSEO_AI_Lang::normal( (string) $c['product']['name'] ), 1.25, __( 'The product\'s own name: people who know what they want search for it by name.', 'dadsfam-seo' ), 'product' );
 		}
-		if ( 'home' === $c['kind'] && '' !== $brand ) {
+		// Your name, or your name with the page ("dadsfam contact"), only when
+		// the page itself uses it: otherwise it fails every keyword check and
+		// lowers the page's score (2.17.3).
+		if ( 'home' === $c['kind'] && '' !== $brand && self::name_keyword_fits( $post, $brand ) ) {
 			$add( $brand, 1.2, __( 'Your name: the front page is where people who search for you should land.', 'dadsfam-seo' ), 'brand' );
 		}
 		$nav = self::nav_keyword( $c );
-		if ( '' !== $nav ) {
+		if ( '' !== $nav && self::name_keyword_fits( $post, $nav ) ) {
 			$add( $nav, 1.1, __( 'People who already know you search your name with the page they want ("contact", "forum").', 'dadsfam-seo' ), 'brand' );
 		}
 		$out = array();
@@ -2846,6 +2850,66 @@ final class DFSEO_AI_Writer {
 			return $brand . ' ' . (string) preg_replace( '/^our\s+/', '', $title );
 		}
 		return '';
+	}
+
+	/**
+	 * The page's own SEO score with a focus keyword and with none (2.17.3).
+	 * A keyword the page never uses fails every keyword check, where no
+	 * keyword at all counts half: "ray tac contact" on a Contact page that
+	 * never says it took 11 points off.
+	 *
+	 * @since 2.17.3
+	 * @param WP_Post $post   The page.
+	 * @param string  $phrase The keyword.
+	 * @return array{with:int,without:int}|null Null when the checks are not loaded.
+	 */
+	public static function keyword_score( WP_Post $post, string $phrase ): ?array {
+		$an = class_exists( 'DFSEO_Core' ) && isset( DFSEO_Core::instance()->analysis ) ? DFSEO_Core::instance()->analysis : null;
+		if ( ! $an || '' === trim( $phrase ) ) {
+			return null;
+		}
+		$over = array( 'no_fetch' => true );
+		foreach ( self::$state[ (int) $post->ID ] ?? array() as $k => $v ) {
+			$over[ $k ] = $v; // The editor's unsaved fields, named as the analysis takes them.
+		}
+		$with = $an->analyse_post( (int) $post->ID, array_merge( $over, array( 'focus_keyword' => $phrase ) ) );
+		// Without it, every keyword check counts half: the same sum the
+		// analysis makes, from the one run.
+		$weights = 0.0;
+		$scores  = 0.0;
+		foreach ( (array) ( $with['checks'] ?? array() ) as $id => $chk ) {
+			$weights += (float) ( $chk['weight'] ?? 0 );
+			$scores  += in_array( (string) $id, DFSEO_Analysis::KEYWORD_CHECKS, true ) ? 0.5 * (float) ( $chk['weight'] ?? 0 ) : (float) ( $chk['score'] ?? 0 );
+		}
+		return array(
+			'with'    => (int) ( $with['seo_score'] ?? 0 ),
+			'without' => $weights > 0 ? max( 0, min( 100, (int) round( ( $scores / $weights ) * 100 ) ) ) : 0,
+		);
+	}
+
+	/**
+	 * Whether a keyword made from your name ("dadsfam contact", or your name
+	 * on the front page) is one the page itself uses (2.17.3): setting it
+	 * keeps the page's score where it is or raises it. Contact and Shop
+	 * pages that never say "Ray Tac contact" or "Ray Tac shop" lost 11
+	 * points each to it.
+	 *
+	 * @since 2.17.3
+	 * @param WP_Post $post   The page.
+	 * @param string  $phrase The keyword.
+	 * @return bool
+	 */
+	public static function name_keyword_fits( WP_Post $post, string $phrase ): bool {
+		$s = self::keyword_score( $post, $phrase );
+		if ( null !== $s ) {
+			return $s['with'] >= $s['without'];
+		}
+		// Without the checks: the page's title and its text both use it.
+		if ( ! class_exists( 'DFSEO_Analysis' ) ) {
+			return false;
+		}
+		$c = self::page( $post );
+		return DFSEO_Analysis::kw_match( $c['title'], $phrase ) > 0 && DFSEO_Analysis::kw_match( $c['text'], $phrase ) > 0;
 	}
 
 	/**
@@ -4119,6 +4183,44 @@ final class DFSEO_AI_Writer {
 			}
 		}
 		return count( $out ) >= 2 ? $out : array();
+	}
+
+	/**
+	 * Does a sentence bring in again, with "a", "the" or "our", the very
+	 * thing the sentence before it opened with (2.17.3)? "Portable sensory
+	 * play tray, 58cm x 43.5cm. A portable sensory play tray made for little
+	 * hands…" says the name twice in a row, which reads like a mistake in a
+	 * search result. "DadsFam Backups is free. DadsFam Backups PRO adds…"
+	 * names something else, and "…It keeps…" goes on about it: both fine.
+	 *
+	 * @param string $first  A sentence.
+	 * @param string $second The sentence after it.
+	 * @return bool
+	 */
+	public static function names_again( string $first, string $second ): bool {
+		$intro = array( 'a', 'an', 'the', 'this', 'our', 'your' );
+		$a     = DFSEO_AI_Lang::words( $first );
+		$b     = DFSEO_AI_Lang::words( $second );
+		if ( count( $b ) < 3 || ! in_array( $b[0], $intro, true ) ) {
+			return false;
+		}
+		array_shift( $b );
+		if ( $a && in_array( $a[0], $intro, true ) ) {
+			array_shift( $a );
+		}
+		$same = 0;
+		$most = min( count( $a ), count( $b ) );
+		while ( $same < $most && DFSEO_AI_Lang::stem( $a[ $same ] ) === DFSEO_AI_Lang::stem( $b[ $same ] ) ) {
+			++$same;
+		}
+		if ( $same < 2 ) {
+			return false;
+		}
+		// The whole name, not the start of a longer one ("Cape Town" is not
+		// "Cape Town International Airport"): after it the second sentence
+		// says something about it ("made for", "is", "with").
+		$next = (string) ( $b[ $same ] ?? '' );
+		return '' === $next || DFSEO_AI_Lang::is_small_word( $next ) || '' !== DFSEO_AI_Lang::verb_form( $next )[0];
 	}
 
 	/**

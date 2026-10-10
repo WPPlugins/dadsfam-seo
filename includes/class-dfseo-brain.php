@@ -120,6 +120,31 @@ class DFSEO_Brain {
 	private $slug_index = null;
 
 	/**
+	 * Slug → its words, and word → how many slugs have it, with the slug
+	 * index (2.17.3).
+	 *
+	 * @var array{words:array<string,array<string,bool>>,df:array<string,int>}
+	 */
+	private $slug_stats = array(
+		'words' => array(),
+		'df'    => array(),
+	);
+
+	/**
+	 * What a number in an address can count or measure: "24-rolls",
+	 * "300-sheets", "reed-diffuser-50ml" (2.17.3).
+	 */
+	const AMOUNT_UNITS = array( 'ply', 'roll', 'sheet', 'pack', 'packet', 'pk', 'piece', 'pc', 'pce', 'carton', 'pair', 'refill', 'box', 'boxe', 'bag', 'bottle', 'can', 'tin', 'tub', 'jar', 'tablet', 'capsule', 'sachet', 'ml', 'l', 'lt', 'ltr', 'litre', 'liter', 'kg', 'g', 'gram', 'gr', 'mg', 'mm', 'cm', 'm', 'metre', 'meter', 'inch', 'inche', 'oz', 'lb', 'gb', 'tb', 'mb', 'kb', 'w', 'watt', 'v', 'volt', 'mah', 'hz', 'ghz', 'mhz' );
+
+	/**
+	 * Words in an address that say how much, what size or how it is packed,
+	 * not what the page is about, as slug_words() gives them (2.17.3). The
+	 * old address "1-x-2-ply-24-rolls-300-sheets-pack" names only these, and
+	 * matched a kitchen towel that has the same four words.
+	 */
+	const AMOUNT_WORDS = array( 'ply', 'roll', 'sheet', 'pack', 'packet', 'pk', 'piece', 'pc', 'pce', 'pcs', 'bulk', 'carton', 'pair', 'refill', 'variant', 'variation', 'option', 'size', 'mini', 'small', 'medium', 'large', 'xl', 'xxl', 'xxxl', 'xs', 'xxs', 'extra', 'standard', 'regular', 'value', 'mega', 'jumbo', 'single', 'double', 'triple', 'twin', 'per', 'each', 'qty', 'quantity', 'unit', 'count', 'ml', 'lt', 'ltr', 'litre', 'liter', 'kg', 'gram', 'gr', 'mg', 'mm', 'cm', 'metre', 'meter', 'inch', 'inche', 'oz', 'lb', 'gb', 'tb', 'mb', 'kb', 'watt', 'volt', 'mah', 'hz', 'ghz', 'mhz' );
+
+	/**
 	 * DadsFam AI's context per page, for one think (2.17.0).
 	 *
 	 * @var array<int,array>
@@ -752,6 +777,10 @@ class DFSEO_Brain {
 	 */
 	public function think( array $only = array() ): void {
 		$this->slug_index  = null; // Pages may have been added since the last think.
+		$this->slug_stats  = array(
+			'words' => array(),
+			'df'    => array(),
+		);
 		$this->ai_pages    = array();
 		$this->title_index = null;
 		if ( class_exists( 'DFSEO_AI_Writer' ) ) {
@@ -1153,9 +1182,16 @@ class DFSEO_Brain {
 		$seo_ok = ! self::is_utility_page( $post, $meta ) && ! $app && (int) ( $page['fp']['w'] ?? 0 ) >= 20;
 
 		// 1. Focus keyword. A short page people find by your name (Contact,
-		// the forum) still gets one: "dadsfam contact" (2.17.0).
+		// the forum) still gets one, "dadsfam contact" (2.17.0), but only when
+		// the page itself uses it: a Contact page that never says "ray tac
+		// contact" lost 11 points to that keyword (2.17.3).
 		$keyword  = DFSEO_Analysis::normalise_text( trim( (string) ( $meta['_dfseo_focus_keyword'] ?? '' ) ) );
-		$nav_page = ! $seo_ok && ! $app && ! self::is_utility_page( $post, $meta ) && class_exists( 'DFSEO_AI_Writer' ) && '' !== DFSEO_AI_Writer::nav_keyword( DFSEO_AI_Writer::page( $post ) );
+		$nav_kw   = '';
+		$nav_page = false;
+		if ( '' === $keyword && ! $seo_ok && ! $app && ! self::is_utility_page( $post, $meta ) && class_exists( 'DFSEO_AI_Writer' ) ) {
+			$nav_kw   = DFSEO_AI_Writer::nav_keyword( DFSEO_AI_Writer::page( $post ) );
+			$nav_page = '' !== $nav_kw && DFSEO_AI_Writer::name_keyword_fits( $post, $nav_kw );
+		}
 		if ( '' === $keyword && ( $seo_ok || $nav_page ) ) {
 			// What people really search for, when a source of searches is
 			// connected, beats a phrase picked from the text (2.14.0).
@@ -1224,7 +1260,9 @@ class DFSEO_Brain {
 				}
 				// Only the exact phrase can be taken: "dadsfam" stays free for the
 				// front page when a product is called "DadsFam Backups PRO".
-				if ( '' !== $nav && ! isset( $taken[ $nav ] ) && ! in_array( $nav, $rejected, true ) ) {
+				// And only when the page uses it, so it never lowers the page's
+				// score (2.17.3).
+				if ( '' !== $nav && ! isset( $taken[ $nav ] ) && ! in_array( $nav, $rejected, true ) && ( ( $nav_page && $nav === $nav_kw ) || DFSEO_AI_Writer::name_keyword_fits( $post, $nav ) ) ) {
 					array_unshift(
 						$free,
 						array(
@@ -1282,6 +1320,7 @@ class DFSEO_Brain {
 			if ( $demand ) {
 				$keyword = $demand['phrase'];
 				$alts    = array_slice( array_values( array_diff( array_column( $free, 'phrase' ), array( $keyword ) ) ), 0, 3 );
+				$costs   = self::keyword_cost( $post, $keyword, (float) $demand['confidence'], (string) $demand['reason'] );
 				$out[]   = self::proposal(
 					'keyword',
 					$pid,
@@ -1289,8 +1328,8 @@ class DFSEO_Brain {
 					'_dfseo_focus_keyword',
 					'',
 					$keyword,
-					$demand['confidence'],
-					$demand['reason'],
+					$costs[0],
+					$costs[1],
 					9 * $weight,
 					array(
 						'alternatives' => $alts,
@@ -1311,7 +1350,8 @@ class DFSEO_Brain {
 						break;
 					}
 				}
-				$out[] = self::proposal( 'keyword', $pid, $title, '_dfseo_focus_keyword', '', $best['phrase'], $best['confidence'], $best['reason'], 9 * $weight, array( 'alternatives' => array_slice( array_column( $free, 'phrase' ), 1, 3 ) ) );
+				$costs = self::keyword_cost( $post, $best['phrase'], (float) $best['confidence'], (string) $best['reason'] );
+				$out[] = self::proposal( 'keyword', $pid, $title, '_dfseo_focus_keyword', '', $best['phrase'], $costs[0], $costs[1], 9 * $weight, array( 'alternatives' => array_slice( array_column( $free, 'phrase' ), 1, 3 ) ) );
 			}
 		}
 
@@ -1496,7 +1536,7 @@ class DFSEO_Brain {
 					$fix[0],
 					$fix[1],
 					/* translators: 1: broken address, 2: page title it should point to. */
-					sprintf( __( '%1$s leads nowhere. The closest page on your site is "%2$s".', 'dadsfam-seo' ), (string) $bad, $fix[2] ),
+					trim( sprintf( __( '%1$s leads nowhere. The closest page on your site is "%2$s".', 'dadsfam-seo' ), (string) $bad, $fix[2] ) . ' ' . (string) ( $fix[3] ?? '' ) ),
 					7 * $weight
 				);
 			}
@@ -1966,7 +2006,7 @@ class DFSEO_Brain {
 	 * The live page a broken internal link most likely meant.
 	 *
 	 * @param string $href Broken link.
-	 * @return array{0:string,1:float,2:string}|null New URL, confidence, title.
+	 * @return array{0:string,1:float,2:string,3?:string}|null New URL, confidence, title, and how it was found when that needs saying.
 	 */
 	private function closest_page_for( string $href ): ?array {
 		$slug = sanitize_title( basename( trim( (string) wp_parse_url( $href, PHP_URL_PATH ), '/' ) ) );
@@ -1977,12 +2017,25 @@ class DFSEO_Brain {
 			global $wpdb;
 			$types            = self::post_types();
 			$this->slug_index = array();
+			$this->slug_stats = array(
+				'words' => array(),
+				'df'    => array(),
+				'type'  => array(),
+			);
 			if ( $types ) {
 				$in  = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
-				$sql = "SELECT ID, post_name FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($in) AND post_name <> '' ORDER BY ID DESC LIMIT 5000";
+				$sql = "SELECT ID, post_name, post_type FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($in) AND post_name <> '' ORDER BY ID DESC LIMIT 5000";
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- one read of every slug per run; $in is only %s placeholders, prepared here.
 				foreach ( (array) $wpdb->get_results( $wpdb->prepare( $sql, $types ) ) as $row ) {
-					$this->slug_index[ (string) $row->post_name ] = (int) $row->ID;
+					$this->slug_index[ (string) $row->post_name ]         = (int) $row->ID;
+					$this->slug_stats['type'][ (string) $row->post_name ] = (string) $row->post_type;
+				}
+			}
+			foreach ( array_keys( $this->slug_index ) as $name ) {
+				$words                                       = self::slug_words( (string) $name );
+				$this->slug_stats['words'][ (string) $name ] = $words;
+				foreach ( array_keys( $words ) as $w ) {
+					$this->slug_stats['df'][ (string) $w ] = (int) ( $this->slug_stats['df'][ (string) $w ] ?? 0 ) + 1;
 				}
 			}
 		}
@@ -1994,13 +2047,36 @@ class DFSEO_Brain {
 		if ( ! $want ) {
 			return null;
 		}
+		// An address of nothing but amounts, sizes and packing ("1-x-2-ply-
+		// 24-rolls-300-sheets-pack"), or words most of your pages share,
+		// says nothing about which page it was: the first page with the
+		// same words is a guess. The amounts it names can still find the
+		// page that lists them (2.17.3).
+		if ( ! $this->has_telling_word( $want ) ) {
+			return $this->closest_by_amounts( $href, $slug, $want );
+		}
+		// Its numbers (2.17.3): "toilet-paper-24-rolls" is not the 12-roll
+		// pack, "iphone-13-case" not the iPhone 14 case, "size-7-school-shoes"
+		// not size 10. A product with other numbers is another product. An
+		// article with other numbers ("best-laptops-2025", "10-tips-…") may
+		// be the same one updated: that waits for you.
+		$nums   = self::slug_numbers( $slug );
+		$sells  = 'product' === self::type_of_address( $href );
 		$best   = null;
 		$second = 0.0;
 		foreach ( $this->slug_index as $name => $id ) {
-			$have = self::slug_words( (string) $name );
+			$have = $this->slug_stats['words'][ (string) $name ] ?? self::slug_words( (string) $name );
 			if ( ! $have ) {
 				continue;
 			}
+			$its = self::slug_numbers( (string) $name );
+			if ( $nums && $its && ! self::numbers_within( $nums, $its ) && ( $sells || in_array( (string) ( $this->slug_stats['type'][ (string) $name ] ?? '' ), array( 'product', 'product_variation', 'download' ), true ) ) ) {
+				continue;
+			}
+			// The same numbers decide between two pages with the same words:
+			// "online-shops" and its twin "online-shops-2".
+			$same = self::numbers_within( $nums, $its ) && self::numbers_within( $its, $nums );
+
 			$hit   = 0;
 			$exact = 0;
 			foreach ( array_keys( $want ) as $w ) {
@@ -2023,29 +2099,89 @@ class DFSEO_Brain {
 				continue;
 			}
 			$score = $hit / max( 1, count( $want ) + count( $have ) - $hit );
+			$key   = $score + ( $same ? 0.0005 : 0.0 );
 			similar_text( $slug, (string) $name, $pct );
-			$rank = $score + $pct / 10000; // Letters only break a tie.
+			$rank = $key + $pct / 1000000; // Words first, then numbers; letters only break a tie.
 			if ( null === $best || $rank > $best['rank'] ) {
 				if ( $best ) {
-					$second = max( $second, $best['score'] );
+					$second = max( $second, $best['key'] );
 				}
 				$best = array(
 					'id'    => $id,
 					'rank'  => $rank,
+					'key'   => $key,
 					'score' => $score,
 					'all'   => $hit >= count( $want ),
+					'nums'  => $its,
+					'same'  => $same,
 				);
 			} else {
-				$second = max( $second, $score );
+				$second = max( $second, $key );
 			}
 		}
 		// Every word of the dead address must be on the page it points to,
-		// and if two pages fit equally well it is not a guess the Brain makes.
-		if ( ! $best || ! $best['all'] || ( $best['score'] < 0.999 && $second >= $best['score'] ) ) {
+		// and if two pages fit equally well it is not a guess the Brain makes:
+		// not even two that fit perfectly, such as the iPhone 13 and 14 cases
+		// for "iphone-case" (2.17.3).
+		if ( ! $best || ! $best['all'] || $second >= $best['key'] ) {
 			return null;
 		}
 		$conf = $best['score'] >= 0.999 ? 0.95 : round( 0.6 + 0.3 * $best['score'], 2 );
-		return array( (string) get_permalink( $best['id'] ), $conf, (string) get_the_title( $best['id'] ) );
+		// Other numbers, or numbers on one side only ("toilet-paper-24-rolls"
+		// and "toilet-paper-rolls"): likely the same thing, but you check it.
+		$same = $best['same'];
+		if ( ! $same ) {
+			$conf = min( $conf, 0.8 );
+		}
+		$title = (string) get_the_title( $best['id'] );
+		return array(
+			(string) get_permalink( $best['id'] ),
+			$conf,
+			$title,
+			$same ? '' : sprintf(
+				/* translators: 1: numbers in the old address, such as "24", 2: numbers in the page's address, or "none". */
+				__( 'The numbers in the two addresses differ (%1$s, and %2$s on that page), so check it is the same thing before you apply it.', 'dadsfam-seo' ),
+				$nums ? implode( ', ', $nums ) : __( 'none', 'dadsfam-seo' ),
+				$best['nums'] ? implode( ', ', $best['nums'] ) : __( 'none', 'dadsfam-seo' )
+			),
+		);
+	}
+
+	/**
+	 * The numbers in an address, in order: "1-x-2-ply-24-rolls" has 1, 2
+	 * and 24 (2.17.3).
+	 *
+	 * @param string $slug Address part.
+	 * @return string[]
+	 */
+	private static function slug_numbers( string $slug ): array {
+		$out = array();
+		foreach ( (array) preg_split( '/[-_\s]+/', strtolower( urldecode( $slug ) ) ) as $w ) {
+			if ( preg_match( '/^\d+$/', (string) $w ) ) {
+				$n     = ltrim( (string) $w, '0' );
+				$out[] = '' === $n ? '0' : $n;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether every number of one address is in another, each as often:
+	 * "wordpress-7-1-1" is not within "wordpress-7-1-2" (2.17.3).
+	 *
+	 * @param string[] $some  Numbers.
+	 * @param string[] $within Numbers.
+	 * @return bool
+	 */
+	private static function numbers_within( array $some, array $within ): bool {
+		foreach ( $some as $n ) {
+			$at = array_search( $n, $within, true );
+			if ( false === $at ) {
+				return false;
+			}
+			unset( $within[ $at ] );
+		}
+		return true;
 	}
 
 	/**
@@ -2065,6 +2201,237 @@ class DFSEO_Brain {
 			$out[ DFSEO_Brain_Text::stem( $w ) ] = true;
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether a word of an address only says how much, what size or how it
+	 * is packed: "rolls", "sheets", "500ml", "xl" (2.17.3).
+	 *
+	 * @param string $w A word as slug_words() gives it.
+	 * @return bool
+	 */
+	private static function is_amount_word( string $w ): bool {
+		static $set = null;
+		if ( null === $set ) {
+			$set = array_flip( self::AMOUNT_WORDS );
+		}
+		return isset( $set[ $w ] ) || (bool) preg_match( '/^\d/', $w );
+	}
+
+	/**
+	 * Whether an address has a word that tells its page apart (2.17.3): not
+	 * an amount, a size or packing, and not a word most of your addresses
+	 * share (your name, "bulk" on a shop where most things come in bulk).
+	 *
+	 * @param array<string,bool> $want The address's words.
+	 * @return bool
+	 */
+	private function has_telling_word( array $want ): bool {
+		$common = max( 5, (int) ceil( 0.1 * count( (array) $this->slug_index ) ) );
+		foreach ( array_keys( $want ) as $w ) {
+			if ( ! self::is_amount_word( (string) $w ) && (int) ( $this->slug_stats['df'][ (string) $w ] ?? 0 ) <= $common ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The amounts an address names: "1-x-2-ply-24-rolls-300-sheets-pack"
+	 * names 2 ply, 24 rolls and 300 sheets; "reed-diffuser-50ml", 50 ml
+	 * (2.17.3).
+	 *
+	 * @param string $slug Address part.
+	 * @return array<int,array{label:string,num:string,root:string,re:string}>
+	 */
+	private static function slug_amounts( string $slug ): array {
+		$parts = array_values( array_filter( array_map( 'strval', (array) preg_split( '/[-_\s]+/', strtolower( urldecode( $slug ) ) ) ), 'strlen' ) );
+		$out   = array();
+		$n     = count( $parts );
+		for ( $i = 0; $i < $n; $i++ ) {
+			$num  = '';
+			$unit = '';
+			if ( preg_match( '/^(\d+(?:\.\d+)?)([a-z]+)$/', $parts[ $i ], $m ) ) {
+				$num  = $m[1];
+				$unit = $m[2];
+			} elseif ( preg_match( '/^\d+(?:\.\d+)?$/', $parts[ $i ] ) && $i + 1 < $n && preg_match( '/^[a-z]+$/', $parts[ $i + 1 ] ) ) {
+				$num  = $parts[ $i ];
+				$unit = $parts[ $i + 1 ];
+			}
+			$stem = DFSEO_Brain_Text::stem( $unit );
+			if ( '' === $num || ! in_array( $stem, self::AMOUNT_UNITS, true ) ) {
+				continue;
+			}
+			// The number and its unit with a space, a dash or nothing between
+			// them, singular or plural: 24 rolls, a 24-roll pack, 5 inch.
+			$root          = rtrim( $stem, 'e' );
+			$label         = $num . ' ' . $unit;
+			$out[ $label ] = array(
+				'label' => $label,
+				'num'   => $num,
+				'root'  => '' !== $root ? $root : $stem,
+				're'    => '/(?<![\d.,])' . preg_quote( $num, '/' ) . '\s?[-\x{2010}-\x{2015}]?\s?(?:' . preg_quote( $stem, '/' ) . '(?:e?s)?|' . preg_quote( '' !== $root ? $root : $stem, '/' ) . '(?:es)?)(?![\p{L}\p{N}])/iu',
+			);
+		}
+		return array_values( $out );
+	}
+
+	/**
+	 * The page an address of only amounts and packing meant, found by the
+	 * amounts it names (2.17.3): "1-x-2-ply-24-rolls-300-sheets-pack" is
+	 * the toilet paper page that lists 24 rolls and 300 sheets, not the
+	 * kitchen towel whose address has the words "ply", "rolls", "sheets"
+	 * and "pack" too. It needs two amounts or more, all but one of them on
+	 * the page, a page of the same kind (a product for a /product/ address),
+	 * and no other page that lists as many. Always for you to check.
+	 *
+	 * @param string             $href Dead address.
+	 * @param string             $slug Its last part.
+	 * @param array<string,bool> $want Its words.
+	 * @return array{0:string,1:float,2:string,3:string}|null New URL, confidence, title, why.
+	 */
+	private function closest_by_amounts( string $href, string $slug, array $want ): ?array {
+		global $wpdb;
+		$amounts = self::slug_amounts( $slug );
+		if ( count( $amounts ) < 2 ) {
+			return null;
+		}
+		// A /product/ address was a product, not a blog post about the same
+		// sizes.
+		$kind = self::type_of_address( $href );
+		// The pages whose address shares a word with it: the ones whose
+		// address names its amounts too first ("2-ply-toilet-paper-24-rolls"
+		// before seventy kitchen towels with "2-rolls" and "50-sheets").
+		$cands = array();
+		foreach ( $this->slug_stats['words'] as $name => $words ) {
+			$name   = (string) $name;
+			$shared = count( array_intersect_key( $want, (array) $words ) );
+			if ( 0 === $shared || ! isset( $this->slug_index[ $name ] ) || ( '' !== $kind && ( $this->slug_stats['type'][ $name ] ?? '' ) !== $kind ) ) {
+				continue;
+			}
+			$in_name = 0;
+			foreach ( $amounts as $a ) {
+				$in_name += preg_match( $a['re'], str_replace( '-', ' ', $name ) ) ? 1 : 0;
+			}
+			$cands[ (int) $this->slug_index[ $name ] ] = 100 * $in_name + $shared;
+		}
+		arsort( $cands );
+		$ids = array_map( 'intval', array_keys( array_slice( $cands, 0, 150, true ) ) );
+		// And every page whose own text names its most exact amount ("300
+		// sheets"), however many look-alikes there are.
+		$most = '';
+		foreach ( $amounts as $a ) {
+			$most = strlen( $a['num'] ) > strlen( $most ) ? $a['num'] : $most;
+		}
+		foreach ( $amounts as $a ) {
+			if ( $a['num'] !== $most ) {
+				continue;
+			}
+			$like  = '%' . $wpdb->esc_like( $a['num'] ) . '%' . $wpdb->esc_like( $a['root'] ) . '%';
+			$types = '' !== $kind ? array( $kind ) : self::post_types();
+			if ( ! $types ) {
+				break;
+			}
+			$tin = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+			$sql = "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($tin) AND ( post_title LIKE %s OR post_excerpt LIKE %s OR post_content LIKE %s ) ORDER BY ID DESC LIMIT 400";
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- only for an address that names nothing but amounts; $tin is only %s placeholders, prepared here.
+			$found = (array) $wpdb->get_col( $wpdb->prepare( $sql, array_merge( $types, array( $like, $like, $like ) ) ) );
+			$ids   = array_values( array_unique( array_merge( $ids, array_map( 'intval', $found ) ) ) );
+			break;
+		}
+		if ( ! $ids ) {
+			return null;
+		}
+		$in  = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+		$sql = "SELECT ID, post_title, post_excerpt, post_content FROM {$wpdb->posts} WHERE ID IN ($in)";
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- one read of the candidates' text, only when an address names nothing but amounts; $in is only %d placeholders, prepared here.
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( $sql, $ids ) );
+		update_meta_cache( 'post', $ids );
+		$best   = null;
+		$second = 0;
+		foreach ( $rows as $row ) {
+			$text = self::amount_text( $row );
+			$hits = array();
+			foreach ( $amounts as $a ) {
+				if ( preg_match( $a['re'], $text ) ) {
+					$hits[] = $a['label'];
+				}
+			}
+			if ( null === $best || count( $hits ) > count( $best['hits'] ) ) {
+				$second = $best ? max( $second, count( $best['hits'] ) ) : $second;
+				$best   = array(
+					'id'   => (int) $row->ID,
+					'hits' => $hits,
+				);
+			} else {
+				$second = max( $second, count( $hits ) );
+			}
+		}
+		$all = count( $amounts );
+		$got = $best ? count( $best['hits'] ) : 0;
+		if ( $got < 2 || $got < $all - 1 || $second >= $got ) {
+			return null;
+		}
+		$title = html_entity_decode( wp_strip_all_tags( (string) get_the_title( $best['id'] ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$words = array();
+		foreach ( (array) preg_split( '/[-_\s]+/', strtolower( urldecode( $slug ) ) ) as $w ) {
+			if ( preg_match( '/^[a-z]{2,}$/', (string) $w ) && ! DFSEO_Brain_Text::is_stop( (string) $w ) ) {
+				$words[ (string) $w ] = true;
+			}
+		}
+		$last = (string) array_pop( $best['hits'] );
+		$list = $best['hits'] ? implode( ', ', $best['hits'] ) . ' ' . __( 'and', 'dadsfam-seo' ) . ' ' . $last : $last;
+		return array(
+			(string) get_permalink( $best['id'] ),
+			$got >= $all ? 0.7 : 0.65,
+			$title,
+			sprintf(
+				/* translators: 1: words of the old address, 2: amounts, such as "2 ply, 24 rolls and 300 sheets". */
+				__( 'Its words (%1$s) only say how much or how it is packed, and other pages have them too, so the Brain went by the amounts it names: that page lists the same %2$s. Check it is the same thing before you apply it.', 'dadsfam-seo' ),
+				implode( ', ', array_keys( $words ) ),
+				$list
+			),
+		);
+	}
+
+	/**
+	 * The post type an address belongs to, by the base in front of it
+	 * ("/product/…" is a product), or '' when it has none (2.17.3).
+	 *
+	 * @param string $href Address.
+	 * @return string
+	 */
+	private static function type_of_address( string $href ): string {
+		$parts = array_values( array_filter( explode( '/', trim( (string) wp_parse_url( $href, PHP_URL_PATH ), '/' ) ), 'strlen' ) );
+		if ( count( $parts ) < 2 ) {
+			return '';
+		}
+		foreach ( self::post_types() as $type ) {
+			$obj  = get_post_type_object( $type );
+			$base = $obj && is_array( $obj->rewrite ) ? trim( (string) ( $obj->rewrite['slug'] ?? '' ), '/' ) : '';
+			if ( '' !== $base && 0 === strpos( implode( '/', $parts ) . '/', $base . '/' ) ) {
+				return (string) $type;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * A page's title, excerpt, text and product details, for finding the
+	 * amounts it lists (2.17.3).
+	 *
+	 * @param object $row A row with ID, post_title, post_excerpt and post_content.
+	 * @return string
+	 */
+	private static function amount_text( $row ): string {
+		$text = (string) $row->post_title . "\n" . (string) $row->post_excerpt . "\n" . (string) $row->post_content;
+		foreach ( (array) get_post_meta( (int) $row->ID, '_product_attributes', true ) as $attr ) {
+			if ( is_array( $attr ) && empty( $attr['is_taxonomy'] ) ) {
+				$text .= "\n" . (string) ( $attr['name'] ?? '' ) . ': ' . (string) ( $attr['value'] ?? '' );
+			}
+		}
+		$text = html_entity_decode( wp_strip_all_tags( str_replace( '<', ' <', $text ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		return (string) preg_replace( '/\s+/u', ' ', $text );
 	}
 
 	/**
@@ -2629,7 +2996,7 @@ class DFSEO_Brain {
 					$path,
 					$hits,
 					html_entity_decode( wp_strip_all_tags( (string) $fix[2] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' )
-				),
+				) . ( empty( $fix[3] ) ? '' : ' ' . (string) $fix[3] ),
 				5 + min( 10.0, 2 * log( 1 + $hits ) ),
 				array(
 					'target'      => 'redirect',
@@ -3853,6 +4220,35 @@ class DFSEO_Brain {
 			'confidence' => max( 0.0, min( 0.95, (float) ( $ai['confidence'] ?? 0.8 ) ) ),
 			'reason'     => sanitize_text_field( (string) ( $ai['reason'] ?? '' ) ),
 			'decorative' => false,
+		);
+	}
+
+	/**
+	 * A focus keyword that would lower the page's own score waits for you
+	 * (2.17.3). A keyword the page does not use yet fails the keyword checks
+	 * that no keyword at all counts half, so Autopilot would make the page
+	 * score worse. Once the description or title uses it, it goes ahead.
+	 * Only keywords Autopilot would apply are checked: one more run of the
+	 * page's checks each.
+	 *
+	 * @param WP_Post $post       The page.
+	 * @param string  $phrase     The keyword.
+	 * @param float   $confidence Its confidence.
+	 * @param string  $reason     Why it was picked.
+	 * @return array{0:float,1:string} The confidence and the reason.
+	 */
+	private static function keyword_cost( WP_Post $post, string $phrase, float $confidence, string $reason ): array {
+		if ( $confidence < self::AUTO_CONFIDENCE['keyword'] || ! class_exists( 'DFSEO_AI_Writer' ) ) {
+			return array( $confidence, $reason );
+		}
+		$score = DFSEO_AI_Writer::keyword_score( $post, $phrase );
+		if ( null === $score || $score['with'] >= $score['without'] ) {
+			return array( $confidence, $reason );
+		}
+		return array(
+			min( $confidence, 0.55 ),
+			/* translators: 1: the page's score now, 2: its score with the keyword. */
+			trim( $reason . ' ' . sprintf( __( 'The page does not use it enough yet: setting it would take its score from %1$d to %2$d, so it waits until the title or description uses it.', 'dadsfam-seo' ), $score['without'], $score['with'] ) ),
 		);
 	}
 

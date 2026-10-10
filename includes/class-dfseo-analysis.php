@@ -62,6 +62,24 @@ class DFSEO_Analysis {
 	];
 
 	/**
+	 * The checks that judge the focus keyword (2.17.3). With no keyword each
+	 * counts half its weight, so one analysis with a keyword also gives the
+	 * page's score without one.
+	 */
+	const KEYWORD_CHECKS = array(
+		'keyword_in_title',
+		'keyword_in_meta_desc',
+		'keyword_in_url',
+		'keyword_in_intro',
+		'keyword_density',
+		'keyword_in_h1',
+		'keyword_in_headings',
+		'keyword_in_alt',
+		'no_keyword_stuffing',
+		'geo_entity_definition',
+	);
+
+	/**
 	 * The subset of checks that make up the GEO (Generative Engine
 	 * Optimisation) score — how likely an AI answer engine is to quote this
 	 * page. Scored separately from the classic SEO score so a page can be
@@ -609,15 +627,31 @@ class DFSEO_Analysis {
 		// saves "&" as "&amp;" and pasted text carries curly apostrophes, so
 		// comparing raw strings meant a keyword with "&" or "'" could never
 		// match its own title.
-		$kw          = self::normalise_text( trim( $focus_kw ) );
-		$has_kw      = $kw !== '';
-		$plain_title = self::normalise_text( wp_strip_all_tags( $seo_title ?: $post->post_title ) );
-		$plain_desc  = self::normalise_text( wp_strip_all_tags( $seo_desc ) );
-		$plain_url   = strtolower( urldecode( get_permalink( $post_id ) ) );
 		// The static front page lives at the bare domain — its slug never
 		// appears in its address, so it must not be judged as if it did.
 		$is_front_page = 'page' === get_option( 'show_on_front' )
 			&& (int) get_option( 'page_on_front' ) === $post_id;
+
+		// The title people see in Google: the page's own SEO title, or the
+		// site's title template filled in, variables and all (2.17.0). The
+		// length check measured the raw SEO title field, so a page with no
+		// title of its own was "too short (0 chars)" while Google showed a
+		// good one, and "Title %sep% %sitename%" counted its variables.
+		$shown_title = $this->shown_title( $post, (string) $seo_title, (string) $post_title, $is_front_page );
+
+		// The front page is judged by what Google shows for it (2.17.3): with
+		// no title or description of its own, the Homepage Title and
+		// Description settings. "Home" never shows, so a keyword in the
+		// Homepage Title was told it was missing from the title.
+		if ( $is_front_page && '' === trim( wp_strip_all_tags( (string) $seo_desc ) ) ) {
+			$seo_desc = (string) get_option( 'dfseo_home_description', '' );
+		}
+
+		$kw          = self::normalise_text( trim( $focus_kw ) );
+		$has_kw      = $kw !== '';
+		$plain_title = self::normalise_text( wp_strip_all_tags( $is_front_page ? $shown_title : ( $seo_title ?: $post->post_title ) ) );
+		$plain_desc  = self::normalise_text( wp_strip_all_tags( $seo_desc ) );
+		$plain_url   = strtolower( urldecode( get_permalink( $post_id ) ) );
 		// A draft's permalink is still ?p=123, which would fail the URL check
 		// on every unpublished post. Judge the slug WordPress will use instead.
 		$plain_slug = strtolower( urldecode( '' !== (string) $post->post_name ? (string) $post->post_name : sanitize_title( (string) $post->post_title ) ) );
@@ -655,13 +689,6 @@ class DFSEO_Analysis {
 		$page_imgs = self::page_images( $post, $imgs, $override_data );
 
 		$first_para = $this->get_first_paragraph_text( $plain_content_raw );
-
-		// The title people see in Google: the page's own SEO title, or the
-		// site's title template filled in, variables and all (2.17.0). The
-		// length check measured the raw SEO title field, so a page with no
-		// title of its own was "too short (0 chars)" while Google showed a
-		// good one, and "Title %sep% %sitename%" counted its variables.
-		$shown_title = $this->shown_title( $post, (string) $seo_title, (string) $post_title, $is_front_page );
 
 		$checks  = [];
 		$total_w = 0;

@@ -1165,7 +1165,13 @@ class DFSEO_Brain_Text {
 		}
 		$tokens = $clean;
 		// Copy numbers, sizes and "image of" at the ends: "dads fam main logo
-		// 2 - Copy" is "dads fam main logo".
+		// 2 - Copy" is "dads fam main logo". And the "cropped" WordPress puts
+		// in front of a logo, site icon or header cropped in the Customizer,
+		// once for each crop: "cropped-cropped-dads-fam-main-logo-2"
+		// (2.17.3). Not a cropped hoodie.
+		$crop    = '' !== (string) get_post_meta( $attachment_id, '_wp_attachment_context', true )
+			|| in_array( $attachment_id, array( (int) get_theme_mod( 'custom_logo' ), (int) get_option( 'site_icon' ) ), true )
+			|| (bool) preg_match( '/^cropped[-_\s]+cropped[-_\s]/i', $raw );
 		$changed = true;
 		while ( $changed && $tokens ) {
 			$changed = false;
@@ -1175,7 +1181,7 @@ class DFSEO_Brain_Text {
 				$changed = true;
 			}
 			$first = strtolower( (string) ( $tokens[0] ?? '' ) );
-			if ( $tokens && ( isset( $head[ $first ] ) || preg_match( '/^v\d+$/', $first ) ) ) {
+			if ( $tokens && ( isset( $head[ $first ] ) || ( $crop && 'cropped' === $first ) || preg_match( '/^v\d+$/', $first ) ) ) {
 				array_shift( $tokens );
 				$changed = true;
 			}
@@ -1183,6 +1189,27 @@ class DFSEO_Brain_Text {
 		// Nor a small word left hanging at the end ("… office for the").
 		while ( $tokens && preg_match( '/^(?:a|an|the|of|and|or|for|with|in|on|at|to|by|from|your|our|its|&|\x{2013})$/iu', (string) end( $tokens ) ) ) {
 			array_pop( $tokens );
+		}
+		// Which of your logo files it is ("main", "transparent", "footer")
+		// means nothing to someone who cannot see it: "DadsFam main logo" is
+		// the DadsFam logo (2.17.3). Never a word that ends a name ("New
+		// Balance", "Westridge Primary", "T-Mobile", "Construction Site").
+		$which = array_flip( array( 'main', 'default', 'alt', 'alternate', 'alternative', 'transparent', 'horizontal', 'vertical', 'stacked', 'retina', 'header', 'footer' ) );
+		for ( $i = 1, $nt = count( $tokens ); $i < $nt; $i++ ) {
+			if ( in_array( strtolower( (string) $tokens[ $i ] ), array( 'logo', 'logos' ), true ) ) {
+				while ( $i > 0 && isset( $which[ strtolower( (string) $tokens[ $i - 1 ] ) ] ) ) {
+					array_splice( $tokens, $i - 1, 1 );
+					--$i;
+					--$nt;
+				}
+				// And after it, when nothing else follows: "DadsFam logo
+				// transparent".
+				$after = array_map( 'strtolower', array_slice( $tokens, $i + 1 ) );
+				if ( $after && ! array_diff( $after, array_keys( $which ) ) ) {
+					$tokens = array_slice( $tokens, 0, $i + 1 );
+					$nt     = $i + 1;
+				}
+			}
 		}
 		$words = array();
 		foreach ( $tokens as $t ) {
