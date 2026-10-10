@@ -4362,10 +4362,25 @@ final class DFSEO_AI_Writer {
 			return self::question_outline( $topic, $words, $exclude );
 		}
 		$site      = self::site_text();
-		$task      = DFSEO_AI_Lang::task_of( 'how to ' . (string) preg_replace( '/^how\s+to\s+/i', '', $topic ), $site );
+		$rest      = trim( (string) preg_replace( '/^how\s+to\s+/i', '', $topic ), " \t?.!" );
+		$task      = DFSEO_AI_Lang::task_of( 'how to ' . $rest, $site );
 		$first     = strtolower( (string) strtok( $topic, ' ' ) );
 		$is_how    = (bool) preg_match( '/^how\s+to\s/i', $topic ) || in_array( $first, DFSEO_AI_Lang::TASK_VERBS, true ) || DFSEO_AI_Lang::is_plain_verb( $first );
 		$task      = $is_how ? $task : '';
+		// A longer task typed for a brief ("set up DKIM on cPanel for a Cape
+		// Town business"): the sections are about the task itself, the title
+		// keeps who it is for, and it is never an empty "How to" (2.17.2).
+		$whole = '';
+		if ( $is_how && '' === $task && '' !== $rest ) {
+			$whole = DFSEO_AI_Lang::sentence_case( $rest, $site, false );
+			foreach ( array( '/\s+for\s+(?:(?!\sfor\s).)+$/iu', '/\s+in\s+(?:(?!\sin\s).)+$/iu' ) as $tail ) {
+				$task = DFSEO_AI_Lang::task_of( 'how to ' . (string) preg_replace( $tail, '', $rest ), $site );
+				if ( '' !== $task ) {
+					break;
+				}
+			}
+			$task = '' !== $task ? $task : $whole;
+		}
 		$cost      = ! $is_how && preg_match( '/\b(prices?|pricing|costs?|rates?|fees?|quotes?)$/i', $topic );
 		$plain     = $is_how ? $task : ( $cost ? trim( (string) preg_replace( '/\s+(?:prices?|pricing|costs?|rates?|fees?|quotes?)$/i', '', $topic ) ) : $topic );
 		$known     = DFSEO_AI_Mind::knows( $plain );
@@ -4377,7 +4392,8 @@ final class DFSEO_AI_Writer {
 			$kind  = 'roundup';
 			$plain = (string) preg_replace( '/^the\s+/i', '', $plain );
 		}
-		$cased     = self::site_cased( $plain, $site );
+		// Spelled as typed: "Durbanville", not "durbanville" (2.17.2).
+		$cased     = self::keep_typed( self::site_cased( $plain, $site ), $topic );
 		$questions = DFSEO_AI_Lang::questions_about( $cased, $kind, $site, 'commercial' === $kind ? (string) preg_replace( '/^the\s+/i', 'the ', $place['country'] ) : '' );
 		// Ideas the site already writes about alongside it: things, not
 		// pieces of sentences ("keep off-site", "backups explained").
@@ -4416,9 +4432,9 @@ final class DFSEO_AI_Writer {
 		if ( $is_how ) {
 			$titles = array(
 				/* translators: %s: the task. */
-				sprintf( __( 'How to %s', 'dadsfam-seo' ), $caser( $task ) ),
+				sprintf( __( 'How to %s', 'dadsfam-seo' ), $caser( '' !== $whole ? $whole : $task ) ),
 				/* translators: %s: the task. */
-				sprintf( __( 'How to %s (Step-by-Step)', 'dadsfam-seo' ), $caser( $task ) ),
+				sprintf( __( 'How to %s (Step-by-Step)', 'dadsfam-seo' ), $caser( '' !== $whole ? $whole : $task ) ),
 			);
 		} elseif ( 'roundup' === $kind || ( 'commercial' === $kind && preg_match( '/^(?:the\s+)?(?:best|top)\s/i', $plain ) ) ) {
 			$titles = array(
@@ -4773,12 +4789,16 @@ final class DFSEO_AI_Writer {
 				$text = (string) preg_replace( '/(?<![\p{L}\p{N}])' . preg_quote( $name, '/' ) . '(?![\p{L}\p{N}])/iu', $name, $text );
 			}
 		}
-		foreach ( (array) preg_split( '/[^\p{L}\p{N}\'-]+/u', $typed ) as $w ) {
+		// A name typed with a capital after the first word ("best braai
+		// spots in Durbanville", "for a Cape Town business") keeps it too,
+		// unless every word was typed with one (2.17.2).
+		$upper = ! preg_match( '/(?:^|[^\p{L}\p{N}\'-])\p{Ll}\p{L}{3}/u', $typed );
+		foreach ( (array) preg_split( '/[^\p{L}\p{N}\'-]+/u', trim( $typed ), -1, PREG_SPLIT_NO_EMPTY ) as $i => $w ) {
 			$w = trim( (string) $w, "'-" );
 			if ( function_exists( 'mb_strlen' ) ? mb_strlen( $w ) < 2 : strlen( $w ) < 2 ) {
 				continue;
 			}
-			if ( preg_match( '/^.\X*\p{Lu}/u', $w ) && preg_match( '/\p{L}/u', $w ) ) {
+			if ( ( preg_match( '/^.\X*\p{Lu}/u', $w ) || ( ! $upper && $i > 0 && preg_match( '/^\p{Lu}\p{Ll}/u', $w ) ) ) && preg_match( '/\p{L}/u', $w ) ) {
 				$text = (string) preg_replace( '/(?<![\p{L}\p{N}])' . preg_quote( $w, '/' ) . '(?![\p{L}\p{N}])/iu', $w, $text );
 			}
 		}

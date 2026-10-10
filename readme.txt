@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.17.1
+Stable tag: 2.17.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,11 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 
 == Changelog ==
 
+= 2.17.2 =
+
+* Fixed: a brief for a longer how-to ("How to set up DKIM on cPanel for a Cape Town business") came back as an empty "How to". The title now keeps who the page is for, and the sections plan the task itself.
+* Fixed: briefs keep the capitals you type for a place or a name ("best braai spots in Durbanville"), and a heading that runs into its paragraph no longer makes an ordinary word look like a name ("a WordPress Site").
+
 = 2.17.1 =
 
 * Improved: DadsFam AI, tested on a live site's own pages and better for it. Descriptions start from the summary you wrote for a page (its excerpt), cut to fit Google only where what is left says the same thing: "except", "only", "unless" and "you need" always stay, a list is never cut short, and a sentence is never cut at a semicolon. A description is never half a sentence, the page's title said again, a line that leans on the one before it, a note about another version or a notice many of your pages share. Where nothing is good enough, the SEO Brain offers nothing.
@@ -313,6 +318,9 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 The full history, back to 1.0.0, is in the plugin under DadsFam SEO → What's new.
 
 == Upgrade Notice ==
+
+= 2.17.2 =
+Briefs: a longer how-to gets a full brief, and places and names keep the capitals you type.
 
 = 2.17.1 =
 DadsFam AI tested on a live site's own pages: descriptions from your own summary and whole sentences, keywords from your titles, the page's own key takeaways, alt text from your pictures' names, and topics without your contact or privacy page.

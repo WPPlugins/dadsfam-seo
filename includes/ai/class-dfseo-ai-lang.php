@@ -1327,7 +1327,10 @@ final class DFSEO_AI_Lang {
 				$prose = array();
 			}
 			$keep = array();
-			foreach ( preg_split( '/\n+/u', $context ) as $line ) {
+			// Sentence by sentence: a heading run into its paragraph ("Your
+			// WordPress Site Has the Same Problem. China, France and…") is
+			// still a heading (2.17.2).
+			foreach ( preg_split( '/\n+|(?<=[.!?])\s+(?=\p{Lu})/u', $context ) as $line ) {
 				$line = trim( (string) $line );
 				if ( str_word_count( $line ) < 6 ) {
 					continue;

@@ -17,6 +17,24 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.17.2 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.17.2</span>
+            <span class="dfseo-cl-date">10 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Briefs</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Longer how-to briefs.</strong> &ldquo;How to set up DKIM on cPanel for a Cape Town business&rdquo; came back as an empty &ldquo;How to&rdquo;. The title now keeps who the page is for, and the sections plan the task itself.</li>
+                    <li><strong>Names keep their capitals.</strong> A place or a name you type keeps its capital in the brief (&ldquo;best braai spots in Durbanville&rdquo;), and a heading that runs into its paragraph no longer makes an ordinary word look like a name (&ldquo;a WordPress Site&rdquo;).</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.17.1 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">
