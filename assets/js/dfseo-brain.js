@@ -154,10 +154,24 @@
 				if ( fill ) {
 					fill.style.width = pct + '%';
 				}
+				// Another run is going (in the background): wait for it, so
+				// what you see next is what it found.
+				if ( d.busy && rounds <= 60 ) {
+					if ( text ) {
+						text.textContent = t.waiting || 'Waiting for the run in progress…';
+					}
+					return new Promise( function ( resolve ) {
+						setTimeout( resolve, 2000 );
+					} ).then( function () {
+						return step( 'learn' );
+					} );
+				}
 				if ( text ) {
 					text.textContent = ( t.reading || '%1$d of %2$d pages read' ).replace( '%1$d', learned ).replace( '%2$d', total );
 				}
-				if ( d.complete || rounds > 60 ) {
+				// Reading sits out for now, after errors (2.18.0): the screen
+				// says why.
+				if ( d.complete || d.paused || rounds > 60 ) {
 					if ( text ) {
 						text.textContent = t.thinking || 'Thinking…';
 					}
@@ -237,6 +251,8 @@
 		const data = {};
 		if ( item ) {
 			data.id = item.getAttribute( 'data-id' );
+		} else if ( btn.hasAttribute( 'data-id' ) ) {
+			data.id = btn.getAttribute( 'data-id' );
 		}
 		if ( btn.hasAttribute( 'data-value' ) && 'apply' === op ) {
 			data.value = btn.getAttribute( 'data-value' );
@@ -250,6 +266,17 @@
 						toast( 'dismiss' === op ? t.dismissed : d.message );
 					} else {
 						toast( d.message );
+						busy( btn, false );
+					}
+					return;
+				}
+				if ( 'restore' === op ) {
+					toast( d.message );
+					if ( d.ok ) {
+						setTimeout( function () {
+							window.location.reload();
+						}, 1400 );
+					} else {
 						busy( btn, false );
 					}
 					return;
@@ -268,6 +295,8 @@
 					toast( ( t.appliedAll || '%d fixes applied.' ).replace( '%d', d.applied || 0 ) );
 				} else if ( 'undo_all' === op ) {
 					toast( ( t.undoneAll || '%d changes undone.' ).replace( '%d', d.undone || 0 ) );
+				} else if ( d && d.message ) {
+					toast( d.message );
 				}
 				setTimeout( function () {
 					window.location.reload();

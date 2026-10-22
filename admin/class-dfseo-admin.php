@@ -250,6 +250,7 @@ class DFSEO_Admin {
 						/* translators: 1: pages read, 2: pages in total. */
 						'reading'      => __( '%1$d of %2$d pages read', 'dadsfam-seo' ),
 						'thinking'     => __( 'Thinking about what I found…', 'dadsfam-seo' ),
+						'waiting'      => __( 'Waiting for the run in progress to finish…', 'dadsfam-seo' ),
 						'modeSaved'    => __( 'Got it.', 'dadsfam-seo' ),
 						'dismissed'    => __( 'Noted — I will not suggest that again.', 'dadsfam-seo' ),
 						'undone'       => __( 'Undone', 'dadsfam-seo' ),

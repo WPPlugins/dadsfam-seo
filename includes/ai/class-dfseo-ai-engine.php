@@ -133,6 +133,9 @@ final class DFSEO_AI_Engine {
 			}
 		);
 		arsort( $keep );
+		if ( class_exists( 'DFSEO_Brain_Health' ) && ! DFSEO_Brain_Health::owns() ) {
+			return; // A run that lost its place writes nothing (2.18.0).
+		}
 		update_option( self::FURNITURE, array_slice( $keep, 0, 500, true ), false );
 	}
 

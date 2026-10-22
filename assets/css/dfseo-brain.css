@@ -598,6 +598,48 @@
 	color: var(--dx-ink-2);
 }
 
+/* Pages an alert names, each with its own button (2.18.0). */
+.dfb-alert-pages {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 10px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dfb-alert-pages li {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	padding: 4px 4px 4px 12px;
+	border-radius: 99px;
+	border: 1px solid var(--dx-line-2);
+	background: var(--dx-field);
+	transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.dfb-alert-pages li:hover {
+	border-color: rgba(47, 107, 255, .45);
+	box-shadow: 0 0 0 3px rgba(47, 107, 255, .1);
+}
+
+.dfb-alert-pages a {
+	font-weight: 700;
+	color: var(--dx-ink);
+	text-decoration: none;
+}
+
+.dfb-alert-pages a:hover,
+.dfb-alert-pages a:focus {
+	text-decoration: underline;
+}
+
+.dfb-alert-pages .dfb-btn-sm {
+	border-radius: 99px;
+}
+
 /* Chips */
 .dfb-chips {
 	display: flex;

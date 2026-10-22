@@ -92,8 +92,8 @@ final class DFSEO_Brain_Links {
 	 * @return array[] Each: source, target, url, keyword, anchor, before, after, context, confidence, reason, impact.
 	 */
 	public static function find( array $pages, array $graph, array $seo, array $made, array $done, float $deadline ): array {
-		$front   = (int) get_option( 'page_on_front' );
-		$skip    = array_flip(
+		$front = (int) get_option( 'page_on_front' );
+		$skip  = array_flip(
 			array_filter(
 				array_merge(
 					array( $front, (int) get_option( 'page_for_posts' ), (int) get_option( 'wp_page_for_privacy_policy' ) ),
@@ -131,6 +131,12 @@ final class DFSEO_Brain_Links {
 			if ( ! isset( $pages[ $pid ] ) || isset( $skip[ $pid ] ) || 1 !== $kw_uses[ $k ] || '1' === (string) ( $seo[ $pid ]['_dfseo_noindex'] ?? '' ) ) {
 				continue; // Two pages sharing a keyword: which one a link means is a guess.
 			}
+			// Half a sentence is no link (2.17.4): "board works" (from "How
+			// this board works") linked "the numbers on this board work
+			// everywhere", and "missing right" would link "missing right now".
+			if ( self::half_sentence( $k, (string) ( $pages[ $pid ]['title'] ?? '' ) ) ) {
+				continue;
+			}
 			$in     = (int) ( $graph[ $pid ][1] ?? 0 );
 			$hot    = $near[ $pid ] ?? null;
 			$pillar = $pillars[ $pid ] ?? null;
@@ -165,18 +171,55 @@ final class DFSEO_Brain_Links {
 			}
 		);
 		$targets = array_slice( $targets, 0, self::MAX_TARGETS, true );
+		// Every page's name as people write it in a sentence ("hand cuff
+		// pouch" from "Hand Cuff Pouch (Belt)"), and the names many titles
+		// start with ("acorn kids"): a brand, not a subject (2.18.0).
+		$names  = array();
+		$starts = array();
+		foreach ( $pages as $opid => $pg ) {
+			$name = self::page_name( (string) ( $pg['title'] ?? '' ) );
+			if ( '' !== $name ) {
+				$names[ (int) $opid ] = $name;
+				$w                    = explode( ' ', $name );
+				if ( count( $w ) >= 3 ) {
+					$starts[ $w[0] . ' ' . $w[1] ] = ( $starts[ $w[0] . ' ' . $w[1] ] ?? 0 ) + 1;
+				}
+			}
+		}
+		$brand = self::page_name( class_exists( 'DFSEO_AI_Lang' ) ? DFSEO_AI_Lang::without_legal_form( (string) get_bloginfo( 'name' ) ) : (string) get_bloginfo( 'name' ) );
 		foreach ( $targets as $pid => $t ) {
+			// The site's own name, or a brand most products start with: a link
+			// on every "Acorn Kids" to the shop says nothing (2.18.0). A page
+			// named just that is its main page ("Web Hosting", with "Web
+			// Hosting for Small Business" and four more), and a page whose
+			// title says it is about it ("Is Pepper Spray Legal in South
+			// Africa?", with five "Pepper Spray…" products) is its guide:
+			// links to them are what they need.
+			if ( $t['kw'] === $brand || ( ( $starts[ $t['kw'] ] ?? 0 ) >= 5 && ! in_array( $t['kw'], $names, true ) && ! self::in_title( $t['kw'], (string) ( $pages[ $pid ]['title'] ?? '' ) ) ) ) {
+				unset( $targets[ $pid ] );
+				continue;
+			}
 			$targets[ $pid ]['url']   = (string) get_permalink( $pid );
 			$targets[ $pid ]['title'] = html_entity_decode( wp_strip_all_tags( (string) $pages[ $pid ]['title'] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 			// A longer keyword of another page that holds this one ("web
-			// hosting" in "web hosting south africa") is that page's.
+			// hosting" in "web hosting south africa") is that page's, and so
+			// is another page's longer name ("hand cuff" in "Hand cuff pouch",
+			// when "Hand Cuff Pouch (Belt)" is a page) (2.18.0).
 			$avoid = array();
 			foreach ( $all_kw as $other => $ok ) {
 				if ( $other !== $pid && $ok !== $t['kw'] && false !== strpos( ' ' . $ok . ' ', ' ' . $t['kw'] . ' ' ) ) {
 					$avoid[] = $ok;
 				}
 			}
-			$targets[ $pid ]['avoid'] = array_slice( array_values( array_unique( $avoid ) ), 0, 20 );
+			foreach ( $names as $other => $name ) {
+				if ( $other !== $pid && $name !== $t['kw'] && strlen( $name ) > strlen( $t['kw'] ) && ( false !== strpos( ' ' . $name . ' ', ' ' . $t['kw'] . ' ' ) || false !== strpos( ' ' . $name . ' ', ' ' . $t['alt'] . ' ' ) ) ) {
+					$avoid[] = $name;
+				}
+			}
+			$targets[ $pid ]['avoid'] = array_slice( array_values( array_unique( $avoid ) ), 0, 30 );
+		}
+		if ( ! $targets ) {
+			return array();
 		}
 
 		// Pages to link from: the strongest first, so links pass the most.
@@ -333,6 +376,70 @@ final class DFSEO_Brain_Links {
 	}
 
 	/**
+	 * Is a keyword half a sentence, not the name of a thing (2.17.4)? It ends
+	 * on a small word, or on the start of a saying in the page's own title
+	 * ("missing right" out of "Someone is missing right now"), or its title
+	 * uses it as something doing something: "board works" in "How this
+	 * board works", "speed matters" in "Why speed matters for SEO". "Remote
+	 * work", "debt help", "subject matter" and "the public works department"
+	 * are things; so is a whole question ("how WordPress works").
+	 *
+	 * @since 2.17.4
+	 * @param string $k     Keyword, lower case.
+	 * @param string $title The page's own title, where the keyword was taken
+	 *                      from.
+	 * @return bool
+	 */
+	public static function half_sentence( string $k, string $title = '' ): bool {
+		$w = explode( ' ', trim( $k ) );
+		// No keyword is that long: never built into a pattern.
+		if ( ! class_exists( 'DFSEO_AI_Lang' ) || count( $w ) < 2 || strlen( $k ) > 200 ) {
+			return false;
+		}
+		// A name the title gives whole, before a colon or a dash: "Doctor
+		// Who" of "Doctor Who: The Essential Guide" (2.18.0).
+		if ( '' !== $title ) {
+			$tl = strtolower( trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( function_exists( 'mb_substr' ) ? mb_substr( $title, 0, 300 ) : substr( $title, 0, 300 ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) );
+			if ( preg_match( '/(?:^|[:|\x{2013}\x{2014}] ?|\s-\s)' . preg_quote( $k, '/' ) . '\s*(?:[:|(\x{2013}\x{2014}]|\s-\s|$)/u', $tl ) ) {
+				return false;
+			}
+		}
+		// Ending on a small word, unless people type it that way: "plumber
+		// near me", "load shedding today", "google sign in", "data top up",
+		// "what is pepper spray used for" (2.18.0).
+		$last = (string) end( $w );
+		$prev = (string) $w[ count( $w ) - 2 ];
+		$fine = in_array( $prev . ' ' . $last, array( 'near me', 'naby my' ), true )
+			|| in_array( $last, array( 'today', 'tonight', 'tomorrow', 'now', 'later', 'again' ), true )
+			|| DFSEO_AI_Lang::is_phrasal( $prev, $last )
+			|| ( count( $w ) > 2 && preg_match( '/^(?:what|how|why|where|which|who|whom|when|is|are|can|do|does|did|should|will)\b/', $k ) && in_array( $last, array( 'for', 'with', 'from', 'to', 'of', 'in', 'on', 'at', 'by', 'into' ), true ) && ! preg_match( '/\bto\s+\p{L}+\s+(?:for|with|from|to|of|in|on|at|by|into)$/u', $k ) );
+		if ( DFSEO_AI_Lang::is_closed( $last ) && ! $fine ) {
+			return true;
+		}
+		if ( '' === $title || in_array( $w[0], array( 'how', 'why', 'what', 'when', 'where', 'who', 'which' ), true ) ) {
+			return false;
+		}
+		// The words either side of it in the title; punctuation is a stop.
+		$raw = function_exists( 'mb_strtolower' ) ? mb_strtolower( html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 'UTF-8' ) : strtolower( $title );
+		if ( ! preg_match( '/(?:^|[^\p{L}\p{N}])(?:([\p{L}\x{2019}\']+)\s+)?' . str_replace( ' ', '[\s\-]+', preg_quote( $k, '/' ) ) . '(?![\p{L}\p{N}])\s*(\p{L}+)?/u', $raw, $tm ) ) {
+			return false;
+		}
+		$before = (string) ( $tm[1] ?? '' );
+		$after  = (string) ( $tm[2] ?? '' );
+		// The start of a saying: "missing right" + "now".
+		if ( '' !== $after && in_array( (string) end( $w ) . ' ' . $after, array( 'right now', 'right away', 'right here', 'right there', 'just now', 'so far', 'at least', 'at all', 'of course', 'for now', 'for good', 'out loud', 'all over', 'once more', 'any more', 'no longer', 'as well', 'ever since', 'even so', 'for sure', 'in time', 'on time' ), true ) ) {
+			return true;
+		}
+		// Something doing something: a verb that says it ("works", "helps",
+		// "matters", "happens"), after "this", "the", "your", "how" or "why",
+		// and nothing after it that would make it a name ("the public works
+		// department").
+		$doing = (bool) preg_match( '/^(?:works|helps|matters|happens|explained)$/', (string) end( $w ) );
+		$leads = in_array( $before, array( 'this', 'that', 'these', 'those', 'the', 'a', 'an', 'my', 'your', 'our', 'their', 'his', 'her', 'its', 'how', 'why', 'what', 'when', 'where' ), true );
+		return $doing && $leads && ( '' === $after || DFSEO_AI_Lang::is_closed( $after ) );
+	}
+
+	/**
 	 * The same phrase with its last word singular or plural.
 	 *
 	 * @param string $k Keyword.
@@ -455,6 +562,23 @@ final class DFSEO_Brain_Links {
 						continue 2;
 					}
 				}
+				// The last word doing, not naming (2.17.4): "the numbers on
+				// this board work everywhere", "the plugin works fine".
+				if ( self::verb_here( (string) $hit[0], substr( $text, $b, 40 ) ) ) {
+					continue;
+				}
+				// The start of a longer name (2.18.0): "Pieter Lourens" in
+				// "Pieter Lourens Ministry brings…", "DadsFam SEO" in "DadsFam
+				// SEO Pro".
+				if ( self::names_more( (string) $hit[0], substr( $text, $b, 40 ), substr( $text, max( 0, $a - 60 ), $a - max( 0, $a - 60 ) ) ) ) {
+					continue;
+				}
+				// A sentence many pages repeat word for word ("Additionally,
+				// we use quality essential oils in each bottle."): a link
+				// there is the same link on every page (2.18.0).
+				if ( self::in_furniture( $text, $a ) ) {
+					continue;
+				}
 				$len = strlen( $text );
 				$l   = max( 0, $a - 40 );
 				if ( $l > 0 ) {
@@ -487,6 +611,323 @@ final class DFSEO_Brain_Links {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * What is wrong with a link the Brain made, by today's checks, or ''
+	 * (2.18.0, for the Brain's review of its own work): the start of a longer
+	 * name ("Hand cuff" in "Hand cuff pouch" linked to "Hand Cuffs"), a
+	 * sentence many pages repeat, or the site's own name.
+	 *
+	 * @since 2.18.0
+	 * @param array $e Journal entry of the link.
+	 * @return string longer_name|boilerplate|brand|''
+	 */
+	public static function link_flaw( array $e ): string {
+		if ( ! preg_match( '#<a\s+href="([^"]*)">(.*?)</a>((?:[^<]){0,60})#su', (string) $e['after'], $m ) ) {
+			return '';
+		}
+		$anchor = html_entity_decode( wp_strip_all_tags( $m[2] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		// The words after it on the same line: a new paragraph starts afresh.
+		// Only another page's whole name says the link cut a name in two: a
+		// capital alone is how much of the web writes ("Buy Hand Cuffs Online",
+		// "Gate Motors & Remotes"), so the link finder avoids it, and the
+		// review never takes a link back for it (2.18.0).
+		$after         = (string) preg_replace( '/[\r\n].*$/s', '', (string) $m[3] );
+		static $names  = null;
+		static $starts = array();
+		if ( null === $names ) {
+			global $wpdb;
+			$names = array();
+			$types = class_exists( 'DFSEO_Brain' ) ? DFSEO_Brain::post_types() : array( 'post', 'page' );
+			if ( $types ) {
+				$in = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- one read of page names per review; $in is only %s placeholders, prepared here.
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($in) LIMIT 5000", $types ) );
+				foreach ( (array) $rows as $r ) {
+					$n = self::page_name( (string) $r->post_title );
+					if ( '' !== $n ) {
+						$names[ (int) $r->ID ] = $n;
+						$w                     = explode( ' ', $n );
+						if ( count( $w ) >= 3 ) {
+							$starts[ $w[0] . ' ' . $w[1] ] = ( $starts[ $w[0] . ' ' . $w[1] ] ?? 0 ) + 1;
+						}
+					}
+				}
+			}
+		}
+		$a    = implode( ' ', DFSEO_Brain_Text::words( DFSEO_Analysis::normalise_text( $anchor ) ) );
+		$to   = (int) ( $e['to'] ?? 0 );
+		$next = DFSEO_Brain_Text::words( DFSEO_Analysis::normalise_text( (string) preg_replace( '/^[^\p{L}\p{N}]*/u', '', html_entity_decode( $after, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) );
+		// The words after the link run on into another page's whole name
+		// ("Hand cuff" + "pouch" = "Hand Cuff Pouch"), as the link finder
+		// avoids it. Not the start of one: "web hosting for your shop" with a
+		// page "Web Hosting for Small Business".
+		if ( '' !== $a && $next && preg_match( '/^(?:[ \t]|\x{00A0})+[\p{L}\p{N}]/u', html_entity_decode( $after, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) {
+			$most = min( 5, count( $next ) );
+			for ( $k = 1; $k <= $most; $k++ ) {
+				// One of a list the link names all of: "music lessons for adults
+				// and children", with a page "Music Lessons for Adults".
+				if ( in_array( (string) ( $next[ $k ] ?? '' ), array( 'and', 'or', '&' ), true ) && in_array( (string) $next[0], array( 'for', 'with', 'in', 'of', 'to', 'from', 'at', 'on', 'by' ), true ) ) {
+					continue;
+				}
+				$longer = $a . ' ' . implode( ' ', array_slice( $next, 0, $k ) );
+				foreach ( $names as $id => $name ) {
+					if ( $id !== $to && $name === $longer ) {
+						return 'longer_name';
+					}
+				}
+			}
+		}
+		// The site's own name, written as a name, on a link to one of its
+		// products (sure: "Every Gate Pro battery" to one battery); to another
+		// page, offered, as that page may be about the business ("Meet
+		// Debra", "Ons Geskiedenis"). Never to a page of that very name
+		// ("Bellville Plumbers" to "Bellville Plumbers"), the front page or
+		// the page about the business ("Our Story"), and never the words of a
+		// name that only says what the business does ("we fix gate motors"
+		// for "Gate Motors") (2.18.0).
+		$brand = self::page_name( class_exists( 'DFSEO_AI_Lang' ) ? DFSEO_AI_Lang::without_legal_form( (string) get_bloginfo( 'name' ) ) : (string) get_bloginfo( 'name' ) );
+		$title = (string) get_the_title( $to );
+		// The page about the business: where its name, or its brand's, may go:
+		// one that says so, or has the business's name in it.
+		$about = (int) get_option( 'page_on_front' ) === $to || preg_match( '/\b(?:about|our\s+story|who\s+we\s+are|who\s+are\s+we|our\s+team|the\s+team|meet\s+(?!and\b|greet\b)\p{L}+|our\s+history|company\s+profile|mission|vision|welcome|over\s+ons|oor\s+ons|ons\s+storie|ons\s+geskiedenis|wie\s+ons\s+is)\b/i', $title . ' ' . str_replace( '-', ' ', (string) get_post_field( 'post_name', $to ) ) )
+			|| ( '' !== $brand && false !== strpos( ' ' . self::page_name( $title ) . ' ', ' ' . $brand . ' ' ) );
+		if ( '' !== $a && $a === $brand ) {
+			if ( self::as_name( $anchor ) && self::page_name( $title ) !== $a && ! $about ) {
+				return in_array( (string) get_post_type( $to ), array( 'product', 'download', 'product_variation' ), true ) ? 'brand' : 'own_name';
+			}
+		} elseif ( '' !== $a && ! $about && ( $starts[ $a ] ?? 0 ) >= 5 && ! in_array( $a, $names, true ) && self::as_name( $anchor ) && self::brand_link( $a, $title, in_array( (string) get_post_type( $to ), array( 'product', 'download', 'product_variation' ), true ) ) && ! self::kind_of_thing( $a, array( (int) ( $e['object'] ?? 0 ), $to ) ) ) {
+			// A brand many titles start with ("Acorn Kids"), written as a
+			// name, on a link to one of its own products ("Every Acorn Kids
+			// product" to "Acorn Kids Bubble Bath Grape") or to a page about
+			// something else: likely, offered. Never a kind of thing, which
+			// the pages also write in small letters ("Need Gate Motor
+			// Repairs?" with "we repair gate motors"), nor a link to a page
+			// about it ("Is Acorn Kids Safe for Babies?") (2.18.0).
+			return 'line_name';
+		}
+		// A sentence many pages have word for word.
+		$content = (string) get_post_field( 'post_content', (int) ( $e['object'] ?? 0 ), 'raw' );
+		$at      = '' !== $content ? strpos( $content, (string) $e['after'] ) : false;
+		if ( false !== $at ) {
+			$from  = max( 0, $at - 300 );
+			$chunk = wp_strip_all_tags( substr( $content, $from, $at - $from ) . (string) $e['before'] . substr( $content, $at + strlen( (string) $e['after'] ), 300 ) );
+			$pos   = strlen( wp_strip_all_tags( substr( $content, $from, $at - $from ) ) ) + (int) strpos( (string) $e['before'], (string) preg_replace( '/^\s+/u', '', $anchor ) );
+			if ( self::in_furniture( $chunk, $pos ) ) {
+				return 'boilerplate';
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Are the words written as a name (2.18.0): every word with a capital
+	 * ("Acorn Kids", "RAY TAC")?
+	 *
+	 * @since 2.18.0
+	 * @param string $words Words as written.
+	 * @return bool
+	 */
+	private static function as_name( string $words ): bool {
+		$w = preg_split( '/\s+/u', trim( $words ), -1, PREG_SPLIT_NO_EMPTY );
+		if ( ! $w ) {
+			return false;
+		}
+		foreach ( $w as $x ) {
+			if ( preg_match( '/^\p{L}/u', $x ) && ! preg_match( '/^\p{Lu}/u', $x ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Is a link with a brand's name on it one that says nothing (2.18.0): to
+	 * one of the brand's own products (its name starts with the brand), or
+	 * to a page that neither names the brand nor shares a word with it? A
+	 * page about it ("Is Acorn Kids Safe?"), a page of its own ("Sunday
+	 * School Lessons" for "Sunday School") or one about the kind of thing it
+	 * names ("Self-Defence Sprays" for "Pepper Spray") is where such a link
+	 * should go.
+	 *
+	 * @since 2.18.0
+	 * @param string $brand   The brand, as page_name() writes it.
+	 * @param string $title   The linked page's title.
+	 * @param bool   $product The linked page is a product.
+	 * @return bool
+	 */
+	private static function brand_link( string $brand, string $title, bool $product = true ): bool {
+		if ( 0 === strpos( self::page_name( $title ) . ' ', $brand . ' ' ) ) {
+			return $product;
+		}
+		if ( self::in_title( $brand, $title ) ) {
+			return false;
+		}
+		$stem  = class_exists( 'DFSEO_AI_Lang' ) ? array( 'DFSEO_AI_Lang', 'stem' ) : 'strval';
+		$stems = array();
+		foreach ( DFSEO_Brain_Text::words( DFSEO_Analysis::normalise_text( html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) as $t ) {
+			$stems[ (string) call_user_func( $stem, $t ) ] = true;
+		}
+		foreach ( explode( ' ', $brand ) as $b ) {
+			if ( isset( $stems[ (string) call_user_func( $stem, $b ) ] ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Are words a kind of thing rather than a name (2.18.0): written in small
+	 * letters on the page the link is on or the page it goes to ("we repair
+	 * gate motors", "a gate motor battery")? A brand ("Acorn Kids") always
+	 * has its capitals.
+	 *
+	 * @since 2.18.0
+	 * @param string $words Words, as page_name() writes them.
+	 * @param int[]  $posts Pages to look on.
+	 * @return bool
+	 */
+	private static function kind_of_thing( string $words, array $posts ): bool {
+		$w = explode( ' ', $words );
+		if ( ! $w ) {
+			return false;
+		}
+		$last = array_pop( $w );
+		$re   = '/(?<![\p{L}\p{N}])' . implode(
+			'',
+			array_map(
+				static function ( $x ) {
+					return preg_quote( $x, '/' ) . '[ \t\x{00A0}-]+';
+				},
+				$w
+			)
+		) . preg_quote( (string) $last, '/' ) . '(?:s|es)?(?![\p{L}\p{N}])/u';
+		foreach ( array_unique( array_filter( $posts ) ) as $id ) {
+			$text = wp_strip_all_tags( (string) get_post_field( 'post_content', (int) $id, 'raw' ) . ' ' . (string) get_post_field( 'post_excerpt', (int) $id, 'raw' ) );
+			if ( preg_match( $re, function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 50000 ) : substr( $text, 0, 50000 ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Does a page's title say these words, in this order (2.18.0)? "pepper
+	 * spray" in "Is Pepper Spray Legal in South Africa?".
+	 *
+	 * @since 2.18.0
+	 * @param string $words Words, as page_name() writes them.
+	 * @param string $title Title.
+	 * @return bool
+	 */
+	private static function in_title( string $words, string $title ): bool {
+		$t = implode( ' ', DFSEO_Brain_Text::words( DFSEO_Analysis::normalise_text( html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) );
+		return '' !== $words && false !== strpos( ' ' . $t . ' ', ' ' . $words . ' ' );
+	}
+
+	/**
+	 * A page's name the way a sentence would say it (2.18.0): lower case,
+	 * without what is in brackets or after a dash or colon. "hand cuff
+	 * pouch" from "Hand Cuff Pouch (Belt)". '' for a name of one word or of
+	 * more than six.
+	 *
+	 * @since 2.18.0
+	 * @param string $title Title.
+	 * @return string
+	 */
+	public static function page_name( string $title ): string {
+		$t = html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		// One space between words first: a long run of spaces makes the
+		// patterns below slow.
+		$t = (string) preg_replace( '/\s+/u', ' ', function_exists( 'mb_substr' ) ? mb_substr( $t, 0, 300 ) : substr( $t, 0, 300 ) );
+		$t = (string) preg_replace( '/\s*[(\[][^)\]]*[)\]]/u', ' ', $t );
+		$t = (string) preg_split( '/\s+[\x{2013}\x{2014}|-]\s+|\s*:\s+|\s*\|\s*/u', $t )[0];
+		$w = DFSEO_Brain_Text::words( DFSEO_Analysis::normalise_text( $t ) );
+		return count( $w ) >= 2 && count( $w ) <= 6 ? implode( ' ', $w ) : '';
+	}
+
+	/**
+	 * Are the words matched the start of a longer name (2.18.0): written as a
+	 * name, with the next word a name too ("Pieter Lourens" + "Ministry",
+	 * "DadsFam SEO" + "Pro")?
+	 *
+	 * Not when the capital says nothing: a small word ("And", "Of", "Is"),
+	 * an acronym ("Hand Cuffs SAPS approved"), or a heading where every word
+	 * has one ("Shop Our Range Of Gate Motors Today").
+	 *
+	 * @since 2.18.0
+	 * @param string $hit    The words matched.
+	 * @param string $after  The text right after them.
+	 * @param string $before The text right before them.
+	 * @return bool
+	 */
+	private static function names_more( string $hit, string $after, string $before = '' ): bool {
+		$words = preg_split( '/(?:\s|&nbsp;|&#160;|\x{00A0})+/u', trim( $hit ), -1, PREG_SPLIT_NO_EMPTY );
+		foreach ( (array) $words as $w ) {
+			if ( ! preg_match( '/^\p{Lu}/u', (string) $w ) ) {
+				return false;
+			}
+		}
+		// The same line only: a new paragraph is no longer name (2.18.0).
+		if ( ! preg_match( '/^(?:[ \t]|&nbsp;|&#160;|\x{00A0})+(?:&amp;[ \t]+|&[ \t]+)?(\p{Lu}[\p{L}\p{N}]*)/u', $after, $m ) || 1 === strlen( $m[1] ) ) {
+			return false;
+		}
+		if ( preg_match( '/^\p{Lu}{2,5}$/u', $m[1] ) || ( class_exists( 'DFSEO_AI_Lang' ) && DFSEO_AI_Lang::is_closed( strtolower( $m[1] ) ) ) ) {
+			return false;
+		}
+		$before = html_entity_decode( str_replace( array( '&nbsp;', '&#160;' ), ' ', $before ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		return ! preg_match( '/(?:^|[\s\x{00A0}])(?:\p{Lu}[\p{L}\p{N}\'\x{2019}-]*[\s\x{00A0}]+){2,}$/u', $before );
+	}
+
+	/**
+	 * Is a spot in a sentence that three or more pages have word for word
+	 * (DadsFam AI's furniture, 2.18.0)?
+	 *
+	 * @since 2.18.0
+	 * @param string $text Text the spot is in.
+	 * @param int    $at   Where the spot starts.
+	 * @return bool
+	 */
+	private static function in_furniture( string $text, int $at ): bool {
+		static $furniture = null;
+		if ( null === $furniture ) {
+			$furniture = class_exists( 'DFSEO_AI_Engine' ) ? (array) get_option( DFSEO_AI_Engine::FURNITURE, array() ) : array();
+		}
+		if ( ! $furniture || ! class_exists( 'DFSEO_AI_Writer' ) ) {
+			return false;
+		}
+		$start = 0;
+		if ( preg_match_all( '/[.!?](?=\s)/u', substr( $text, 0, $at ), $m, PREG_OFFSET_CAPTURE ) ) {
+			$last  = end( $m[0] );
+			$start = (int) $last[1] + 1;
+		}
+		$end = preg_match( '/[.!?](?=\s|$)/u', $text, $e, PREG_OFFSET_CAPTURE, $at ) ? (int) $e[0][1] + 1 : strlen( $text );
+		$key = DFSEO_AI_Writer::furniture_key( html_entity_decode( trim( substr( $text, $start, $end - $start ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		return '' !== $key && ( (int) ( $furniture[ $key ] ?? 0 ) ) >= 3;
+	}
+
+	/**
+	 * Is the last word of a match a verb here, followed by a word that says
+	 * how or where it does it ("board work everywhere", "site works fine")
+	 * (2.17.4)?
+	 *
+	 * @since 2.17.4
+	 * @param string $hit   The words matched.
+	 * @param string $after The text right after them.
+	 * @return bool
+	 */
+	private static function verb_here( string $hit, string $after ): bool {
+		if ( ! class_exists( 'DFSEO_AI_Lang' ) || ! preg_match( '/^(?:\s|&nbsp;|&#160;|\x{00A0})+([\p{L}]+)/u', $after, $nw ) ) {
+			return false;
+		}
+		$words = preg_split( '/[^\p{L}\p{N}]+/u', strtolower( trim( $hit ) ), -1, PREG_SPLIT_NO_EMPTY );
+		$form  = DFSEO_AI_Lang::verb_form( (string) end( $words ) );
+		$next  = function_exists( 'mb_strtolower' ) ? mb_strtolower( $nw[1], 'UTF-8' ) : strtolower( $nw[1] );
+		// Only a verb as it is said of something doing it ("work", "works"),
+		// never "shipping" or "washed", and only before a word that says how
+		// well or where it does it: "the car wash again" is a car wash.
+		return in_array( $form[1], array( 'base', 's' ), true ) && in_array( $next, array( 'everywhere', 'anywhere', 'fine', 'perfectly', 'properly', 'correctly', 'flawlessly', 'seamlessly', 'reliably', 'smoothly' ), true );
 	}
 
 	/**

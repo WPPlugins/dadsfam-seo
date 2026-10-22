@@ -131,6 +131,52 @@ final class DFSEO_Core {
 			}
 		}
 
+		// 2.17.4: what 2.17.2 and 2.17.3 offered that the Brain no longer
+		// offers ("dadsfam forum forum", "part 2", titles that lose the
+		// page's own words, links on half a sentence, redirects for scanner
+		// probes, keywords made of your name) is taken off the list until the
+		// Brain thinks again, soon, so Autopilot never applies one in
+		// between. Alt text, schema and noindex suggestions stay: nothing
+		// about them changed.
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.17.4', '<' ) && class_exists( 'DFSEO_Brain' ) ) {
+			$queue = array_values(
+				array_filter(
+					DFSEO_Brain::queue(),
+					static function ( $p ) {
+						return in_array( (string) ( $p['type'] ?? '' ), array( 'alt', 'schema', 'noindex' ), true );
+					}
+				)
+			);
+			update_option( DFSEO_Brain::OPT_QUEUE, $queue, false );
+			if ( ! wp_next_scheduled( DFSEO_Brain::CRON, array( 'soon' ) ) ) {
+				wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, DFSEO_Brain::CRON, array( 'soon' ) );
+			}
+		}
+
+		// 2.18.0: descriptions, keywords, titles and links are written with
+		// stricter checks, so what was offered before is taken off the list
+		// until the Brain thinks again, soon, and Autopilot starts its trust
+		// in those fixes afresh (lessons about the old way no longer apply).
+		// The Brain then reviews its own earlier changes on that run.
+		if ( '' !== (string) $stored && version_compare( (string) $stored, '2.18.0', '<' ) && class_exists( 'DFSEO_Brain' ) ) {
+			$queue = array_values(
+				array_filter(
+					DFSEO_Brain::queue(),
+					static function ( $p ) {
+						return ! in_array( (string) ( $p['type'] ?? '' ), array( 'keyword', 'description', 'title', 'interlink' ), true ) || '' !== (string) ( $p['source'] ?? '' );
+					}
+				)
+			);
+			update_option( DFSEO_Brain::OPT_QUEUE, $queue, false );
+			DFSEO_Brain::reset_trust( array( 'keyword', 'description', 'interlink' ) );
+			if ( class_exists( 'DFSEO_Content' ) ) {
+				DFSEO_Content::forget_app_pages();
+			}
+			if ( ! wp_next_scheduled( DFSEO_Brain::CRON, array( 'soon' ) ) ) {
+				wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, DFSEO_Brain::CRON, array( 'soon' ) );
+			}
+		}
+
 		update_option( 'dfseo_version', DFSEO_VERSION );
 	}
 
@@ -298,6 +344,8 @@ final class DFSEO_Core {
 		require_once DFSEO_PATH . 'includes/class-dfseo-brain-demand.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-brain-links.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-brain-report.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-brain-review.php';
+		require_once DFSEO_PATH . 'includes/class-dfseo-brain-health.php';
 		// DadsFam AI (2.17.0): runs on this server, learns from this site.
 		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-lang.php';
 		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-mind.php';
@@ -451,8 +499,7 @@ final class DFSEO_Core {
 		wp_clear_scheduled_hook( 'dfseo_daily_cron' );
 		// The Brain's own events too: they come back on the next activation.
 		if ( class_exists( 'DFSEO_Brain' ) ) {
-			wp_clear_scheduled_hook( DFSEO_Brain::CRON );
-			wp_clear_scheduled_hook( DFSEO_Brain::CRON, array( 'soon' ) );
+			wp_unschedule_hook( DFSEO_Brain::CRON ); // Every one of them, whatever it was for.
 		}
 		if ( class_exists( 'DFSEO_Brain_Report' ) ) {
 			wp_clear_scheduled_hook( DFSEO_Brain_Report::CRON );
@@ -460,6 +507,9 @@ final class DFSEO_Core {
 		// Same reason: rebuilt on the next load, once this plugin's rules are
 		// no longer being added, so its addresses stop routing anywhere.
 		delete_option( 'rewrite_rules' );
+		// Cached pages carry this plugin's titles, descriptions and schema
+		// (and, with Pro, its visit script): they go too (2.18.0).
+		DFSEO_Content::purge_page_caches();
 	}
 
 	// ─── Helpers ────────────────────────────────────────────────────────────

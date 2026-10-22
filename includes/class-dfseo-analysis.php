@@ -1672,10 +1672,18 @@ class DFSEO_Analysis {
 	public static function plain_text( string $html ): string {
 		$html = (string) preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', ' ', $html );
 		$html = (string) preg_replace( '@<br\s*/?>@i', "\n", $html );
-		$html = (string) preg_replace( '@</?(?:' . self::BLOCK_TAGS . ')\b[^>]*>@i', "\n\n", $html );
-		$html = str_replace( array( '<', '>' ), array( ' <', '> ' ), $html );
-		$text = wp_strip_all_tags( $html );
-		$text = (string) preg_replace( '/[ \\t]+/u', ' ', $text );
+		// A word a page builder split with inline tags ("a<span>ll</span>
+		// a<span>ges</span>", "<b>R</b>500") stays one word, the way the
+		// browser shows it (2.18.0): it read "for a ll a ges" before. Only
+		// closing tags then opening ones between a letter and a small letter or
+		// digit: an empty icon ("<i class='icon'></i>") still keeps two words
+		// apart.
+		$inline = 'a|abbr|b|bdi|bdo|big|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|nobr|q|s|samp|small|span|strike|strong|sub|sup|time|tt|u|var|wbr';
+		$html   = (string) preg_replace( '@(?<=[\p{L}\p{N}])(?:(?:</(?:' . $inline . ')\s*>)+(?:<(?:' . $inline . ')\b[^>]*>)*|(?:<(?:' . $inline . ')\b[^>]*>)+)(?=[\p{Ll}\p{N}])@iu', '', $html );
+		$html   = (string) preg_replace( '@</?(?:' . self::BLOCK_TAGS . ')\b[^>]*>@i', "\n\n", $html );
+		$html   = str_replace( array( '<', '>' ), array( ' <', '> ' ), $html );
+		$text   = wp_strip_all_tags( $html );
+		$text   = (string) preg_replace( '/[ \\t]+/u', ' ', $text );
 		// A link or bold word just before a full stop or comma left a space
 		// in front of it ("as <a>DadsFam SEO</a>." read "as DadsFam SEO .")
 		// (2.17.1). A dot that starts a word (".deb") keeps its space.

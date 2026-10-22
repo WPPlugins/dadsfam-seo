@@ -720,6 +720,10 @@ final class DFSEO_Content {
 	 * @return void
 	 */
 	public static function purge_page_caches(): void {
+		// DadsFam Cache (2.18.0: it does not listen for the hook below).
+		if ( class_exists( 'DadsFam_Cache_Manager' ) && method_exists( 'DadsFam_Cache_Manager', 'purge_all' ) ) {
+			DadsFam_Cache_Manager::purge_all();
+		}
 		if ( function_exists( 'rocket_clean_domain' ) ) {
 			rocket_clean_domain();
 		}
@@ -734,6 +738,30 @@ final class DFSEO_Content {
 		}
 		if ( has_action( 'litespeed_purge_all' ) ) {
 			do_action( 'litespeed_purge_all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own public purge hook.
+		}
+		// 2.18.0: WP Fastest Cache, Cache Enabler, WP-Optimize, Hummingbird,
+		// Breeze, Nginx Helper and WP Engine, each through its own public way.
+		if ( function_exists( 'wpfc_clear_all_cache' ) ) {
+			wpfc_clear_all_cache();
+		}
+		if ( class_exists( 'WPO_Page_Cache' ) && method_exists( 'WPO_Page_Cache', 'instance' ) ) {
+			$wpo = WPO_Page_Cache::instance();
+			if ( is_object( $wpo ) && method_exists( $wpo, 'purge' ) ) {
+				$wpo->purge();
+			}
+		}
+		if ( class_exists( 'WpeCommon' ) ) {
+			if ( method_exists( 'WpeCommon', 'purge_memcached' ) ) {
+				WpeCommon::purge_memcached();
+			}
+			if ( method_exists( 'WpeCommon', 'purge_varnish_cache' ) ) {
+				WpeCommon::purge_varnish_cache();
+			}
+		}
+		foreach ( array( 'cache_enabler_clear_complete_cache', 'wphb_clear_page_cache', 'breeze_clear_all_cache', 'rt_nginx_helper_purge_all' ) as $hook ) {
+			if ( has_action( $hook ) ) {
+				do_action( $hook ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- each cache plugin's own public purge hook.
+			}
 		}
 
 		/**

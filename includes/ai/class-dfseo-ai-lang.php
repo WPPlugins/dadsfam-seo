@@ -892,6 +892,53 @@ final class DFSEO_AI_Lang {
 	}
 
 	/**
+	 * Is a text written in Afrikaans or Dutch (2.18.0): their own small words
+	 * ("die", "en", "nie", "jy") common in it, and far more than English
+	 * ones? A product page of bullet points has few small words of any
+	 * language, so it is neither. Words English has too ("van", "word",
+	 * "die", "op") count only alongside at least three that only Afrikaans
+	 * or Dutch has: "Delivery van, panel van, van hire in Bellville" is
+	 * English; "is" and "in" are both, and count for neither.
+	 *
+	 * @since 2.18.0
+	 * @param string $text Text.
+	 * @return bool
+	 */
+	public static function is_afrikaans( string $text ): bool {
+		static $memo = array();
+		static $own  = null;
+		static $both = null;
+		static $eng  = null;
+		$key         = md5( $text );
+		if ( isset( $memo[ $key ] ) ) {
+			return $memo[ $key ];
+		}
+		if ( null === $own ) {
+			$own  = array_flip( array( 'het', 'nie', 'jy', 'jou', 'julle', 'ek', 'dit', 'om', 'te', 'wat', 'vir', 'kan', 'sal', 'ook', 'moet', 'waar', 'wanneer', 'hoekom', 'ons', 'hulle', 'sy', 'hy', 'uit', 'aan', 'oor', 'maar', 'meer', 'baie', 'elke', 'daar', 'hier', 'nou', 'nog', 'een', 'sonder', 'saam', 'tussen', 'asseblief', 'ik', 'niet', 'zijn', 'voor', 'dat', 'hun', 'wordt', 'ze', 'ook' ) );
+			$both = array_flip( array( 'die', 'en', 'van', 'met', 'op', 'hoe', 'na', 'n', 'dan', 'je', 'er', 'word', 'de' ) );
+			$eng  = array_flip( array( 'the', 'and', 'of', 'to', 'a', 'you', 'that', 'it', 'for', 'with', 'are', 'this', 'your', 'from', 'by', 'or', 'we', 'our' ) );
+		}
+		if ( count( $memo ) > 60 ) {
+			$memo = array();
+		}
+		$words = array_slice( self::words( $text ), 0, 800 );
+		if ( count( $words ) < 12 ) {
+			$memo[ $key ] = false;
+			return false;
+		}
+		$sure = 0;
+		$hit  = 0;
+		$en   = 0;
+		foreach ( $words as $w ) {
+			$sure += isset( $own[ $w ] ) ? 1 : 0;
+			$hit  += isset( $own[ $w ] ) || isset( $both[ $w ] ) ? 1 : 0;
+			$en   += isset( $eng[ $w ] ) ? 1 : 0;
+		}
+		$memo[ $key ] = $sure >= 3 && $hit / count( $words ) >= 0.12 && $hit > 2 * $en;
+		return $memo[ $key ];
+	}
+
+	/**
 	 * Is it a question?
 	 *
 	 * @param string $s Text.
@@ -1321,7 +1368,7 @@ final class DFSEO_AI_Lang {
 		// Only the context's real sentences: a title or a heading written In
 		// Title Case says nothing about which words are names.
 		static $prose = array();
-		$ck = md5( $context );
+		$ck           = md5( $context );
 		if ( ! isset( $prose[ $ck ] ) ) {
 			if ( count( $prose ) > 30 ) {
 				$prose = array();
@@ -1850,6 +1897,76 @@ final class DFSEO_AI_Lang {
 	 */
 	public static function is_closed( string $w ): bool {
 		return isset( self::lexicon( 'CLOSED' )[ strtolower( $w ) ] );
+	}
+
+	/**
+	 * Is it a describing word ("simple", "easy", "free") (2.17.4)?
+	 *
+	 * @since 2.17.4
+	 * @param string $w Word.
+	 * @return bool
+	 */
+	public static function is_describing( string $w ): bool {
+		return isset( self::lexicon( 'ADJ' )[ strtolower( $w ) ] );
+	}
+
+	/**
+	 * Is it a function word of Afrikaans or Dutch ("die", "van", "nie")?
+	 *
+	 * @since 2.18.0
+	 * @param string $w Word.
+	 * @return bool
+	 */
+	public static function is_other_small_word( string $w ): bool {
+		return isset( self::lexicon( 'CLOSED_OTHER' )[ strtolower( trim( $w, "'\u{2019}" ) ) ] );
+	}
+
+	/**
+	 * A verb and its particle, as people search them (2.18.0): "sign in",
+	 * "top up", "drop off", "kids dress up".
+	 *
+	 * @since 2.18.0
+	 * @param string $verb     The word before.
+	 * @param string $particle The last word.
+	 * @return bool
+	 */
+	public static function is_phrasal( string $verb, string $particle ): bool {
+		if ( ! in_array( $particle, array( 'in', 'on', 'up', 'out', 'off', 'down', 'over', 'away', 'back', 'around', 'through' ), true ) ) {
+			return false;
+		}
+		$verb = strtolower( $verb );
+		$form = self::verb_form( $verb );
+		// "In" and "on" are mostly where and when: only after the verbs people
+		// search with them ("sign in", "check in", "add on", "dine in", "ride
+		// on", "roll on", "trade in", "press on"), and never after a noun
+		// ("coffee shops in", "best deals on", "where to stay in").
+		if ( in_array( $particle, array( 'in', 'on' ), true ) ) {
+			$base = '' !== $form[0] ? $form[0] : $verb;
+			return 's' !== $form[1] && in_array( $base, array( 'sign', 'log', 'check', 'plug', 'drop', 'fill', 'cash', 'opt', 'tune', 'phase', 'settle', 'move', 'break', 'give', 'hand', 'dive', 'chip', 'kick', 'pitch', 'zero', 'sleep', 'lock', 'tuck', 'turn', 'switch', 'carry', 'hold', 'try', 'take', 'catch', 'hang', 'pass', 'put', 'click', 'tap', 'snap', 'clip', 'bolt', 'slip', 'pull', 'jump', 'hop', 'keep', 'go', 'get', 'add', 'work', 'count', 'rely', 'build', 'focus', 'dine', 'walk', 'drive', 'pop', 'top', 'log', 'ride', 'roll', 'trade', 'stick', 'press', 'screw', 'glue', 'iron', 'sew', 'pin', 'zip', 'lace', 'tie', 'slide', 'cut', 'buy', 'stand', 'sit', 'lie', 'phone', 'call', 'pay' ), true );
+		}
+		return '' !== $form[0] || in_array( $verb, array( 'top', 'dress', 'tune', 'plug', 'warm', 'pop', 'opt', 'dish', 'kick', 'cool', 'hang', 'line', 'sold', 'wind', 'chill', 'freshen', 'touch', 'rub', 'clock', 'cash', 'max', 'log', 'sign' ), true );
+	}
+
+	/**
+	 * A business's name as people write it, without its legal form (2.18.0):
+	 * "Botha Electrical (Pty) Ltd" is "Botha Electrical". Only where two
+	 * words or more are left: "Botha (Pty) Ltd" stays as it is.
+	 *
+	 * @since 2.18.0
+	 * @param string $name Name.
+	 * @return string
+	 */
+	public static function without_legal_form( string $name ): string {
+		$name = trim( html_entity_decode( $name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		$cut  = $name;
+		for ( $i = 0; $i < 3; $i++ ) {
+			$less = trim( (string) preg_replace( '/[\s,]+(?:\(\s*pty\.?\s*\)\s*(?:ltd|limited)?|pty\.?\s*(?:ltd|limited)|ltd|limited|inc|llc|npc|plc|gmbh|\(\s*rf\s*\))\.?$/iu', '', $cut ) );
+			if ( $less === $cut ) {
+				break;
+			}
+			$cut = $less;
+		}
+		return $cut !== $name && count( (array) preg_split( '/[^\p{L}\p{N}]+/u', $cut, -1, PREG_SPLIT_NO_EMPTY ) ) >= 2 ? $cut : $name;
 	}
 
 	/**
@@ -2577,12 +2694,56 @@ final class DFSEO_AI_Lang {
 			$verbs = array_flip( array( 'is', 'are', 'was', 'were', 'be', 'been', 'has', 'have', 'had', 'do', 'does', 'did', 'can', 'could', 'will', 'would', 'should', 'may', 'might', 'must', 'get', 'gets', 'make', 'makes', 'keep', 'keeps', 'give', 'gives', 'take', 'takes', 'send', 'sends', 'run', 'runs', 'use', 'uses', 'need', 'needs', 'help', 'helps', 'let', 'lets', 'add', 'adds', 'set', 'sets', 'put', 'puts', 'stop', 'stops', 'start', 'starts', 'show', 'shows', 'protect', 'protects', 'save', 'saves', 'offer', 'offers', 'include', 'includes', 'back', 'backs', 'build', 'builds', 'design', 'designs', 'host', 'hosts', 'sell', 'sells', 'buy', 'pay', 'pays', 'learn', 'find', 'finds', 'see', 'go', 'goes', 'come', 'comes', 'look', 'looks', 'know', 'want', 'try', 'call', 'ask', 'answer', 'work', 'works', 'move', 'moves', 'check', 'choose', 'install', 'create', 'creates', 'lose', 'loses', 'means', 'mean', 'say', 'says', 'tell', 'tells', 'stay', 'stays', 'load', 'loads', 'cost', 'costs' ) );
 		}
 		foreach ( self::words( $sentence ) as $w ) {
-			if ( isset( $verbs[ $w ] ) || ( strlen( $w ) > 4 && preg_match( '/(?:ed|ing)$/', $w ) ) || preg_match( "/'(?:s|re|ve|ll|d)$/", $w ) ) {
+			if ( isset( $verbs[ $w ] ) || isset( self::SIMPLE_PAST[ $w ] ) || ( strlen( $w ) > 4 && preg_match( '/(?:ed|ing)$/', $w ) ) || preg_match( "/'(?:s|re|ve|ll|d)$/", $w ) ) {
 				return true;
 			}
 		}
 		return false;
 	}
+
+	/**
+	 * Irregular past forms that are only ever a verb doing something ("came",
+	 * "went", "said"), not a describing word ("lost", "built", "made") (2.17.4):
+	 * "WordPress 7.1.2 came out on 22 September." is a sentence.
+	 */
+	const SIMPLE_PAST = array(
+		'went'       => 1,
+		'came'       => 1,
+		'became'     => 1,
+		'began'      => 1,
+		'took'       => 1,
+		'gave'       => 1,
+		'wrote'      => 1,
+		'drove'      => 1,
+		'knew'       => 1,
+		'grew'       => 1,
+		'threw'      => 1,
+		'fell'       => 1,
+		'flew'       => 1,
+		'rode'       => 1,
+		'ate'        => 1,
+		'wore'       => 1,
+		'froze'      => 1,
+		'shook'      => 1,
+		'chose'      => 1,
+		'forgot'     => 1,
+		'ran'        => 1,
+		'said'       => 1,
+		'told'       => 1,
+		'stood'      => 1,
+		'spent'      => 1,
+		'heard'      => 1,
+		'meant'      => 1,
+		'brought'    => 1,
+		'bought'     => 1,
+		'caught'     => 1,
+		'taught'     => 1,
+		'slept'      => 1,
+		'dealt'      => 1,
+		'won'        => 1,
+		'understood' => 1,
+		'got'        => 1,
+	);
 
 	/**
 	 * Could a sentence stop here, before a comma or a dash, and still say

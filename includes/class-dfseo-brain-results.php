@@ -169,12 +169,52 @@ final class DFSEO_Brain_Results {
 		if ( ! is_array( $s ) || empty( $s['id'] ) ) {
 			return array();
 		}
+		$unit  = 'visits' === ( $s['unit'] ?? '' ) ? 'visits' : 'clicks';
+		$since = (int) ( $s['since'] ?? 0 );
 		return array(
-			'id'     => sanitize_key( (string) $s['id'] ),
-			'label'  => sanitize_text_field( (string) ( $s['label'] ?? $s['id'] ) ),
-			'unit'   => 'visits' === ( $s['unit'] ?? '' ) ? 'visits' : 'clicks',
-			'strong' => ! empty( $s['strong'] ),
+			'id'          => sanitize_key( (string) $s['id'] ),
+			'label'       => sanitize_text_field( (string) ( $s['label'] ?? $s['id'] ) ),
+			'unit'        => $unit,
+			'strong'      => ! empty( $s['strong'] ),
+			// Visits counted as pages are built miss every page a cache serves
+			// (2.18.0): on the fleet the counts fell by 80% when DadsFam Cache
+			// went on. Such numbers are no measure of anything, so nothing is
+			// judged from them until the source counts cached visits too, for
+			// long enough to compare eight weeks with eight weeks.
+			'cache_proof' => ! empty( $s['cache_proof'] ),
+			'since'       => $since,
+			'blind'       => 'visits' === $unit && self::page_cache_on() && ( empty( $s['cache_proof'] ) || $since <= 0 || $since > time() - 58 * DAY_IN_SECONDS ),
+			// Whether the source counts cached visits: 'on', 'off' (it tried
+			// and could not), or '' (it does not say, or there is no cache).
+			'beacon'      => sanitize_key( (string) ( $s['beacon'] ?? '' ) ),
 		);
+	}
+
+	/**
+	 * Does a page cache answer visitors before WordPress runs (2.18.0)?
+	 *
+	 * @since 2.18.0
+	 * @return bool
+	 */
+	public static function page_cache_on(): bool {
+		$on = ( defined( 'WP_CACHE' ) && WP_CACHE && file_exists( WP_CONTENT_DIR . '/advanced-cache.php' ) )
+			|| class_exists( 'DadsFam_Cache_Manager' )
+			|| defined( 'LSCWP_V' )
+			|| class_exists( 'WpFastestCache' )
+			|| defined( 'NGINX_HELPER_BASEPATH' )
+			|| defined( 'KINSTAMU_VERSION' )
+			|| function_exists( 'is_wpe' )
+			|| class_exists( 'SiteGround_Optimizer\Supercacher\Supercacher' );
+		/**
+		 * Whether a page cache answers visitors before WordPress runs (a
+		 * server or CDN cache the plugin cannot see, say). DadsFam SEO Pro
+		 * asks the same question.
+		 *
+		 * @since 2.18.0
+		 *
+		 * @param bool $on Whether one was found.
+		 */
+		return (bool) apply_filters( 'dfseo_page_cache_on', $on );
 	}
 
 	/**
@@ -394,10 +434,12 @@ final class DFSEO_Brain_Results {
 		if ( (int) $data['next'] > $now ) {
 			return $out;
 		}
-		if ( ! $src ) {
-			// Nothing to measure with: look again tomorrow.
+		if ( ! $src || ! empty( $src['blind'] ) ) {
+			// Nothing to measure with, or visit counts a page cache hides
+			// (2.18.0): look again tomorrow. Changes keep waiting.
 			$data['next'] = $now + DAY_IN_SECONDS;
 			self::save( $data );
+			$out['blind'] = ! empty( $src['blind'] );
 			return $out;
 		}
 

@@ -209,7 +209,19 @@ final class DFSEO_Brain_Report {
 			);
 		}
 		$alerts = array();
-		foreach ( (array) ( DFSEO_Brain::state()['alerts'] ?? array() ) as $a ) {
+		// A run that died part-way (2.18.0) comes first. Not the "scheduled
+		// tasks are late" note: a weekly email that arrives was sent by them.
+		$health = array();
+		if ( class_exists( 'DFSEO_Brain_Health' ) ) {
+			// Only while it is news: three good runs since, and it is not
+			// repeated week after week while a page sits out.
+			foreach ( DFSEO_Brain_Health::alerts( true ) as $a ) {
+				if ( 'cron_late' !== (string) ( $a['id'] ?? '' ) ) {
+					$health[] = $a;
+				}
+			}
+		}
+		foreach ( array_merge( $health, (array) ( DFSEO_Brain::state()['alerts'] ?? array() ) ) as $a ) {
 			if ( in_array( (string) ( $a['level'] ?? '' ), array( 'critical', 'warning' ), true ) && count( $alerts ) < 4 ) {
 				$alerts[] = array(
 					'level' => (string) $a['level'],
@@ -225,6 +237,20 @@ final class DFSEO_Brain_Report {
 			$decay = DFSEO_Brain_Demand::decay( 3 );
 			$act   = DFSEO_Brain_Demand::ai_activity();
 			$ai    = (int) ( $act['sent'] ?? 0 );
+		}
+		// What the Brain took back of its own earlier work (2.18.0).
+		$taken = array();
+		if ( class_exists( 'DFSEO_Brain_Review' ) ) {
+			foreach ( (array) DFSEO_Brain_Review::summary()['recent'] as $r ) {
+				if ( (int) $r['time'] >= $since ) {
+					$taken[] = array(
+						'type'  => $labels[ (string) $r['type'] ] ?? (string) $r['type'],
+						'label' => (string) $r['label'],
+						'value' => (string) $r['value'],
+						'why'   => (string) $r['why'],
+					);
+				}
+			}
 		}
 		$avg   = self::average_score();
 		$prev  = self::settings()['avg'];
@@ -254,6 +280,8 @@ final class DFSEO_Brain_Report {
 			'waiting' => count( $queue ),
 			'wait'    => $wait,
 			'alerts'  => $alerts,
+			'taken'   => $taken,
+			'taken_n' => class_exists( 'DFSEO_Brain_Review' ) ? DFSEO_Brain_Review::taken_since( $since ) : count( $taken ),
 			'opps'    => $opps,
 			'decay'   => $decay,
 			'ai'      => $ai,
@@ -376,6 +404,18 @@ final class DFSEO_Brain_Report {
 				$items[] = '<span style="color:#5b6483;">' . $h( sprintf( _n( 'and %d more', 'and %d more', (int) $d['total'] - count( $d['recent'] ), 'dadsfam-seo' ), (int) $d['total'] - count( $d['recent'] ) ) ) . '</span>';
 			}
 			$body .= $row( $h2( __( 'What I changed', 'dadsfam-seo' ) ) . $ul( $items ) );
+		}
+		if ( ! empty( $d['taken'] ) ) {
+			$items = array();
+			foreach ( array_slice( (array) $d['taken'], 0, 3 ) as $t ) {
+				$items[] = '<strong>' . $h( $t['type'] ) . '</strong> · ' . $h( $t['label'] ) . '<br><span style="color:#5b6483;">&ldquo;' . $h( $t['value'] ) . '&rdquo; ' . $h( $t['why'] ) . '</span>';
+			}
+			$more = max( count( (array) $d['taken'] ), (int) ( $d['taken_n'] ?? 0 ) ) - min( 3, count( (array) $d['taken'] ) );
+			if ( $more > 0 ) {
+				/* translators: %d: how many more there are. */
+				$items[] = '<span style="color:#5b6483;">' . $h( sprintf( _n( 'and %d more', 'and %d more', $more, 'dadsfam-seo' ), $more ) ) . '</span>';
+			}
+			$body .= $row( $h2( __( 'I checked my own earlier work', 'dadsfam-seo' ) ) . '<p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#1d2440;">' . $h( __( 'I read everything I wrote by myself again with my checks of today, and took back what they would not write now:', 'dadsfam-seo' ) ) . '</p>' . $ul( $items ) );
 		}
 		if ( $d['judged'] ) {
 			$items = array();

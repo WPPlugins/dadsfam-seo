@@ -17,6 +17,70 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.18.0 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.18.0</span>
+            <span class="dfseo-cl-date">20 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--new">SEO Brain</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">New</span>
+                <ul>
+                    <li><strong>The SEO Brain checks its own work.</strong> Everything Autopilot wrote is read again with the Brain&rsquo;s checks of today. Autopilot takes back by itself only what cannot be read two ways: sample text WordPress, a theme or a page builder put there (WordPress&rsquo;s own &ldquo;Sample Page&rdquo; was the description on five sites), words a page builder split (&ldquo;for a ll a ges&rdquo;), a keyword that stops half-way (&ldquo;acorn kids surf&rsquo;s&rdquo;), a link on the start of a longer name (&ldquo;Hand cuff&rdquo; in &ldquo;Hand cuff pouch&rdquo;), a redirect to a page that is gone. Every judgment call it offers back with the reason, for you to decide: a line that says it is a test or will be replaced, a keyword that starts or ends on a small word (&ldquo;a level tutors&rdquo; may be just what people search), the writer talking (&ldquo;Quick one for anyone&hellip;&rdquo;), a client&rsquo;s praise, a sentence that leans on the one before it, your name on a link to one of your pages. Keep what it wrote on a page that reads like a test, put back what it took back from it, or say so on the SEO Brain screen, and the page counts as a real one. The page is thought about again at once, and a value taken back is never offered again. One click puts a value back, even after Autopilot has filled the field again; once you have put back two for one reason, the Brain asks before taking back anything for it again. Keywords from real searches are never taken back for their words, and your own work is never touched, not even what you save while a run is going. A redirect is judged by the page it was made for and where it sends people now, looked at again later in case that page is unpublished, kept when a new page takes the same address, made again when the page is published again, and never made and taken back in a loop. The weekly email lists what was taken back.</li>
+                    <li><strong>It learns from your edits.</strong> When you rewrite a keyword, title or description it wrote, that kind of fix earns a little less trust, and it learns how you write: the length you like your descriptions, and what you add or take out (a question, your name in the title). A change you leave as it was for two weeks counts in its favour, and offers you turn down three times for one reason stop coming.</li>
+                    <li><strong>It heals itself.</strong> On one site the Brain had stopped for nine days without anyone knowing. Now a run that dies part-way is recorded with the step, the page and the error. A PHP error on one page or fix: the run carries on with the others at once, and leaves that page or fix out for a week once the error comes up there three runs in a row, so a plugin that fails now and then never empties the site; the same error on most of the pages a part tries for the first time is that code at fault, not your pages, so that part of the run sits out a day and the screen names the plugin&rsquo;s file. One error on many pages is one note, written once or twice a run. A change saved just before another plugin&rsquo;s error is in the list of changes all the same, so it can be undone. A part of the run that keeps failing sits out a day too, and a reading pass that met errors on most pages never replaces what the Brain learned. Running short of memory or time is about the whole run, not the page it happened on: the Brain stops itself before memory runs out, and when the host&rsquo;s limit is reached anyway its runs are smaller for a week, stop in time and still reach every page. When the host kills a run without a word, every page is noted for a week, so a page that hangs is named exactly and left out; two pages that hang are told from the host&rsquo;s time limit, and a slow run from a dead one. Each run&rsquo;s note is also its lock, so two runs never overlap or wipe out each other&rsquo;s record. The SEO Brain screen says what happened and what was left out, in plain words, with a button to try everything again, and says when runs keep stopping early to stay inside PHP&rsquo;s memory limit. When WordPress&rsquo;s scheduled tasks stop running, it says so, and opening wp-admin starts a short Brain run from your browser after your page has loaded.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">Improved</span>
+                <ul>
+                    <li><strong>Descriptions.</strong> Never the writer talking about the post, a client&rsquo;s praise, a content note, a sentence that starts with &ldquo;They&hellip;&rdquo; or &ldquo;It is also&hellip;&rdquo;, one said twice, sample text, or one that starts with a command (&ldquo;makepkg -si&hellip;&rdquo;). A page that says what it offers (&ldquo;Our team will check your gate motor&hellip;&rdquo;, &ldquo;Booking is highly recommended.&rdquo;) is never mistaken for any of these. Words a page builder&rsquo;s markup split are joined again, and spaces it left before a full stop are taken out. A sentence that starts with &ldquo;It&rdquo; right after one that names what the page is about, or a product&rsquo;s &ldquo;It&rsquo;s a lightweight insect bite gel&hellip;&rdquo;, is offered with the name (&ldquo;Microsoft Edge is not in the official repos&hellip;&rdquo;), for you to check; never &ldquo;It&rsquo;s a myth that&hellip;&rdquo;, &ldquo;It&rsquo;s 2026&hellip;&rdquo; or &ldquo;It&rsquo;s Friday&hellip;&rdquo;.</li>
+                    <li><strong>Keywords and links.</strong> No keyword that stops half-way, none that starts or ends on a small word unless the page shows it is a name or a thing (&ldquo;OR Tambo&rdquo;, &ldquo;A Level tutors&rdquo;, &ldquo;On Tap Plumbing&rdquo;, &ldquo;in-ear headphones&rdquo;, &ldquo;kids ride on&rdquo;), and none that names a product line without what the product is, while what people really type stays: &ldquo;plumber near me&rdquo;, &ldquo;loodgieter naby my&rdquo;, &ldquo;first aid kit&rdquo; (also on a product page that is only a list of specs), &ldquo;being a dad&rdquo;, &ldquo;a la carte menu&rdquo;, &ldquo;what is pepper spray used for&rdquo;, &ldquo;gifts for her&rdquo;. What a product is comes from its name without sizes, colours, flavours or model numbers (&ldquo;Kids Recorder &ndash; Yamaha YRS-24B&rdquo; is a recorder). One word is never sure enough for Autopilot. No link on the start of another page&rsquo;s longer name, on your own name or a brand most of your products start with, or in a sentence many pages repeat word for word; a page named just that (&ldquo;Web Hosting&rdquo;) or a guide whose title is about it (&ldquo;Is Pepper Spray Legal&hellip;&rdquo;) gets its links, and Title Case copy (&ldquo;Buy Hand Cuffs Online&rdquo;) keeps them.</li>
+                    <li><strong>Placeholder text</strong> also covers WordPress&rsquo;s own sample page and first post, WooCommerce&rsquo;s sample products, a page that only says &ldquo;coming soon&rdquo;, and a page that says it is only a test. A page about testing, news that something &ldquo;will be replaced&rdquo;, one that says &ldquo;coming soon&rdquo; about something new, a product whose short description says what it is, or a page with products, a form, a quiz, a video, events or links to other pages on it, is not placeholder.</li>
+                    <li><strong>Taglines.</strong> One in capitals with bars (&ldquo;WEB DESIGN | SEO | HOSTING&rdquo;) is written as words in the homepage title and llms.txt summary: &ldquo;Web design, SEO and hosting&rdquo;. Names, places and brands keep their capitals (&ldquo;Best pizza in Cape Town&rdquo;, &ldquo;iPhone &amp; Samsung repairs&rdquo;), and your site&rsquo;s name is not said twice.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>No &ldquo;hidden from Google&rdquo; warning for log-in, sign-up, members&rsquo; portal, &ldquo;coming soon&rdquo; or thank-you pages.</strong> Keeping those out of Google is right, and one client&rsquo;s weekly email warned about &ldquo;Create Your Login&rdquo;. A page that sells or explains log-ins (&ldquo;Login Security&rdquo;) still gets the warning. WooCommerce products are no longer called orphans: the shop links them.</li>
+                    <li><strong>A page cache made every page look like it was losing traffic.</strong> Visits counted as pages are built miss every visit a page cache answers. The SEO Brain now judges nothing by such counts, and with DadsFam SEO Pro 1.13.0, which counts cached visits too, starts again once eight weeks of complete counts are in.</li>
+                    <li><strong>Pages taken down since.</strong> Autopilot never applies a fix to a page that was deleted or unpublished since the Brain looked at it, and a developer&rsquo;s own writer (the dfseo_brain_ai_text filter) gets the same checks as the Brain&rsquo;s.</li>
+                    <li><strong>A fresh start on update.</strong> Suggestions made the old way are taken off the list, and the trust in keywords, descriptions and links starts afresh.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── v2.17.4 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.17.4</span>
+            <span class="dfseo-cl-date">10 October 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">SEO Brain</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Your name, said once.</strong> A site called &ldquo;DadsFam Forum&rdquo; was offered the keyword &ldquo;dadsfam forum forum&rdquo; and the homepage title &ldquo;DadsFam Forum Forum | DadsFam Forum&rdquo;. Your own name is also never a topic in your llms.txt summary (&ldquo;about dial sa&rdquo;).</li>
+                    <li><strong>No title that says less than yours.</strong> &ldquo;In South Africa&rdquo; is only added where the keyword is what the title leads with and the title names no place already, and the rest of the title stays where there is room (&ldquo;Plumber in Cape Town &ndash; 24/7 Call-Outs&rdquo;): never &ldquo;SA News Roundup in South Africa&rdquo;, never &ldquo;Missing Person in South Africa&rdquo; for a whole headline, and never after a business name. A cut never leaves half a thought (&ldquo;Local government contacts &mdash; add yours&rdquo;) or drops the focus keyword, a roundup keeps its date, and a how-to keeps its own &ldquo;(3 commands)&rdquo;.</li>
+                    <li><strong>Keywords, links and descriptions.</strong> No focus keyword made of a series label (&ldquo;part 2&rdquo;), no link on half a sentence (&ldquo;the numbers on this board work everywhere&rdquo;), and no description that leans on what came before it (&ldquo;Government ZA put it out again&hellip;&rdquo;) or stops before it says anything. Openings such as &ldquo;There is no 24-hour waiting period&hellip;&rdquo; and &ldquo;WordPress 7.1.2 came out on 22 September.&rdquo; now count.</li>
+                    <li><strong>Redirects.</strong> Scanner probes such as /.git/HEAD, /.env, /.well-known/&hellip; and /admin/&hellip; are no longer offered a redirect, and when two pages fit a dead address equally (&ldquo;/security&rdquo;), numbers no longer pick one unless the address has them too. On a big site, matching a long list of dead addresses now stops before PHP&rsquo;s time limit.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--new">New</span>
+                <ul>
+                    <li><strong>Placeholder text spotted.</strong> A page that still shows &ldquo;Lorem ipsum&rdquo; or a theme&rsquo;s &ldquo;dummy text&rdquo; is left alone, and the SEO Brain screen names it. A page about lorem ipsum, or a tool that makes it, is not one.</li>
+                    <li><strong>A fresh list on update.</strong> The suggestions made the old way are taken off the list, and the SEO Brain thinks again within minutes.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.17.3 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

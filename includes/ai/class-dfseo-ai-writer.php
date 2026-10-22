@@ -880,6 +880,12 @@ final class DFSEO_AI_Writer {
 			// what the page is taken out.
 			if ( DFSEO_AI_Lang::px( $name ) > DFSEO_AI_Lang::TITLE_PX - 60 ) {
 				foreach ( self::shorter_titles( $name ) as $short ) {
+					// Never a cut that loses the focus keyword the title says
+					// ("Free job opportunities" out of "Free job opportunities
+					// for youth — …") (2.17.4).
+					if ( '' !== $kw && DFSEO_AI_Lang::uses( $name, $kw ) && ! DFSEO_AI_Lang::uses( $short, $kw ) ) {
+						continue;
+					}
 					$add( $short, 'short', __( 'The page\'s own title, cut to what fits: the words that say what it is stay.', 'dadsfam-seo' ), 0.02 );
 				}
 			}
@@ -917,13 +923,15 @@ final class DFSEO_AI_Writer {
 			$sells = in_array( $c['kind'], array( 'page', 'product' ), true ) && ( self::has_intent( $c, 'buy' ) || self::has_intent( $c, 'local' ) || DFSEO_AI_Lang::answers( 'cost', $c['text'] ) );
 			$here  = false;
 			foreach ( self::places( $c ) as $pl ) {
-				$here = $here || false !== stripos( $kw, $pl );
+				$here = $here || false !== stripos( $kw, $pl ) || self::says_place( $kw, $pl );
 			}
 			if ( $sells && ! $here ) {
 				foreach ( array( $c['place']['city'], $c['place']['country'] ) as $where ) {
-					if ( '' !== $where && 0 !== strpos( $where, 'the ' ) && false !== stripos( $c['text'], $where ) ) {
-						/* translators: 1: a keyword or topic, 2: a city or country. */
-						$add( sprintf( __( '%1$s in %2$s', 'dadsfam-seo' ), $k, $where ), 'local', __( 'Adds the place people search with: the page itself mentions it.', 'dadsfam-seo' ), 0.07 );
+					if ( '' !== $where && 0 !== strpos( $where, 'the ' ) && false !== stripos( $c['text'], $where ) && self::place_fits( $kw, $where, $name ) ) {
+						$local = self::local_title( $k, $kw, $where, $name, $c['text'] );
+						if ( '' !== $local ) {
+							$add( $local, 'local', __( 'Adds the place people search with: the page itself mentions it.', 'dadsfam-seo' ), 0.07 );
+						}
 						break;
 					}
 				}
@@ -965,7 +973,9 @@ final class DFSEO_AI_Writer {
 			if ( $steps >= 3 && $steps <= 12 ) {
 				/* translators: 1: "How to …", 2: number of steps. */
 				$add( sprintf( __( '%1$s in %2$d Steps', 'dadsfam-seo' ), $how, $steps ), 'steps', __( 'Says how many steps the page walks through: people click a clear promise.', 'dadsfam-seo' ), 0.08 );
-			} else {
+			} elseif ( ! preg_match( '/[(\[][^)\]]*[)\]]/u', $name ) ) {
+				// Never in place of the page's own promise: "(3 commands)",
+				// "(read me first)" (2.17.4).
 				/* translators: %s: "How to …". */
 				$add( sprintf( __( '%s (Step-by-Step)', 'dadsfam-seo' ), $how ), 'howto', __( 'A "how to" title that promises the whole walk-through.', 'dadsfam-seo' ), 0.06 );
 			}
@@ -1052,6 +1062,229 @@ final class DFSEO_AI_Writer {
 			}
 		);
 		return array_slice( $out, 0, max( 1, $n ) );
+	}
+
+	/**
+	 * Does a phrase name a place in any of the ways people write it ("SA",
+	 * "ZA", "South African" for South Africa) (2.17.4)?
+	 *
+	 * @since 2.17.4
+	 * @param string $phrase Phrase.
+	 * @param string $place  Place, lower case ("south africa").
+	 * @return bool
+	 */
+	private static function says_place( string $phrase, string $place ): bool {
+		$other = array(
+			'south africa' => array( 'sa', 'za', 'rsa', 'south african', 'mzansi' ),
+			'namibia'      => array( 'namibian' ),
+			'botswana'     => array( 'botswanan' ),
+			'zimbabwe'     => array( 'zim', 'zimbabwean' ),
+			'kenya'        => array( 'kenyan' ),
+			'nigeria'      => array( 'nigerian' ),
+			'ireland'      => array( 'irish' ),
+			'australia'    => array( 'aus', 'australian' ),
+			'new zealand'  => array( 'nz', 'new zealander' ),
+			'canada'       => array( 'canadian' ),
+		);
+		$place = strtolower( trim( (string) preg_replace( '/^the\s+/i', '', $place ) ) );
+		foreach ( array_merge( array( $place ), $other[ $place ] ?? array() ) as $name ) {
+			if ( '' !== $name && preg_match( '/(?<![\p{L}\p{N}])' . str_replace( ' ', '\s+', preg_quote( $name, '/' ) ) . '(?![\p{L}\p{N}])/iu', $phrase ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * May a title be the keyword with the place after it ("Municipality Call
+	 * Centre Numbers in South Africa") (2.17.4)? Only when the keyword is the
+	 * name the title leads with, so nothing the title says is lost ("Missing
+	 * Person in South Africa" was offered for "No, You Do NOT Wait 24 Hours
+	 * - The Missing Person Myth…", "Centres and Opportunities in South
+	 * Africa" for "Resource Centre: Youth Centres and Opportunities"); never
+	 * when the title says the place already, unless word for word ("How to
+	 * Complain About Government in South Africa" out of "How to complain
+	 * about government in South Africa when it fails you"); and never for a
+	 * company's name ("Brink Solutions in South Africa"): people search a
+	 * name alone.
+	 *
+	 * @since 2.17.4
+	 * @param string $kw    Focus keyword.
+	 * @param string $where City or country.
+	 * @param string $name  The page's own title.
+	 * @return bool
+	 */
+	private static function place_fits( string $kw, string $where, string $name ): bool {
+		$kw = DFSEO_Analysis::normalise_text( $kw );
+		if ( '' === $kw ) {
+			return false;
+		}
+		// The place by its own name: "SA Youth" in a title is a programme.
+		if ( self::names_place( $name, $where ) ) {
+			return false !== strpos( ' ' . DFSEO_Analysis::normalise_text( $name ) . ' ', ' ' . $kw . ' in ' . DFSEO_Analysis::normalise_text( $where ) . ' ' );
+		}
+		$lead = DFSEO_Analysis::normalise_text( self::title_parts( $name )[0] );
+		// The keyword, or the keyword and a word that adds nothing ("Pest
+		// Control Services" for "pest control").
+		$rest = trim( 0 === strpos( $lead . ' ', $kw . ' ' ) ? (string) substr( $lead, strlen( $kw ) ) : $lead );
+		if ( $lead !== $kw && ! preg_match( '/^(?:services?|company|companies|specialists?|experts?|professionals?|contractors?|providers?)$/', $rest ) ) {
+			return false;
+		}
+		// A company's name ("Brink Solutions", "Acme Holdings"): people search
+		// it without the place.
+		return ! preg_match( '/\s(?:solutions|holdings|group|pty|ltd|inc|llc|cc|studios?|agency|consulting|consultants|enterprises|industries|labs|technologies|trading|ventures|partners|associates|corporation|corp)$/', $kw );
+	}
+
+	/**
+	 * The page's title with the place people search with (2.17.4). The place
+	 * goes right after the name the title leads with, and everything after
+	 * that stays ("Plumber in Cape Town – 24/7 Call-Outs", "Plumber in Cape
+	 * Town, Open Nights and Weekends"), or after a list of services
+	 * ("Plumber, Electrician and Handyman in Cape Town"). Only a
+	 * title too wide for Google anyway loses the rest ("Municipality Call
+	 * Centre Numbers in South Africa"). '' for a title that names another
+	 * place ("Emergency Plumber – Johannesburg & Pretoria", "Plumber
+	 * Johannesburg") or this one already, and for a question.
+	 *
+	 * @since 2.17.4
+	 * @param string $k     Focus keyword, cased for a title.
+	 * @param string $kw    Focus keyword, lower case.
+	 * @param string $where City or country.
+	 * @param string $name  The page's own title.
+	 * @param string $text  The page's text.
+	 * @return string
+	 */
+	private static function local_title( string $k, string $kw, string $where, string $name, string $text ): string {
+		$in = static function ( string $what ) use ( $where ): string {
+			/* translators: 1: a keyword or topic, 2: a city or country. */
+			return sprintf( __( '%1$s in %2$s', 'dadsfam-seo' ), $what, $where );
+		};
+		// The title says "keyword in place" word for word: those words.
+		if ( self::names_place( $name, $where ) ) {
+			return $in( $k );
+		}
+		list( $lead, $tail ) = self::title_parts( $name );
+		if ( self::other_place( $kw, $tail, $text, $where ) ) {
+			return '';
+		}
+		$lead = DFSEO_Analysis::normalise_text( $lead ) === $kw ? $k : $lead;
+		$sep  = preg_match( '/^\s*(\S)/u', $tail, $sm ) ? $sm[1] : '';
+		if ( '' === $sep ) {
+			return $in( $lead );
+		}
+		if ( '?' === $sep || '!' === $sep ) {
+			return '';
+		}
+		$full = '';
+		if ( ! self::says_place( $tail, $where ) ) {
+			$first = (string) ( DFSEO_AI_Lang::words( $tail )[0] ?? '' );
+			$vf    = DFSEO_AI_Lang::verb_form( $first );
+			// After a comma, what it is like ("Open Nights and Weekends",
+			// "Licensed and Insured", "24/7") is said about the business; more
+			// of what it does ("Electrician and Handyman") is not.
+			$aside = '' === $first || preg_match( '/^\d|(?:able|ible|ful|ous|less)$/', $first ) || 'past' === $vf[1] || DFSEO_AI_Lang::is_describing( $first ) || DFSEO_AI_Lang::is_adverb( $first );
+			if ( ',' !== $sep || $aside ) {
+				$full = $in( $lead ) . $tail;
+			} elseif ( preg_match( '/\s(?:and|&)\s/u', $tail ) && ! preg_match( '/[:|(\[?!]|\s[\x{2013}\x{2014}-]\s/u', $tail ) ) {
+				// A list of what the business does: the place after all of it.
+				$full = $in( $lead . $tail );
+			}
+		}
+		if ( '' !== $full && DFSEO_AI_Lang::px( $full ) <= DFSEO_AI_Lang::TITLE_PX ) {
+			return $full;
+		}
+		// No room for the rest, or it says the place already: only where the
+		// title is cut anyway.
+		return DFSEO_AI_Lang::px( $name ) > DFSEO_AI_Lang::TITLE_PX - 60 ? $in( $lead ) : '';
+	}
+
+	/**
+	 * Does the page name another place where a title would put this one
+	 * (2.17.4)? The end of the keyword ("plumber johannesburg"), or a rest of
+	 * the title made only of names ("Johannesburg & Pretoria"), that the page
+	 * says as a place ("in Johannesburg"). Never a product or a language:
+	 * "set up in WordPress" says nothing about the first word of the keyword
+	 * for WordPress Hosting, and "Built in WordPress" is no list of names.
+	 *
+	 * @since 2.17.4
+	 * @param string $kw    Focus keyword, lower case.
+	 * @param string $tail  What the title says after the name it leads with.
+	 * @param string $text  The page's text.
+	 * @param string $where The place a title would add.
+	 * @return bool
+	 */
+	private static function other_place( string $kw, string $tail, string $text, string $where ): bool {
+		$own  = array_flip( DFSEO_AI_Lang::words( $where ) );
+		$said = static function ( string $phrase ) use ( $text ): bool {
+			// Never a month, a day or a language ("in March", "in Afrikaans"),
+			// nor the start of a longer name ("in Google Ads").
+			if ( preg_match( '/^(?:january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|afrikaans|english|(?:isi)?zulu|(?:isi)?xhosa|(?:se)?sotho|sepedi|(?:se)?tswana|(?:xi)?tsonga|(?:tshi)?venda|(?:isi)?ndebele|(?:si)?swati|french|german|spanish|portuguese|italian|dutch|mandarin|chinese|japanese|arabic|hindi|swahili)$/i', $phrase ) || ! preg_match_all( '/(?<![\p{L}\p{N}])(?:in|across|throughout|around|near|outside)\s+(' . str_replace( ' ', '\s+', preg_quote( $phrase, '/' ) ) . ')(?![\p{L}\p{N}])(?-i:(?!\s+\p{Lu}))/iu', $text, $m ) ) {
+				return false;
+			}
+			foreach ( $m[1] as $form ) {
+				if ( preg_match( '/^\p{Lu}/u', $form ) ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		// The end of the keyword: "plumber johannesburg", "web design port
+		// elizabeth".
+		$w = DFSEO_AI_Lang::words( $kw );
+		foreach ( array( 1, 2 ) as $len ) {
+			$end = array_slice( $w, -$len );
+			if ( count( $w ) > $len && ! array_intersect_key( array_flip( $end ), $own ) && $said( implode( ' ', $end ) ) ) {
+				return true;
+			}
+		}
+		// A rest of the title made only of names, one of them a place here.
+		$names = array();
+		foreach ( preg_split( '/[^\p{L}]+/u', $tail, -1, PREG_SPLIT_NO_EMPTY ) as $t ) {
+			$low = strtolower( (string) $t );
+			if ( in_array( $low, array( 'and', 'or', 'the', 'of' ), true ) ) {
+				continue;
+			}
+			if ( isset( $own[ $low ] ) || ! DFSEO_AI_Lang::is_name( (string) $t, $text ) ) {
+				return false;
+			}
+			$names[] = (string) $t;
+		}
+		foreach ( $names as $t ) {
+			if ( $said( $t ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Does a text name a place by its own name ("South Africa", not "SA")
+	 * (2.17.4)?
+	 *
+	 * @since 2.17.4
+	 * @param string $text  Text.
+	 * @param string $where City or country.
+	 * @return bool
+	 */
+	private static function names_place( string $text, string $where ): bool {
+		return '' !== $where && (bool) preg_match( '/(?<![\p{L}\p{N}])' . str_replace( ' ', '\s+', preg_quote( $where, '/' ) ) . '(?![\p{L}\p{N}])/iu', $text );
+	}
+
+	/**
+	 * A title split into the name it leads with and the rest, separator and
+	 * all: "Plumber – 24/7 Call-Outs" is "Plumber" and " – 24/7 Call-Outs"
+	 * (2.17.4).
+	 *
+	 * @since 2.17.4
+	 * @param string $name The page's own title.
+	 * @return string[] Lead, then the rest ('' when there is none).
+	 */
+	private static function title_parts( string $name ): array {
+		$name = DFSEO_AI_Lang::normal( $name );
+		if ( ! preg_match( '/\s*(?::|\||\(|\[|\?|!|,|\s[\x{2013}\x{2014}-]\s)/u', $name, $m, PREG_OFFSET_CAPTURE ) ) {
+			return array( $name, '' );
+		}
+		return array( trim( substr( $name, 0, $m[0][1] ) ), rtrim( substr( $name, $m[0][1] ) ) );
 	}
 
 	/**
@@ -1414,11 +1647,20 @@ final class DFSEO_AI_Writer {
 		$core    = trim( (string) preg_replace( '/^(\p{L}+ing(?:\s+(?:up|out|in|on|off))?)(?:\s*,\s*\p{L}+ing(?:\s+(?:up|out|in|on|off))?)*,?\s+(?:and|&)\s+\p{L}+ing(?:\s+(?:up|out|in|on|off))?\s+/iu', '$1 ', $core ) );
 		$no_year = trim( (string) preg_replace( '/\s*(?:\(|\b(?:in|for)\s+)?(?:19|20)\d{2}\)?$/', '', $core ) );
 		$no_for  = trim( (string) preg_replace( '/\s+for\s+[^:]+$/iu', '', $no_year ) );
+		// Never a cut inside the words after a dash: "Local government
+		// contacts — add yours" says less than "Local government contacts"
+		// (2.17.4).
+		if ( $no_for !== $no_year && preg_match( '/\s[\x{2013}\x{2014}-]\s/u', $no_for ) ) {
+			$no_for = '';
+		}
 		// The name before the colon, on its own ("Sonnet 5.5 for WordPress"),
 		// when what follows cannot be cut and still say something (2.17.1).
-		$head    = preg_match( '/^(.{12,}?)\s*:\s+\S/u', $no_year, $hm ) && str_word_count( $hm[1] ) >= 3 ? trim( $hm[1] ) : '';
+		$head = preg_match( '/^(.{12,}?)\s*:\s+\S/u', $no_year, $hm ) && str_word_count( $hm[1] ) >= 3 ? trim( $hm[1] ) : '';
+		// A short tail after the last comma that only says how ("SA DOMAINZ
+		// - Domains and Hosting South Africa, done properly") (2.17.4).
+		$no_tail = preg_match( '/^(.{12,}?),\s*(\p{Ll}[^,\d]{1,29})$/u', $no_year, $tm ) && str_word_count( $tm[2] ) <= 3 && ! preg_match( '/\b(?:and|or|not|no|only|except|but)\b/iu', $tm[2] ) && self::says_how( $tm[2] ) ? trim( $tm[1] ) : '';
 		$out     = array();
-		foreach ( array( $no_year, $no_for, $head ) as $c ) {
+		foreach ( array( $no_year, $no_for, $head, $no_tail ) as $c ) {
 			// A subtitle cut to one or two words ("…: What Changes") says less
 			// than none at all.
 			if ( preg_match( '/:\s*([^:]+)$/u', $c, $sm ) && str_word_count( $sm[1] ) <= 2 ) {
@@ -1429,6 +1671,24 @@ final class DFSEO_AI_Writer {
 			}
 		}
 		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Does a short tail only say how or when ("done properly", "update today",
+	 * "province by province"), not one more thing ("gas fitting", "Green
+	 * Point") (2.17.4)?
+	 *
+	 * @since 2.17.4
+	 * @param string $tail Words after the last comma.
+	 * @return bool
+	 */
+	private static function says_how( string $tail ): bool {
+		$w = DFSEO_AI_Lang::words( $tail );
+		if ( ! $w ) {
+			return false;
+		}
+		$vf = DFSEO_AI_Lang::verb_form( $w[0] );
+		return ( '' !== $vf[0] && 'ing' !== $vf[1] ) || DFSEO_AI_Lang::is_adverb( $w[0] ) || ( 3 === count( $w ) && 'by' === $w[1] && $w[0] === $w[2] ) || in_array( $w[0], array( 'today', 'now', 'tonight', 'fast', 'properly' ), true );
 	}
 
 	/**
@@ -1668,7 +1928,9 @@ final class DFSEO_AI_Writer {
 		$product = 'product' === $c['kind'];
 		$cands   = array();
 		$add     = static function ( string $text, string $source, int $pos ) use ( &$cands ) {
-			$text = trim( $text );
+			// Spaces a page builder left before a full stop or inside
+			// brackets are taken out ("skill levels ." → "skill levels.").
+			$text = trim( self::tidy_spacing( $text ) );
 			$len  = DFSEO_AI_Lang::len( $text );
 			// Your own summary may be short ("WordPress 7.1.1 landed on 17
 			// September 2026 with 11 security fixes.") (2.17.1).
@@ -1726,12 +1988,53 @@ final class DFSEO_AI_Writer {
 		}
 		$sents  = array();
 		$blocks = array();
+		$orig   = array(); // Each sentence as the page has it.
+		$named  = array(); // Sentences whose "It" now says what it is.
+		// A product's "It's a lightweight insect bite relief gel…" is about the
+		// product: it says so by name (2.18.0), "Itchy Goo is a lightweight…".
+		$pname = $product ? trim( (string) preg_replace( '/\s*(?:[(\[][^)\]]*[)\]]|[\x{2013}\x{2014}|:-]\s.*)$/u', '', DFSEO_AI_Lang::normal( (string) ( $c['product']['name'] ?? $c['title'] ) ) ) ) : '';
+		// Any other page: "It's not in the official repos…" right after a
+		// sentence that names what the page is about ("…Microsoft Edge on
+		// CachyOS.") says what "it" is, as a suggestion for you to check: a
+		// sentence of the page with one word changed (2.18.0).
+		$subject = ! $product && $c['english'] ? self::subject_name( $c, $kw ) : '';
+		$prev    = '';
 		foreach ( $source as $s ) {
-			$raw = $s;
-			$s   = self::clean_sentence( $s );
+			$raw  = $s;
+			$last = $prev;
+			$prev = $raw;
+			// A command or a file name written in small letters on purpose
+			// ("makepkg -si fetches…", "wp-config.php holds…", "npm install…")
+			// is no way to start a description, and a capital would change it
+			// (2.18.0). A brand written in small letters ("adidas has…") or a
+			// web address ("takealot.com is…") is fine.
+			if ( ! $product && self::starts_with_code( $s ) ) {
+				continue;
+			}
+			$is_named = false;
+			// Only where "it" is the product and what follows says what it is
+			// ("It's a lightweight insect bite relief gel that…"), never "It is
+			// an offence to carry pepper spray…", "It's a good idea to…" or
+			// "It's a myth that…". No longer the page's words, so it waits for
+			// you.
+			if ( '' !== $pname && str_word_count( $pname ) <= 6 && ! self::dummy_it( $s ) && self::says_what_product( $s, $pname ) && preg_match( '/^it(?:\'s|\x{2019}s|\s+is)\s+(an?\s+(?:[\p{L}-]+\s+){0,4}?[\p{L}-]+)(?=\s+(?:that|which|with|for|made|designed|from)\b|\s*[,.;:]|\s*$)/iu', ltrim( $s ), $im ) ) {
+				$s        = $pname . ' is ' . substr( ltrim( $s ), strlen( $im[0] ) - strlen( $im[1] ) );
+				$is_named = true;
+			} elseif ( '' !== $subject && '' !== $last && false !== strpos( $last, $subject ) && ( $block_of[ $raw ] ?? -1 ) === ( $block_of[ $last ] ?? -2 ) ) {
+				$said = self::name_it( $s, $subject );
+				if ( '' !== $said ) {
+					$s        = $said;
+					$is_named = true;
+				}
+			}
+			$s = self::clean_sentence( $s );
 			if ( '' !== $s && ! self::weak_opening( $s ) && str_word_count( $s ) >= 5 && ( $product || ! self::is_furniture( $raw, $c ) ) ) {
 				$sents[]  = $s;
 				$blocks[] = $block_of[ $raw ] ?? -1;
+				$orig[]   = $is_named ? self::clean_sentence( $raw ) : $s;
+				if ( $is_named ) {
+					$named[ count( $sents ) - 1 ] = true;
+				}
 			}
 			if ( count( $sents ) >= 14 ) {
 				break;
@@ -1740,7 +2043,7 @@ final class DFSEO_AI_Writer {
 		$count = count( $sents );
 		for ( $i = 0; $i < $count; $i++ ) {
 			$s = $sents[ $i ];
-			$add( $s, 'sentence', $i );
+			$add( $s, isset( $named[ $i ] ) ? 'named' : 'sentence', $i );
 			$tight = self::tighten( $s );
 			if ( $tight !== $s ) {
 				$add( $tight, 'tight', $i );
@@ -1750,12 +2053,15 @@ final class DFSEO_AI_Writer {
 				$add( self::trim_list( $s, self::DESC_MAX ), 'tight', $i );
 			}
 			// Never a pair that names its subject twice in a row (2.17.3).
-			if ( $i + 1 < $count && ( $blocks[ $i ] === $blocks[ $i + 1 ] || -1 === $blocks[ $i ] || -1 === $blocks[ $i + 1 ] ) && ! self::names_again( $s, $sents[ $i + 1 ] ) ) {
+			// The second sentence as the page has it: its "it" has the first
+			// to lean on.
+			$second = $orig[ $i + 1 ] ?? '';
+			if ( $i + 1 < $count && ( $blocks[ $i ] === $blocks[ $i + 1 ] || -1 === $blocks[ $i ] || -1 === $blocks[ $i + 1 ] ) && ! self::names_again( $s, $second ) && ! self::repeats_sentence( $s, $second ) ) {
 				$first = $product && ! preg_match( '/[.!?]$/', $s ) ? $s . '.' : $s;
-				$pair  = $first . ' ' . $sents[ $i + 1 ];
-				$snug  = self::tighten( $first ) . ' ' . self::tighten( $sents[ $i + 1 ] );
+				$pair  = $first . ' ' . $second;
+				$snug  = self::tighten( $first ) . ' ' . self::tighten( $second );
 				if ( DFSEO_AI_Lang::len( $pair ) <= self::DESC_MAX ) {
-					$add( $pair, 'pair', $i );
+					$add( $pair, isset( $named[ $i ] ) ? 'named' : 'pair', $i );
 				} elseif ( DFSEO_AI_Lang::len( $snug ) <= self::DESC_MAX ) {
 					$add( $snug, 'tight', $i ); // A few filler words out, and the two fit.
 				} else {
@@ -1763,7 +2069,7 @@ final class DFSEO_AI_Writer {
 					// still says something. No longer word for word, so never
 					// applied without you (2.17.1).
 					$room = self::DESC_MAX - DFSEO_AI_Lang::len( $first ) - 1;
-					$next = self::shorten( $sents[ $i + 1 ], $room );
+					$next = self::shorten( $second, $room );
 					if ( '' !== $next ) {
 						$add( $first . ' ' . $next, 'tight', $i );
 					}
@@ -1775,7 +2081,7 @@ final class DFSEO_AI_Writer {
 		// line a search result needs most (2.17.1).
 		$np = $c['english'] && ! $product ? self::topic_np( $c ) : '';
 		if ( '' !== $np ) {
-			$def = self::best_answer( 'What ' . ( DFSEO_AI_Lang::is_plural( $np ) ? 'are ' : 'is ' ) . $np . '?', $c );
+			$def  = self::best_answer( 'What ' . ( DFSEO_AI_Lang::is_plural( $np ) ? 'are ' : 'is ' ) . $np . '?', $c );
 			$lead = $def && 'definition' === $def['from'] ? (string) ( DFSEO_AI_Lang::sentences( (string) $def['text'], 1 )[0] ?? '' ) : '';
 			if ( '' !== $lead && ! self::is_furniture( $lead, $c ) ) {
 				// Word for word it is the page's definition; cut to fit, it is
@@ -1830,11 +2136,20 @@ final class DFSEO_AI_Writer {
 				$facts[] = rtrim( trim( $f ), '.!' );
 			}
 			// What it is, said without a price or an offer that ends ("…now
-			// only R3,999 instead of R4,299 while stock lasts.") (2.17.1).
-			$lead = '';
-			foreach ( array_merge( '' !== $p['short'] ? array( self::first_sentence( $p['short'] ) ) : array(), $sents ) as $ls ) {
-				if ( '' !== trim( $ls ) && '' === self::goes_stale( $ls ) ) {
-					$lead = $ls;
+			// only R3,999 instead of R4,299 while stock lasts.") (2.17.1), nor
+			// as a question. A lead whose "It" was swapped for the product's
+			// name is no longer the page's words, so the whole waits for you
+			// (2.18.0).
+			$lead       = '';
+			$lead_named = false;
+			$leads      = '' !== $p['short'] ? array( array( self::first_sentence( $p['short'] ), false ) ) : array();
+			foreach ( $sents as $si => $ss ) {
+				$leads[] = array( $ss, isset( $named[ $si ] ) );
+			}
+			foreach ( $leads as $lc ) {
+				if ( '' !== trim( $lc[0] ) && '' === self::goes_stale( $lc[0] ) && ! preg_match( '/\?["\x{201D}\')\]]*\s*$/u', $lc[0] ) ) {
+					$lead       = $lc[0];
+					$lead_named = $lc[1];
 					break;
 				}
 			}
@@ -1846,7 +2161,7 @@ final class DFSEO_AI_Writer {
 							// The first fact starts with a capital, the rest go on in small letters.
 							$items[ $fi ] = 0 === $fi ? DFSEO_AI_Lang::upper_first( $item ) : DFSEO_AI_Lang::list_item( $item, $c['text'] );
 						}
-						$add( rtrim( $lead, '.!' ) . '. ' . implode( ', ', $items ) . '.', 'product', 0 );
+						$add( rtrim( $lead, '.!' ) . '. ' . implode( ', ', $items ) . '.', $lead_named ? 'named' : 'product', 0 );
 					}
 				}
 			}
@@ -1881,6 +2196,13 @@ final class DFSEO_AI_Writer {
 			if ( $product && '' !== self::goes_stale( $text ) ) {
 				continue;
 			}
+			// Nothing that cannot stand alone in a search result (2.18.0):
+			// sample text, a content note, the writer talking, a client's
+			// praise, a sentence that needs the one before it, one said twice,
+			// or words a page builder split.
+			if ( '' !== self::description_flaw( $text ) ) {
+				continue;
+			}
 			$parts  = DFSEO_AI_Lang::sentences( $text, 1 );
 			$first  = (string) ( $parts[0] ?? $text );
 			$second = (string) ( $parts[1] ?? '' );
@@ -1892,14 +2214,16 @@ final class DFSEO_AI_Writer {
 			// "A human never sees it", "the layer that closes that gap": leans
 			// on something said before it.
 			$leans = self::points_back( $first ) || self::leans_back( $first, $topic_st );
-			$score  = DFSEO_AI_Learn::description_score( $text, $kw )
+			$score = DFSEO_AI_Learn::description_score( $text, $kw )
 				- 0.03 * $pos
 				+ ( 0 === $pos ? 0.08 : 0.0 )
 				+ ( 'excerpt' === $source ? 0.15 : ( 'excerpt_cut' === $source ? 0.12 : 0.0 ) )
 				+ ( 'product' === $source ? 0.08 : 0.0 )
 				+ ( preg_match( '/[.!?]["\')\]]*$/u', $text ) ? 0.05 : -0.2 )
 				// Starts by pointing back at something the reader has not seen.
-				- ( preg_match( '/^(together|they|it|its|this|these|those|that|both|then|also|but|and|so|however|instead|here|there|such|which|he|she|his|her)\b/i', $text ) || preg_match( '/^(?:\S+\s+){1,2}(?:one|it|them)\b[,.]/i', $text ) ? 0.3 : 0.0 )
+				// "There is no waiting period…" says what is so; it points nowhere
+				// (2.17.4).
+				- ( preg_match( '/^(together|they|it|its|this|these|those|that|both|then|also|but|and|so|however|instead|here|there(?!\s+(?:is|are|was|were|has|have|had|will|would|can|could|may|might|must|should)\b)|such|which|he|she|his|her)\b/i', $text ) || preg_match( '/^(?:\S+\s+){1,2}(?:one|it|them)\b[,.]/i', $text ) ? 0.3 : 0.0 )
 				// Starts with half a sentence (fine for a product, not a page).
 				- ( ! $product && str_word_count( $first ) <= 10 && ! DFSEO_AI_Lang::has_verb( $first ) ? 0.25 : 0.0 )
 				// An instruction tacked on ("… Log in to your hosting control
@@ -1971,8 +2295,8 @@ final class DFSEO_AI_Writer {
 		$days   = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 		// A South African road ("the R44 from Stellenbosch", "the R62 wine
 		// route") is no amount of Rand.
-		$text   = (string) preg_replace( '/\bR\d{2,3}(?=\s+(?:(?:\p{L}+\s+){0,2}(?:road|route|highway|freeway|motorway)\b|(?:between|from|towards?|through|past|via|turn-?off|off-ramp|exit|interchange|north|south|east|west)\b))|(?<=\bthe\s)R\d{2,3}(?=\s+to\s+\p{Lu})/u', 'road', $text );
-		$tests  = array(
+		$text  = (string) preg_replace( '/\bR\d{2,3}(?=\s+(?:(?:\p{L}+\s+){0,2}(?:road|route|highway|freeway|motorway)\b|(?:between|from|towards?|through|past|via|turn-?off|off-ramp|exit|interchange|north|south|east|west)\b))|(?<=\bthe\s)R\d{2,3}(?=\s+to\s+\p{Lu})/u', 'road', $text );
+		$tests = array(
 			'/(?<![\p{L}\d])(?:R|ZAR|N\$|US\$|A\$|NZ\$|C\$|\$|\x{20AC}|\x{00A3}|\x{00A5}|\x{20B9}|\x{20A6}|KSh)\s?\d(?:[\d,.\s]*\d)?/u',
 			'/\b\d(?:[\d,.\s]*\d)?\s?(?:rand|dollars?|euros?|usd|eur|gbp|zar)\b/iu',
 			'/\bwhile\s+stocks?\s+lasts?\b|\blimited[\s-]+(?:time|period|offer|stock)\b|\bfor\s+a\s+limited\b|\b(?:today|tonight|this\s+(?:week|weekend|month))\s+only\b|\bonly\s+(?:today|tonight|this\s+(?:week|weekend|month))\b|\bblack\s+friday\b|\bcyber\s+monday\b|\bboxing\s+day\b|\b\d+\s?%\s?off\b(?!-)|\bon\s+sale\b|\bsale\s+(?:price|ends?)\b|\bhalf[\s-]price\b|\b(?:coupon|promo|voucher|discount)\s+code\b|\b(?:offer|special|promotion|promo|deal|discount)s?\s+(?:ends?|ending|expires?|valid)\b|\bvalid\s+(?:until|till|through)\b/iu',
@@ -2023,6 +2347,78 @@ final class DFSEO_AI_Writer {
 	}
 
 	/**
+	 * The name of what a page is about, as the page writes it, when it is a
+	 * name: "Microsoft Edge" for "How to install Microsoft Edge on CachyOS"
+	 * (keyword "install microsoft edge"), "DadsFam Backups". '' when the page
+	 * is about something that is no name ("web hosting") or about several
+	 * things (2.18.0).
+	 *
+	 * @since 2.18.0
+	 * @param array  $c  Page context.
+	 * @param string $kw Focus keyword, normalised.
+	 * @return string
+	 */
+	private static function subject_name( array $c, string $kw ): string {
+		$cands = array();
+		$np    = self::topic_np( $c );
+		if ( '' !== $np ) {
+			$cands[] = $np;
+		}
+		// What a task is done to: "install microsoft edge" is about
+		// "microsoft edge".
+		$w = DFSEO_AI_Lang::words( $kw );
+		if ( count( $w ) >= 2 && self::is_task( $w ) ) {
+			$rest = array_slice( $w, 1 );
+			while ( $rest && in_array( $rest[0], array( 'a', 'an', 'the', 'your', 'my', 'our' ), true ) ) {
+				array_shift( $rest );
+			}
+			if ( $rest ) {
+				$cands[] = implode( ' ', $rest );
+			}
+		}
+		foreach ( $cands as $p ) {
+			$surf = self::surface( (string) $p, (string) $c['text'] );
+			// Written as a name, every word with a capital ("it" says it is
+			// one thing: "Microsoft Teams" is one).
+			if ( '' !== $surf && preg_match( '/^\p{Lu}[\p{L}\p{N}\x{2019}\'.-]*(?:\s+\p{Lu}[\p{L}\p{N}\x{2019}\'.-]*){0,3}$/u', $surf ) ) {
+				return $surf;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * A sentence that starts with "It" ("It's not in the official repos, so
+	 * it comes from the AUR…") with what "it" is ("Microsoft Edge is not in
+	 * the official repos…"), or '' when "it" does not stand for a thing
+	 * there ("It is easy to…", "It's been a while…", "It's worth…") (2.18.0).
+	 *
+	 * @since 2.18.0
+	 * @param string $s       Sentence.
+	 * @param string $subject What the page is about, as a name.
+	 * @return string
+	 */
+	public static function name_it( string $s, string $subject ): string {
+		$s = ltrim( $s );
+		// The "it" of "It is easy to install WordPress…", "It's worth knowing
+		// that…", "It's a shame the AUR package lags…", "It's time…": it
+		// stands for nothing said before.
+		if ( ! preg_match( '/^it\b/iu', $s ) || self::dummy_it( $s ) || preg_match( '/^it(?:\'s|\x{2019}s|\s+(?:is|was))\s+(?:a|an|the)\s+(?:\p{L}+\s+){0,2}(?:shame|pity|fact|idea|must|mistake|crime|offence|offense|requirement)\b/iu', $s ) ) {
+			return '';
+		}
+		if ( preg_match( '/^it(?:\'s|\x{2019}s)\s+(been|got|gotten)\b/iu', $s, $m ) ) {
+			return $subject . ' has ' . substr( $s, strlen( $m[0] ) - strlen( $m[1] ) );
+		}
+		if ( preg_match( '/^it(?:\'s|\x{2019}s)\s+/iu', $s, $m ) ) {
+			return $subject . ' is ' . substr( $s, strlen( $m[0] ) );
+		}
+		if ( preg_match( '/^it\s+(?=(?:is|isn\'t|was|wasn\'t|has|hasn\'t|does|doesn\'t|can|can\'t|cannot|will|won\'t|would|comes|works|runs|needs|lets|gives|keeps|takes|uses|helps|makes|offers|includes|supports|installs|updates|shows|sits|lives|costs|holds|fits)\b)/iu', $s, $m ) ) {
+			return $subject . ' ' . substr( $s, strlen( $m[0] ) );
+		}
+		return '';
+	}
+
+	/**
 	 * Why this description, in a sentence.
 	 *
 	 * @param string $text   Description.
@@ -2040,6 +2436,7 @@ final class DFSEO_AI_Writer {
 			'tight'       => __( 'A sentence from your page with the wordy bits taken out.', 'dadsfam-seo' ),
 			'product'     => __( 'What the product is, and the facts that sell it.', 'dadsfam-seo' ),
 			'definition'  => __( 'Where your page says what it is about, word for word.', 'dadsfam-seo' ),
+			'named'       => __( 'A sentence from your page that starts with "It", with "It" swapped for what it is about, so it makes sense on its own in Google: check it reads right.', 'dadsfam-seo' ),
 		);
 		$why   = $parts[ $source ] ?? $parts['sentence'];
 		/* translators: %d: characters. */
@@ -2095,10 +2492,40 @@ final class DFSEO_AI_Writer {
 		if ( preg_match( '/\b(?:that|this|these|those)\s+(gap|gaps|problem|problems|issue|issues|point|points|part|parts|step|steps|one|ones|way|ways|thing|things|question|reason|difference|change|changes|feature|features|bit|trap|mess|fact|idea|approach|setup|case|risk|cost|layer|job|list|rule|kind|sort|type|time|moment|stage|situation)\b/i', $s, $dm ) && substr_count( strtolower( $s ), strtolower( $dm[1] ) ) < 2 ) {
 			return true;
 		}
-		if ( ! preg_match( '/\b(?:it|its|they|them|their|he|she|him|her)\b/i', $s, $pm, PREG_OFFSET_CAPTURE ) ) {
+		// Something done to "it" or "them" before anything else is named
+		// ("Government ZA put it out again…", "SAPS shared them on Monday"):
+		// what it is was said before the sentence (2.17.4). Not "keep it
+		// simple" or "makes it easy to…".
+		$w = DFSEO_AI_Lang::words( $s );
+		foreach ( array_slice( $w, 1, 4, true ) as $i => $word ) {
+			if ( 'it' !== $word && 'them' !== $word ) {
+				continue;
+			}
+			$prev = (string) $w[ $i - 1 ];
+			$next = (string) ( $w[ $i + 1 ] ?? '' );
+			$base = DFSEO_AI_Lang::verb_form( $prev )[0];
+			if ( '' !== $base && ! in_array( $base, array( 'be', 'have', 'do' ), true ) && ! DFSEO_AI_Lang::is_closed( $prev ) && ! in_array( $next, array( 'to', 'that', 'as' ), true ) && ! DFSEO_AI_Lang::is_describing( $next ) ) {
+				return true;
+			}
+			break;
+		}
+		if ( ! preg_match_all( '/\b(?:it|its|they|them|their|he|she|him|her)\b/i', $s, $pm, PREG_OFFSET_CAPTURE ) ) {
 			return false;
 		}
-		$before = substr( $s, 0, (int) $pm[0][1] );
+		// "It is easy to…", "makes it simple to…": that "it" stands for what
+		// comes after it, not for something said before (2.17.4).
+		$at = -1;
+		foreach ( $pm[0] as $hit ) {
+			if ( 'it' === strtolower( $hit[0] ) && preg_match( '/^it(?:\'s|\x{2019}s|\s+(?:is|was|isn\'t|wasn\'t|will\s+be|can\s+be|may\s+be|becomes))?\s+(\p{L}+)\s+(?:to|that|for)\b/iu', (string) substr( $s, (int) $hit[1] ), $am ) && DFSEO_AI_Lang::is_describing( $am[1] ) ) {
+				continue;
+			}
+			$at = (int) $hit[1];
+			break;
+		}
+		if ( $at < 0 ) {
+			return false;
+		}
+		$before = substr( $s, 0, $at );
 		return ! array_intersect_key( array_flip( DFSEO_AI_Lang::stems_of( $before ) ), $topic ) && ! preg_match( '/\p{Lu}\p{L}*\s/u', ltrim( (string) preg_replace( '/^\S+/u', '', $before ) ) );
 	}
 
@@ -2129,6 +2556,507 @@ final class DFSEO_AI_Writer {
 	 */
 	private static function weak_opening( string $s ): bool {
 		return (bool) preg_match( '/^(click|tap|welcome to|posted (on|in|by)|written by|last updated|share this|read more|see also|this (page|post|article)|here (is|are) (a|the|some)|hi\b|hello\b|hey\b|note:|disclaimer|copyright|(?![\x{2019}\x{2018}\'"(\[])\W)/iu', $s );
+	}
+
+	/**
+	 * Why a text cannot stand alone as a page's description, or '' when it
+	 * can (2.18.0). The same test decides what the Brain offers and what its
+	 * self-review takes back from what it wrote before:
+	 *
+	 *  - placeholder: sample or test text ("It's different from a blog post
+	 *    because it will stay in one place…", "Lorem ipsum…", "This short
+	 *    story is only being used to test…");
+	 *  - note: a content or trigger warning ("Content note: …");
+	 *  - meta: the writer talking about the post, not what it is ("Updating
+	 *    this because…", "Excited to share…", "Quick one for anyone…", "I told
+	 *    Claude to…", "Our support team will check in here…");
+	 *  - testimonial: a client's words ("I can sure say she knows what she is
+	 *    doing", "highly recommend");
+	 *  - dangling: it starts with a word that needs the sentence before it
+	 *    ("They were then transferred…", "It is also the project behind…",
+	 *    "That is local knowledge…", "This adds the parts…");
+	 *  - repeat: its second sentence says the first again;
+	 *  - broken: words a page builder's markup split ("for a ll a ges").
+	 *
+	 * @since 2.18.0
+	 * @param string $text Description.
+	 * @return string Reason, or ''.
+	 */
+	public static function description_flaw( string $text ): string {
+		$text = trim( DFSEO_AI_Lang::normal( wp_strip_all_tags( $text ) ) );
+		if ( '' === $text ) {
+			return '';
+		}
+		$parts = DFSEO_AI_Lang::sentences( $text, 1 );
+		$first = trim( (string) ( $parts[0] ?? $text ) );
+		// Sample text (sure), or a line that says it is a test or a stand-in
+		// (likely: "This text will be replaced later.") (2.18.0).
+		$kind = DFSEO_Brain::placeholder_kind( $text, false );
+		if ( 'sample' === $kind ) {
+			return 'placeholder';
+		}
+		if ( 'test' === $kind || DFSEO_Brain::is_test_line( $first ) ) {
+			return 'test_text';
+		}
+		if ( self::is_content_note( $text ) ) {
+			return 'note';
+		}
+		if ( self::opens_with_meta( $first ) ) {
+			return 'meta';
+		}
+		foreach ( $parts ? $parts : array( $text ) as $s ) {
+			if ( self::is_testimonial( (string) $s ) ) {
+				return 'testimonial';
+			}
+		}
+		if ( self::dangles( $first ) ) {
+			return 'dangling';
+		}
+		if ( count( $parts ) > 1 && self::repeats_sentence( (string) $parts[0], (string) $parts[1] ) ) {
+			return 'repeat';
+		}
+		// Words split by a page builder: sure where two are ("for a ll a
+		// ges"), likely where one is (2.18.0).
+		$split = self::broken_count( $text );
+		if ( $split ) {
+			return $split > 1 ? 'broken' : 'split';
+		}
+		return '';
+	}
+
+	/**
+	 * Does a text open with a content note or a trigger warning (2.18.0):
+	 * "Content warning: suicide.", "TW: death, grief", "CW - violence",
+	 * "Content note: this story mentions self-harm."? Only a note that says
+	 * what it warns of: topics, "this … mentions …", or a few words. Never
+	 * a headline or an article about them ("Trigger warnings: UCT lecturers
+	 * split over new guidelines…", "Content notes: a practical guide for
+	 * teachers", "Trigger warnings: do they help students?"), a model name
+	 * ("TW-200 tactical torch"), a name after a dash ("TW - The Workshop")
+	 * or a playful "Spoiler alert:".
+	 *
+	 * @since 2.18.0
+	 * @param string $text Text.
+	 * @return bool
+	 */
+	public static function is_content_note( string $text ): bool {
+		if ( ! preg_match( '/^\W*(?:(?:content|trigger)\s+(note|warning)s?\s*[:\x{2013}\x{2014}-]|(?:cw|tw)\s*(?::|[\x{2013}\x{2014}-]\s+(?=(?-i:\p{Ll}))))\s*/iu', $text, $m ) ) {
+			return false;
+		}
+		// "Content notes:" is also how study notes start ("Content notes:
+		// Accounting. Download the Grade 10 summary…"): only a warning is one
+		// by its few words alone (2.18.0).
+		$warns = 'note' !== strtolower( (string) ( $m[1] ?? '' ) );
+		// The note: up to the end of its sentence.
+		if ( ! preg_match( '/^([^.!?]{0,300})([.!?]?)/u', (string) substr( $text, strlen( $m[0] ) ), $c ) || '?' === $c[2] ) {
+			return false;
+		}
+		$clause = strtolower( trim( (string) $c[1] ) );
+		$w      = preg_split( '/[^\p{L}\p{N}\'-]+/u', $clause, -1, PREG_SPLIT_NO_EMPTY );
+		if ( ! $w || in_array( $w[0], array( 'how', 'what', 'why', 'do', 'does', 'are', 'is', 'can', 'should', 'when', 'where', 'who', 'which' ), true ) ) {
+			return false;
+		}
+		// A note that says what it warns of: this story mentions it, the
+		// following article contains it.
+		if ( preg_match( '/^(?:this|the)\s+(?:\p{L}+\s+)?(?:post|story|episode|article|video|chapter|book|page|thread|piece|film|show|podcast|series|content|section|blog|interview|report|text|reading|lesson|talk|clip|photo|photos|image|images|footage)\s+(?:mentions|contains|discusses|includes|deals\s+with|references|describes|depicts|covers|talks\s+about|touches\s+on|explores|features|refers\s+to|shows|portrays|involves|has\s+scenes\s+of)\b/u', $clause ) ) {
+			return true;
+		}
+		// Study notes name what they cover, war and drugs too ("Content notes:
+		// drugs and alcohol, Life Orientation Grade 9"): only a warning names
+		// what it warns of (2.18.0).
+		if ( ! $warns && preg_match( '/\b(?:grade|graad|term|kwartaal|paper|papers|exam|exams|revision|summary|summaries|worksheet|worksheets|download|pdf|syllabus|caps|nsc|matric|learners?|lessons?|module|subject|subjects|study|studies|textbook|unit\s+\d|chapter\s+\d)\b/iu', $text ) ) {
+			return false;
+		}
+		// What it warns of.
+		static $topics = null;
+		if ( null === $topics ) {
+			$topics = array_flip( explode( ' ', 'graphic disturbing distressing upsetting explicit mature peril spoiler spoilers triggering wound wounds burn burns bloody suicide suicidal self-harm selfharm harm death deaths dying grief bereavement loss violence violent abuse abusive assault rape sexual sex drugs drug alcohol addiction eating disorder disorders anorexia bulimia gore blood injury injuries war guns gun weapons weapon racism racist homophobia transphobia slurs slur language swearing profanity miscarriage pregnancy infertility cancer illness disease mental depression anxiety trauma ptsd murder kidnapping torture cruelty domestic bullying harassment hate crime terrorism bombing shooting accident accidents crash fire flood flashing needles medical surgery spiders snakes vomit vomiting nudity smoking gambling poverty homelessness xenophobia gbv femicide slavery panic phobia police brutality discrimination' ) );
+		}
+		foreach ( array_slice( $w, 0, 6 ) as $x ) {
+			if ( isset( $topics[ $x ] ) ) {
+				return true;
+			}
+		}
+		// A few words of its own ("Mild peril."), never a headline, an
+		// article ("a practical guide…") or words about notes themselves; nor
+		// a subject's name with its grade ("Content notes: Grade 11 Life
+		// Sciences." are study notes) (2.18.0).
+		$caps = (int) preg_match_all( '/(?<![\p{L}\p{N}])(?-i:\p{Lu})\p{Ll}{2,}/u', trim( (string) $c[1] ) );
+		return $warns && count( $w ) <= 4 && ! preg_match( '/\d/', $clause ) && $caps < 2 && ! in_array( $w[0], array( 'a', 'an', 'the' ), true ) && ! array_intersect( $w, array( 'guide', 'guides', 'guidelines', 'examples', 'example', 'tips', 'templates', 'template', 'policy', 'policies', 'debate', 'research', 'study', 'studies', 'explained', 'history', 'help', 'work', 'matter', 'why', 'how', 'grade', 'graad', 'term', 'kwartaal', 'paper', 'papers', 'notes', 'summary', 'summaries' ) );
+	}
+
+	/**
+	 * Does a sentence open with the writer talking about the post rather
+	 * than saying what it is (2.18.0)? Forum posts and updates start that way:
+	 * "Updating this because two things have changed…", "Excited to share our
+	 * domains and hosting side of the family…", "Quick one for anyone wanting
+	 * Microsoft Edge…", "A short simple and direct guide at…", "⚠️ Update, 24
+	 * September:", "Listeners, share your favourite shows…", "I gave Claude a
+	 * blank cheque…", "Our support team will check in here…". Never a page
+	 * saying what it offers: "Our team will check your gate motor…", "Quick
+	 * one-pot curry…", "A quick guide on…", "Updating this plugin…", "Edit,
+	 * crop and share photos…", "Not sure if your battery is dying?".
+	 *
+	 * @since 2.18.0
+	 * @param string $s Sentence.
+	 * @return bool
+	 */
+	public static function opens_with_meta( string $s ): bool {
+		$months = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+		return (bool) preg_match(
+			'/^\W*(?:'
+			. '(?:updating|bumping|reposting|re-?sharing|posting|sharing)\s+(?:this|it)(?=\s*(?:[.,:;!?\x{2013}\x{2014}]|$)|\s+(?:because|as|since|again|here|for\s+(?:anyone|those|you|everyone|all|the\s+next))\b)|(?:posting|sharing)\s+(?:here|again)\b'
+			. '|(?:update|edit|edited|eta)(?:\s+\d+)?\s*(?:[:(\x{2013}\x{2014}]|-\s|,\s*(?:\d|on\b|today\b|yesterday\b|(?:' . $months . ')\b))|edit\s+to\s+add\b'
+			. '|(?:(?:we(?:\'re|\x{2019}re|\s+are)|i(?:\'m|\x{2019}m|\s+am)|so)\s+)?(?:super\s+|very\s+|really\s+)?(?:excited|happy|thrilled|pleased|proud|glad|delighted|stoked)\s+to\s+(?:finally\s+)?(?:share|announce|introduce|present|welcome|say|report|let\s+you\s+know|be\s+(?:sharing|announcing)|bring\s+you|show\s+(?:off|you))\b'
+			. '|(?:just\s+)?(?:a\s+)?quick\s+(?:one|note|reminder|update|heads[\s-]?up|tip|post|word|question|psa)(?![\w-])(?=\s*(?:[:,.!\x{2013}\x{2014}]|$)|\s+(?:for|on|about|from|to|that|here|re)\b)'
+			. '|(?:just\s+)?(?:a\s+)?(?:short|brief|small)\s+(?:note|reminder|update|heads[\s-]?up|post)(?![\w-])(?=\s*(?:[:,.!\x{2013}\x{2014}]|$)|\s+(?:for|on|about|from|to|that|here|re)\b)'
+			. '|(?:just\s+)?a\s+heads[\s-]?up\b'
+			. '|a\s+(?:short|quick|brief)(?:,?\s+(?:simple|easy|direct|and|step[\s-]by[\s-]step))*\s+(?:guide|tutorial|walkthrough|how-?to)\s+at\b'
+			. '|(?:quick\s+)?reminder\s+(?:of|that|to|about|for)\b'
+			. '|(?:(?:i|we)\s+)?just\s+(?:wanted|thought)\s+(?:to|i\'d|we\'d)\b|(?:i|we)\s+(?:wanted|thought)\s+(?:to|i\'d|we\'d)\s+(?:share|post|let|say|give|put|write|mention|update|show)\b'
+			. '|(?:hey|hi|hello|howzit|greetings|good\s+(?:morning|day|afternoon|evening))(?:\s+(?:all|everyone|everybody|guys|folks|there|team|friends|fam|dads|parents))?\s*[,!]'
+			. '|(?:morning|evening|afternoon)\s+(?:all|everyone|everybody|guys|folks|team|friends|fam|dads)\s*[,!]|(?:hey|hi|hello|good\s+morning)\s+(?:all|everyone|everybody|guys|folks|there)\b'
+			. '|as\s+(?:promised|requested)\b|by\s+popular\s+(?:request|demand)\b|as\s+mentioned\s+(?:before|earlier|last)'
+			. '|(?:psa|fyi|icymi|tl;?dr|p\.?s\.?)\s*[:,!\x{2013}\x{2014}-]'
+			. '|(?:we(?:\'re|\x{2019}re|\s+are)|i(?:\'m|\x{2019}m|\s+am))\s+(?:putting|posting|sharing|writing|pinning|starting|opening)\s+(?:(?:this|a|an)\s+(?:new\s+)?(?:thread|topic|post)\b|(?:this|it)(?=\s*(?:[.,:;!?\x{2013}\x{2014}]|$)|\s+(?:here|because|so|for\s+(?:anyone|those|you|everyone|all))\b))'
+			. '|(?:our|the)\s+(?:support\s+|admin\s+|moderation\s+)?team\s+will\s+(?:check\s+in|pop\s+in|keep\s+an\s+eye)\b|(?:our|the)\s+(?:\p{L}+\s+)?team\s+will\s+(?:reply|respond|answer|post|update|share|comment|check|look|follow\s+up|get\s+back|keep\s+you\s+posted|let\s+you\s+know)\b[^.!?]{0,40}\b(?:here(?!\s+(?:in|at|on|for)\b)|in\s+this\s+(?:thread|topic))\b'
+			. '|(?:i|we)\s+(?:told|asked|gave|let|had|got)\s+(?:claude|chatgpt|gemini|copilot|grok|deepseek|the\s+ai|an\s+ai|ai)\b'
+			. '|in\s+this\s+(?:thread|topic|update)\b'
+			. '|(?:following\s+(?:up\s+on|on\s+from)|further\s+to)\s+(?:my|our|the\s+last|last)\b'
+			. '|(?:sorry\s+if|apologies\s+(?:if|for)|ran\s+into\s+this|long\s+time\s+(?:lurker|reader)|not\s+sure\s+if\s+this\s+is\s+the\s+right\s+(?:place|forum|board|section|thread|spot))\b'
+			. '|(?:listeners|readers|parents|dads|moms|mums|members|everyone|folks|guys|friends|fam|team|all)\s*,\s+(?:share|post|tell|let\s+us|feel\s+free|please|join|check|read|remember)\b'
+			. ')/iu',
+			$s
+		);
+	}
+
+	/**
+	 * Is a sentence a client's words about the business (2.18.0): "Hope you
+	 * will find joy with Wacky Tones Music Studios.", "I can sure say she
+	 * knows what she is doing…", "Highly recommend!", "I would recommend
+	 * Wacky Tones to any parent", "My son loves his lessons.", "Thanks Debra
+	 * for…". On the page it is praise; as the page's description it is
+	 * someone else talking. Never the business's own advice: "Booking is
+	 * highly recommended.", "We recommend them for babies from six months",
+	 * "We cannot recommend this gel for children under two", "We hope you
+	 * enjoy browsing".
+	 *
+	 * @since 2.18.0
+	 * @param string $s Sentence.
+	 * @return bool
+	 */
+	public static function is_testimonial( string $s ): bool {
+		// A sentence's length at most: a page of "5 stars 5 stars…" is slow
+		// to read without PCRE's JIT (2.18.0).
+		$s = trim( strlen( $s ) > 2000 && function_exists( 'mb_substr' ) ? mb_substr( $s, 0, 2000 ) : $s );
+		// Most sentences have none of the words praise needs: a quick look
+		// first, the full test only then (it runs on every sentence of every
+		// page the Brain reads).
+		$cue = (bool) preg_match( '/\b(?:my|our)\s+(?:sons?|daughters?|kids?|child|children|boys?|girls?|husband|wife|family|mom|mum|dad|little)\b/i', $s );
+		foreach ( array( 'recommend', 'know what', 'knows what', 'thank', "\u{2605}", 'star', '10/10', ' say', 'hope you', 'best ', 'amazing', 'excellent', 'outstanding', 'fantastic', 'brilliant', '"', "\u{201C}" ) as $c ) {
+			if ( $cue || false !== stripos( $s, $c ) ) {
+				$cue = true;
+				break;
+			}
+		}
+		if ( ! $cue ) {
+			return false;
+		}
+		$boost = '(?:highly|strongly|definitely|totally|really|thoroughly|wholeheartedly)';
+		return (bool) preg_match(
+			'/\b(?:i|we)\s+(?:would\s+)?(?:' . $boost . '\s+)?recommend\s+(?:her|him|them|this\s+(?:teacher|tutor|studio|shop|store|company|service|place|team|business|school|coach))(?=\s*(?:[!.,]|$)|\s+(?:to\s+(?:any|every|all|other)|enough|highly|100))'
+			. '|\b(?:(?:i|we)\s+(?:would\s+(?:' . $boost . '\s+)?|' . $boost . '\s+)|' . $boost . '\s+)recommend\s+(?-i:\p{Lu})[\p{L}\'\x{2019}-]*(?:\s+(?-i:\p{Lu})[\p{L}\'\x{2019}-]*){0,3}(?=[^.!?]{0,40}(?:\bto\s+(?:anyone|everyone|any|all|every|other)\b|!))'
+			. '|^\W*(?:(?:i|we)\s+)?(?:would\s+)?(?:highly|strongly|definitely)\s+recommend(?:ed)?\b(?=[^.?]*(?:!|\bto\s+(?:anyone|everyone|any|all|every|other)\b)|\W*$)'
+			. '|(?<!\bis\s)(?<!\bare\s)(?<!\bbe\s)(?<!\bwas\s)(?<!\bis\salso\s)\b(?:highly|strongly)\s+recommended?\s*[!.]*\s*$'
+			. '|\bcan(?:\'|\x{2019})?(?:no)?t\s+recommend\s+(?:(?:her|him|them|it|this\s+\p{L}+|(?-i:\p{Lu})\p{L}+)\s+)?(?:highly\s+)?enough\b'
+			. '|\bknows?\s+what\s+(?:s?he|they)\s+(?:is|are|was|were|\'s|\'re)\s+doing\b'
+			. '|\b(?:my|our)\s+(?:son|sons|daughter|daughters|kids?|child|children|boy|boys|girl|girls|husband|wife|family|mom|mum|dad|little\s+one)\s+(?:loves?|loved|enjoys?|enjoyed|adores?|adored|learned|learnt|has\s+(?:learned|learnt|grown|improved)|can\'t\s+wait)\b'
+			. '|\b(?:thank\s+you|thanks)\s+(?:so\s+much|for\s+(?:everything|your\s+(?:help|patience|kindness|service|hard\s+work)|the\s+(?:amazing|great|wonderful|lovely)))\b|^\W*(?:thank\s+you|thanks)\s+(?!gifts?\b|cards?\b|notes?\b|giving\b)(?-i:\p{Lu})\p{L}+\b'
+			. '|\x{2605}{3,}|\b(?:five|5)[\s-]stars?\b(?=[^.]{0,200}!)|\b10\/10\b'
+			. '|\bi\s+can\s+(?:sure(?:ly)?|honestly|truly|definitely|certainly)\s+say\b'
+			. '|^\W*hope\s+you\s+(?:will\s+)?(?:find|enjoy|love)\b'
+			. '|\bbest\s+(?:teacher|tutor|coach|service|experience|decision|money|purchase|shop|store|instructor)\b[^.!?]{0,30}\bever\b'
+			. '|^\W*(?:absolutely\s+)?(?:amazing|excellent|outstanding|fantastic|brilliant)\s+(?:service|experience|job|work)\b[^.?]*!\W*$'
+			. '|^["\x{201C}][^\x{201D}"]{20,}["\x{201D}]\W*$/iu',
+			$s
+		);
+	}
+
+	/**
+	 * Does a sentence start with a word that needs the sentence before it
+	 * (2.18.0): "They were then transferred to…", "It is also the project
+	 * behind…", "That is local knowledge…", "This adds the parts specific to
+	 * a child…", "However, …", "Also, …", "Both are…", "The latter…". Not
+	 * "There is no waiting period…", "It is easy to…", "It's a good idea
+	 * to…", "These tablets dissolve…", "This step-by-step guide…", "This is
+	 * Cape Town's oldest bookshop", "His & Hers Gift Set", "That's Amore",
+	 * "However you take your coffee", "Instead of…" or "Those who…".
+	 *
+	 * @since 2.18.0
+	 * @param string $s Sentence.
+	 * @return bool
+	 */
+	public static function dangles( string $s ): bool {
+		$s = trim( $s );
+		// Never a name or a saying: His and Hers gift sets, the saying that
+		// starts with They say, or a film called They Might Be Giants.
+		if ( preg_match( '/^(?:they(?!\s+say\b)|them|their|theirs|he|him|his|she|her|hers|its)\b(?!\s*[\x{2013}\x{2014}:-])(?!\s+(?-i:\p{Lu}))/iu', $s ) && ! preg_match( '/^(?:his|hers?|their|theirs)\s*(?:&|&amp;|and)\s+(?:hers|his|theirs)\b/iu', $s ) ) {
+			return true;
+		}
+		// "It" standing for something named before, not the "it" of "It is
+		// easy to…" or "It takes about 15 minutes to…".
+		if ( preg_match( '/^it(?:\'s|\x{2019}s|\s+(?:is|was|has|had|will|would|can|could|does|did|also|then|still|only|just|really|may|might|must|should|comes|works|helps|makes|uses|runs|lets|keeps|takes|gives|means|needs|offers|includes|holds|fits|measures))\b/iu', $s ) && ! self::dummy_it( $s ) ) {
+			return true;
+		}
+		// "This is a free backup plugin…" and "This is Cape Town's oldest
+		// bookshop" point at the page itself, and read well in a search
+		// result; "That is local knowledge…", "This adds the parts…" and
+		// "These are…" point back. "That's Amore" is a name.
+		if ( ! preg_match( '/^this\s+is\s+(?:(?:a|an|our|the\s+(?:only|best|first|official|complete|free|easiest|simplest|fastest|home|place|go-to|largest|biggest|oldest|original|ultimate|leading|number\s+one))\b|(?-i:\p{Lu})|\d)/iu', $s )
+			&& ! preg_match( '/^that(?:\'s|\x{2019}s)\s+(?-i:\p{Lu})/iu', $s )
+			&& preg_match( '/^(?:that|this|these|those)(?:\'s|\x{2019}s)\b|^(?:that|this|these|those)\s+(?:is|was|are|were|has|had|have|will|would|can|could|should|does|did|do|means|meant|makes|made|adds|added|shows|showed|gives|gave|includes|included|explains|covers|lets|helps|keeps|leaves|says|said|also|then|way|one|ones|bit|point|step|alone|too|again|happened|happens|changed|changes|matters)(?![\w-])/iu', $s ) ) {
+			return true;
+		}
+		if ( preg_match( '/^(?:also|additionally|furthermore|moreover|besides|plus|similarly|likewise|lastly|finally|first(?:ly)?|secondly|next|still|in\s+addition|for\s+(?:example|instance|this\s+reason))\s*,|^also\s+(?!known\b)\p{L}|^then\s+(?:you|we|they|i|it)\b|^(?:both|neither|either)\s+(?:of\s+(?:them|these|those|us)|are|is|have|has|were|come|comes|offer|offers|contain|contains|work|works|need|needs|use|uses|can|will|do|does)\b|^(?:the\s+)?(?:latter|former)(?=\s*(?:,|(?:is|was|are|were|has|had|can|will|would|offers?|works?)\b))|^together\s+(?:they|we|these|those)\b/iu', $s ) ) {
+			return true;
+		}
+		return (bool) preg_match( '/^(?:however|but|yet|so|thus|hence|therefore|consequently|then|instead|otherwise|meanwhile|again|anyway|and|or|nor|as\s+a\s+result|as\s+such|that\'s\s+why|this\s+is\s+why|which\s+is\s+why|after\s+that|before\s+that|on\s+the\s+other\s+hand|even\s+so|that\s+said)\b(?!\s+(?:many|much|few|far|long|often|soon|that|well|called|you|maak|kry|werk|lyk|doen|gaan|het|of|and\s+now|&\s+now)\b)(?!-)/iu', $s );
+	}
+
+	/**
+	 * Does "It's a …" go on to say what the product is (2.18.0)? Only when
+	 * the words before "that", "with", "for"… share one with the product's
+	 * name: "It's a lightweight insect bite relief gel" for Itchy Goo Insect
+	 * Bite Gel, never "It's a myth that pepper spray…", "It's a family
+	 * business, run from…" or "It's a question we hear every day".
+	 *
+	 * @param string $s    Sentence.
+	 * @param string $name The product's name.
+	 * @return bool
+	 */
+	private static function says_what_product( string $s, string $name ): bool {
+		if ( ! preg_match( '/^\W*it(?:\'s|\x{2019}s|\s+is)\s+an?\s+([^.!?:;(]*)/iu', $s, $m ) ) {
+			return false;
+		}
+		$zone = (string) ( preg_split( '/\s+(?:that|which|who|whom|whose|with|for|made|designed|from|in|on|at|to|by|where|when|while|because|but|so|than|we|you|they|i)\b/iu', $m[1] )[0] ?? '' );
+		$have = array_flip( DFSEO_AI_Lang::stems_of( $zone ) );
+		foreach ( DFSEO_AI_Lang::stems_of( $name ) as $st ) {
+			if ( isset( $have[ $st ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Does a sentence's "It" stand for nothing named before it (2.18.0): "It
+	 * is easy to install WordPress on…", "It's a good idea to…", "It is a
+	 * criminal offence to…", "It's never too late to…", "It takes about 15
+	 * minutes to…", "It's been a while…", "It's worth…", "It's raining"?
+	 * Then the sentence stands alone, and "it" is no name to fill in. Not
+	 * "It's easy to use and clean", "It's a great way to keep drinks cold"
+	 * or "It is designed to…": there "it" is the thing.
+	 *
+	 * @since 2.18.0
+	 * @param string $s Sentence.
+	 * @return bool
+	 */
+	public static function dummy_it( string $s ): bool {
+		$s = ltrim( $s );
+		if ( ! preg_match( '/^it\b/iu', $s ) ) {
+			return false;
+		}
+		// What the thing is like to use: "It's easy to use and clean", "It
+		// is easy to install on any phone".
+		if ( preg_match( '/^it(?:\'s|\x{2019}s|\s+(?:is|was))\s+(?:(?:very|really|so|quite|super|extremely)\s+)?(?:easy|simple|quick|hard|difficult|safe|comfortable|light|fun|nice|great|lovely)\s+to\s+\p{L}+(?:\s+(?:up|in|on|off|out|away))?\s*(?:[,.;:!?]|$|\s+(?:and|or|with|in|on|at|for|by|even|thanks|because|as|so|while|but)\b)/iu', $s ) ) {
+			return false;
+		}
+		// Made for something, or ready for it, as in "It is designed to keep
+		// drinks cold" or "It's ready to use".
+		if ( preg_match( '/^it(?:\'s|\x{2019}s|\s+(?:is|was))\s+(?:(?:specially|specifically|also|now|already|fully)\s+)?(?:designed|made|built|meant|intended|engineered|crafted|created|developed|formulated|tested|certified|rated|approved|known|used|able|(?:ready|available|free|compatible|guaranteed|set|sure|bound|due)\s+(?:to|for)\b)/iu', $s ) ) {
+			return false;
+		}
+		return (bool) preg_match(
+			'/^it(?:\'s|\x{2019}s|\s+(?:is|was|will\s+be|can\s+be|may\s+be|becomes))\s+(?:(?:very|really|so|quite|not|never|always|often|usually|also|now|just)\s+)?(?!(?:\p{L}+ed|thought|said|known|seen|found|told|shown|made|given|taken|held|kept|sold|built|meant|bought|brought|sent|left|lost)\b)\p{L}+\s+(?:to|that|for\s+(?:you|anyone|everyone|people|us|kids|children|parents|dads|families)\s+to|when|how|why|whether|if)\b'
+			. '|^it(?:\'s|\x{2019}s|\s+(?:is|was|has))\s+(?:not\s+|never\s+)?(?:been\s+(?:a\s+(?:while|long|few|couple)|ages|years|months|weeks|days|too\s+long)|(?:about\s+)?time\b|no\s+(?:secret|wonder|surprise|longer\s+\p{L}+\s+to)|official\b|worth\b|true\s+that|likely|possible|important|essential|christmas|summer|winter|spring|autumn|that\s+time|(?:never|not)\s+too\s+\p{L}+\s+to|raining|sunny|cold|hot|freezing|dark|late|early)'
+			. '|^it(?:\'s|\x{2019}s|\s+(?:is|was))\s+(?:not\s+)?(?:a|an|the)\s+(?:\p{L}+\s+){0,2}(?:idea|requirement|offence|offense|must|shame|pity|fact|matter|question|pleasure|privilege|mistake|crime|time|day|week|year|season|good\s+time)\s+(?:to|that|when|if|for)\b'
+			. '|^it(?:\'s|\x{2019}s|\s+is)\s+(?:\p{L}+,\s+)+(?:\p{L}+\s+)?(?:and|or)\s+\p{L}+\s+to\b'
+			. '|^it\s+(?:takes|took|costs?|pays)\s+(?:\S+\s+){0,4}to\b'
+			// A report: it was reported on Monday that, it is believed the fire
+			// started, it was decided to (2.18.0). Not "It was reported to the
+			// police" or "It is expected to open in May": there "it" is the
+			// thing.
+			. '|^it\s+(?:is|was|has\s+been|had\s+been|will\s+be)\s+(?:widely\s+|now\s+|also\s+|generally\s+|commonly\s+)?(?:(?:reported|said|announced|claimed|confirmed|alleged|expected|believed|understood|thought|estimated|rumou?red|feared|hoped|predicted|forecast)(?:\s+(?:on|in|by|at|during|over|yesterday|today|earlier|last|this)\b[^.!?,]{0,40}?)?,?\s+(?:that|the|a|an|some|many|most|more|there)\b|(?:recommended|advised|agreed|decided|suggested)\s+(?:that|to)\b)'
+			// "It was found on Monday that the dam was at 45%" (2.18.0); not
+			// "It was found on the beach", where "it" is the thing.
+			. '|^it\s+(?:is|was|has\s+been|had\s+been)\s+(?:(?:later|now|also|since)\s+)?(?:found|discovered|revealed|shown|proven|established|learnt|learned|noted|recorded)\b[^.!?]{0,40}?\bthat\b'
+			// A holiday, the weather or the power: "It's Heritage Day on
+			// Wednesday, so…", "It's load shedding again tonight" (2.18.0).
+			. '|^it(?:\'s|\x{2019}s|\s+(?:is|was|will\s+be))\s+(?:(?:a|the)\s+)?(?:(?-i:\p{Lu})[\p{L}\'\x{2019}]+\s+){1,3}(?:day|eve)\b|^it(?:\'s|\x{2019}s|\s+(?:is|was|will\s+be))\s+(?:black\s+friday|cyber\s+monday|good\s+friday|ramadan|diwali|eid|pesach|hanukkah|valentine\W?s|new\s+year)\b'
+			. '|^it(?:\'s|\x{2019}s|\s+(?:is|was|will\s+be))\s+(?:(?:still|also)\s+)?(?:load\s*-?\s*shedding|raining|snowing|pouring|hailing|drizzling|storming|windy|misty|foggy|cloudy|humid)\b'
+			// A time, a day or a person: "It's 2026 and…", "It's Friday, so…",
+			// "It's me again", "It's not you, it's Microsoft"; and a saying:
+			// "It's a myth that…", "It is a well-known fact that…".
+			. '|^it(?:\'s|\x{2019}s|\s+(?:is|was))\s+(?:not\s+)?(?:(?:19|20)\d\d\b|\d{1,2}(?:[:h]\d\d)?\s*(?:am|pm)\b|\d{1,2}\s+o\W?clock\b|(?:me|you|us|them|him|her|mine|yours|ours|today|tonight|tomorrow|yesterday|late|early|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|morning|afternoon|evening|night|midnight|noon|summer|winter|spring|autumn|christmas|easter|january|february|march|april|may|june|july|august|september|october|november|december)\b)'
+			. '|^it(?:\'s|\x{2019}s|\s+(?:is|was))\s+(?:not\s+)?(?:a|an)\s+(?:(?:common|popular|widespread|old|well-known|known|urban)\s+)?(?:myth|misconception|fact|truth|secret|saying)\s+that\b'
+			. '|^it(?:\'s|\x{2019}s|\s+(?:is|was|has|had))\s+(?:been\s+)?(?:almost\s+|nearly\s+|over\s+|more\s+than\s+|just\s+|exactly\s+)?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|many|several|a\s+few|a\s+couple\s+of)\s+(?:\p{L}+\s+)?(?:years?|months?|weeks?|days?|decades?|hours?|minutes?)\s+(?:since|ago|until|till|before|after|of)\b'
+			. '|^it\s+(?:will\s+|can\s+|may\s+|might\s+|should\s+)?(?:takes?|took)\s+(?:a\s+(?:few|couple)|about|around|roughly|up\s+to|less\s+than|over|\d+)\b'
+			. '|^it\s+(?:seems|appears|turns\s+out|goes\s+without\s+saying|helps\s+to|pays\s+to|makes?\s+(?:sense|no\s+sense|a\s+(?:big\s+)?difference)|(?:does\s*n[o\'\x{2019}]?t|doesn\'t|didn\'t|did\s+not|does)\s+matter|matters\b|(?:has|had)\s+to\s+be\s+(?:said|noted|admitted|asked))\b'
+			. '|^it(?:\'s|\x{2019}s|\s+(?:is|was|has))\s+(?:been\s+(?:said|reported|known|suggested|argued|noted|claimed|shown|proven)|what\s+it\s+is|all\s+about|getting\s+\p{L}+\s+to|(?:the\s+|a\s+)?(?:first|second|third|last|only|\d+(?:st|nd|rd|th))\s+time\b|(?:a|an|the)\s+(?:long|short|busy|great|good|bad|rough|tough|hard)\s+(?:night|day|week|year|month|road|journey|ride))/iu',
+			$s
+		);
+	}
+
+	/**
+	 * Does a second sentence say the first again (2.18.0)? "A gentle
+	 * mineral-based SPF 50+ sunscreen lotion made to protect, nourish & care
+	 * for delicate skin. A gentle mineral-based sunscreen lotion made to
+	 * protect." A product's short description and its long one often start
+	 * the same.
+	 *
+	 * @since 2.18.0
+	 * @param string $a First sentence.
+	 * @param string $b Second sentence.
+	 * @return bool
+	 */
+	public static function repeats_sentence( string $a, string $b ): bool {
+		$na = DFSEO_Analysis::normalise_text( $a );
+		if ( '' !== $na && DFSEO_Analysis::normalise_text( $b ) === $na ) {
+			return true; // "Braai tongs. Braai tongs."
+		}
+		$la = DFSEO_AI_Lang::stems_of( $a );
+		$wa = array_flip( $la );
+		$lb = DFSEO_AI_Lang::stems_of( $b );
+		$wb = array_flip( $lb );
+		if ( ! $la || ! $lb ) {
+			return false;
+		}
+		$same = 0;
+		foreach ( $lb as $w ) {
+			$same += isset( $wa[ $w ] ) ? 1 : 0;
+		}
+		// The second is mostly the first again.
+		if ( count( $lb ) >= 3 && $same >= 0.7 * count( $lb ) ) {
+			return true;
+		}
+		// The first said again with more added: "Gentle sunscreen for babies
+		// and toddlers. Gentle sunscreen for babies and toddlers in a 100 ml
+		// tube."
+		$kept = 0;
+		foreach ( $la as $w ) {
+			$kept += isset( $wb[ $w ] ) ? 1 : 0;
+		}
+		if ( count( $la ) >= 3 && $kept >= 0.8 * count( $la ) && array_slice( $la, 0, 2 ) === array_slice( $lb, 0, 2 ) ) {
+			return true;
+		}
+		// A name, then a sentence that starts with it again: "Hinged
+		// handcuffs. Hinged handcuffs limit wrist movement…".
+		return count( $la ) >= 2 && count( $lb ) > count( $la ) && array_slice( $lb, 0, count( $la ) ) === $la;
+	}
+
+	/**
+	 * Is a text broken in the way a page builder's markup breaks it (2.18.0):
+	 * a word split in two ("for a ll a ges"). Never a short word that is
+	 * whole: "a png file", "npm install", "the www address", "a mm or two".
+	 * A space before a full stop or comma ("skill levels .") is tidied in
+	 * what the Brain writes (tidy_spacing()), and is no reason to take a
+	 * description back.
+	 *
+	 * @since 2.18.0
+	 * @param string $text Text.
+	 * @return bool
+	 */
+	public static function broken_text( string $text ): bool {
+		return self::broken_count( $text ) > 0;
+	}
+
+	/**
+	 * How sure it is that a page builder's markup split a word in a text
+	 * (2.18.0): 2 sure (a word split before its "ll", "for a ll a ges", or
+	 * two words split), 1 likely (one word: "i nt o"), 0 not.
+	 *
+	 * @since 2.18.0
+	 * @param string $text Text.
+	 * @return int 0, 1 or 2.
+	 */
+	public static function broken_count( string $text ): int {
+		// One space between words, and a page's length at most: a long run of
+		// spaces is too slow to match (2.18.0).
+		$text = (string) preg_replace( '/\s+/u', ' ', function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 20000 ) : substr( $text, 0, 20000 ) );
+		// "a ll", "wi ll", "Ca ll": a word split before its "ll". Only where
+		// the two halves make a word, and never on a page about the command
+		// line: "the ll alias", "Do ll and ls show…" (2.18.0).
+		static $ll = null;
+		if ( null === $ll ) {
+			$ll = array_flip( explode( ' ', 'all ball bell bill bull call cell dell dill doll dull fall fell fill full gall gill gull hall hell hill hull ill kill mall mill null pall pill poll pull sell sill tall tell till toll wall well will yell shall small spell still stall skill spill smell shell drill grill chill troll swell dwell quill skull krill frill twill trill knoll scroll stroll thrill shrill' ) );
+		}
+		if ( preg_match_all( '/(?<![\p{L}\p{N}\'\x{2019}])(\p{L}{1,4})\s+ll(?![\p{L}\p{N}\'\x{2019}])/u', $text, $mm ) && ! preg_match( '/\b(?:ls|alias|bash|zsh|terminal|shell|command|linux|unix|ubuntu|macos)\b|\s-[a-z]{1,4}\b/i', $text ) ) {
+			foreach ( $mm[1] as $part ) {
+				if ( isset( $ll[ strtolower( (string) $part ) . 'll' ] ) ) {
+					return 2;
+				}
+			}
+		}
+		// A word, put back together, has a vowel: "a ll a ges" does, music's
+		// "f ff fff" does not; and "the n th term" is how maths writes it
+		// (2.18.0).
+		$n = 0;
+		// A double letter on its own is never a word, so after two letters too:
+		// "fi tt ed" (2.18.0).
+		if ( preg_match_all( '/(?<![\p{L}\p{N}\'\x{2019}])(?:\p{Ll}\s+(?:ll|ss|tt|rr|ff|pp|nn|dd|gg|zz|ck|ng|nt|nd|st|th|ch|sh)|\p{Ll}{2}\s+(?:ss|tt|rr|ff|pp|nn|dd|gg|zz))\s+(?!(?:or|and|of|to|in|on|at|by|per|is|it|the)\b)\p{Ll}{1,4}(?![\p{L}\p{N}])/u', $text, $m ) ) {
+			foreach ( $m[0] as $hit ) {
+				// A word, a short form and a word, not one word split: "made of
+				// ss mesh, with handles in ss tube" (stainless steel) (2.18.0).
+				$bits = preg_split( '/\s+/u', trim( (string) $hit ) );
+				if ( DFSEO_AI_Lang::is_closed( (string) $bits[0] ) && strlen( (string) end( $bits ) ) >= 3 ) {
+					continue;
+				}
+				if ( preg_match( '/[aeiouy]/u', (string) $hit ) && ! preg_match( '/^[nk]\s+th\b/u', (string) $hit ) && ++$n >= 2 ) {
+					break;
+				}
+			}
+		}
+		return $n;
+	}
+
+	/**
+	 * Does a sentence start with a command or a file name, written in small
+	 * letters on purpose ("makepkg -si fetches…", "wp-config.php holds…",
+	 * "npm install…") (2.18.0)? Not a brand in small letters ("adidas has
+	 * launched…") or a web address ("takealot.com is…").
+	 *
+	 * @since 2.18.0
+	 * @param string $s Sentence.
+	 * @return bool
+	 */
+	public static function starts_with_code( string $s ): bool {
+		$first = (string) strtok( ltrim( $s ), " \t\n" );
+		if ( '' === $first || ! preg_match( '/^\p{Ll}[^\s\p{Lu}]*$/u', $first ) ) {
+			return false;
+		}
+		// A web address is a name: "takealot.com is South Africa's…".
+		if ( preg_match( '/^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|za|africa|shop|store|app|dev|info|biz|uk|au|de|nl|us)[,:;]?$/', $first ) ) {
+			return false;
+		}
+		$next = (string) strtok( " \t\n" );
+		return (bool) preg_match( '/[._\/\\\\=-]|\(\)$/', $first )
+			|| 0 === strpos( $next, '-' )
+			|| in_array( rtrim( $first, ',:;' ), array( 'npm', 'npx', 'git', 'sudo', 'yay', 'paru', 'pacman', 'apt', 'apt-get', 'dnf', 'yum', 'brew', 'pip', 'pip3', 'composer', 'php', 'wp', 'curl', 'wget', 'cd', 'ls', 'mkdir', 'chmod', 'chown', 'ssh', 'scp', 'rsync', 'tar', 'docker', 'kubectl', 'systemctl', 'makepkg', 'flatpak', 'snap', 'node', 'yarn', 'pnpm', 'python', 'python3', 'cargo', 'go', 'grep', 'sed', 'awk', 'cat', 'echo', 'nano', 'vim' ), true );
+	}
+
+	/**
+	 * A text with the spaces a page builder's markup leaves taken out: before
+	 * a full stop or comma ("skill levels ." → "skill levels."), and inside
+	 * brackets ("( www.example.co.za )"). Spaces before "!", "?", ";" and
+	 * ":" stay: French writes them (2.18.0).
+	 *
+	 * @since 2.18.0
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function tidy_spacing( string $text ): string {
+		$text = (string) preg_replace( '/(?<=[\p{L}\p{N}"\x{201D})\]])\s+(?=[.,](?:\s|$))/u', '', $text );
+		return (string) preg_replace( array( '/\(\s+(?=\S)/u', '/(?<=\S)\s+\)/u' ), array( '(', ')' ), $text );
 	}
 
 	/**
@@ -2171,12 +3099,28 @@ final class DFSEO_AI_Writer {
 		// bring your ID document" never loses the rest of the list.
 		// Nor in the middle of a list: "You can pay by EFT, credit card,
 		// PayFast or SnapScan" is not "You can pay by EFT."
-		$next = (string) ( $parts[1] ?? '' );
-		$list = str_word_count( $next ) <= 3 || ( preg_match( '/^(?:and|or)\s/i', $next ) && str_word_count( $next ) <= 5 && ! preg_match( '/^(?:and|or)\s+(?:i|we|you|they|it|he|she|this|that|there|every|each)\b/i', $next ) );
-		if ( ! $list && str_word_count( $first ) >= 5 && DFSEO_AI_Lang::len( $first ) + 1 <= $max && false === strpos( $first, ';' ) && substr_count( $first, '(' ) === substr_count( $first, ')' ) && DFSEO_AI_Lang::clause_ends( $last, $next ) && ! preg_match( '/' . self::TURNS . '|' . self::REQUIRES . '/iu', $rest ) && ! preg_match( '/' . self::LIMITS . '/iu', $first ) ) {
+		$next  = (string) ( $parts[1] ?? '' );
+		$list  = str_word_count( $next ) <= 3 || ( preg_match( '/^(?:and|or)\s/i', $next ) && str_word_count( $next ) <= 5 && ! preg_match( '/^(?:and|or)\s+(?:i|we|you|they|it|he|she|this|that|there|every|each)\b/i', $next ) );
+		$opens = self::opens_aside( $last );
+		if ( ! $list && ! $opens && str_word_count( $first ) >= 5 && DFSEO_AI_Lang::len( $first ) + 1 <= $max && false === strpos( $first, ';' ) && substr_count( $first, '(' ) === substr_count( $first, ')' ) && DFSEO_AI_Lang::clause_ends( $last, $next ) && ! preg_match( '/' . self::TURNS . '|' . self::REQUIRES . '/iu', $rest ) && ! preg_match( '/' . self::LIMITS . '/iu', $first ) ) {
 			return rtrim( $first, '.!?' ) . '.';
 		}
 		return '';
+	}
+
+	/**
+	 * Does a clause only lead in to the sentence, before it says anything
+	 * (2.17.4)? "From trusted cleaning products to café beverage powders, …,
+	 * we deliver quality" is not "From trusted cleaning products to café
+	 * beverage powders.", nor is "If you run CachyOS, this is the fix" "If
+	 * you run CachyOS.".
+	 *
+	 * @since 2.17.4
+	 * @param string $clause The words before the comma or dash.
+	 * @return bool
+	 */
+	private static function opens_aside( string $clause ): bool {
+		return (bool) preg_match( '/^(?:from|with|without|for|in|on|at|by|after|before|during|since|until|till|through|across|among|between|of|to|into|about|over|under|like|unlike|despite|besides|including|beyond|within|along|around|thanks\s+to|due\s+to|apart\s+from|if|when|whenever|because|as|although|though|while|once|unless|whether|where|wherever|whatever|whoever)\b/iu', trim( $clause ) );
 	}
 
 	/**
@@ -2268,7 +3212,7 @@ final class DFSEO_AI_Writer {
 	 */
 	private static function outside_furniture( string $phrase, array $c ): bool {
 		static $memo = array();
-		$pid = (int) $c['id'];
+		$pid         = (int) $c['id'];
 		if ( ! isset( $memo[ $pid ] ) ) {
 			if ( count( $memo ) > 50 ) {
 				$memo = array();
@@ -2336,15 +3280,15 @@ final class DFSEO_AI_Writer {
 		// Only where the sentence reads on without it: "a free caching plugin
 		// — now on WordPress.org — that saves…", never "daily backups — R50
 		// a month extra — free SSL" in the middle of a list.
-		$reads  = '/^\s*(?:that|which|who|whose|where|when|and|so|with|for|to|in|on|at|by|from|into|as|is|are|was|were|has|have|had|can|could|will|would|should|may|might|does|do|did|keeps?|saves?|makes?|gives?|lets?|runs?|works?|stops?|blocks?|sends?|adds?|helps?)\b/iu';
-		$aside  = (string) preg_replace_callback(
+		$reads = '/^\s*(?:that|which|who|whose|where|when|and|so|with|for|to|in|on|at|by|from|into|as|is|are|was|were|has|have|had|can|could|will|would|should|may|might|does|do|did|keeps?|saves?|makes?|gives?|lets?|runs?|works?|stops?|blocks?|sends?|adds?|helps?)\b/iu';
+		$aside = (string) preg_replace_callback(
 			'/\s[\x{2013}\x{2014}]\s[^\x{2013}\x{2014}.!?]{2,90}?\s[\x{2013}\x{2014}]\s(?=(\S+))/u',
 			static function ( $m ) use ( $limits, $reads ) {
 				return preg_match( $limits, $m[0] ) || ! preg_match( $reads, (string) $m[1] ) ? $m[0] : ' ';
 			},
 			$s
 		);
-		$aside  = trim(
+		$aside = trim(
 			(string) preg_replace_callback(
 				'/\s*\([^()]{2,80}\)(?=\s*(\S*))/u',
 				static function ( $m ) use ( $limits, $reads ) {
@@ -2353,13 +3297,13 @@ final class DFSEO_AI_Writer {
 				$aside
 			)
 		);
-		$tries  = array( $aside );
+		$tries = array( $aside );
 		foreach ( array_unique( array( $aside, $s ) ) as $base ) {
 			if ( preg_match( '/^(.+?)(?:\s[\x{2013}\x{2014}]\s|,\s+(?=(?:so|which|because|since|while|meaning|making|so\s+that|and\s+so)\b))(.+)$/u', $base, $m ) ) {
 				$head = rtrim( trim( $m[1] ), ' ,;:' );
 				// Never a tail that turns the sentence round ("— and none of
 				// it touches the domain"): only one that adds to it.
-				if ( ! self::turns_head( trim( $m[2] ) ) && str_word_count( $head ) >= 6 && DFSEO_AI_Lang::clause_ends( (string) preg_replace( '/^.*[.!?]\s+/u', '', $head ) ) ) {
+				if ( ! self::turns_head( trim( $m[2] ) ) && str_word_count( $head ) >= 6 && ! ( self::opens_aside( (string) preg_replace( '/^.*[.!?]\s+/u', '', $head ) ) && false === strpos( (string) preg_replace( '/^.*[.!?]\s+/u', '', $head ), ',' ) ) && DFSEO_AI_Lang::clause_ends( (string) preg_replace( '/^.*[.!?]\s+/u', '', $head ) ) ) {
 					$tries[] = $head;
 				}
 			}
@@ -2706,8 +3650,9 @@ final class DFSEO_AI_Writer {
 		$slots   = DFSEO_AI_Lang::slots( $phrase, $c['lines'] );
 		$heads   = strtolower( DFSEO_AI_Lang::normal( $c['title'] . ' | ' . implode( ' | ', $c['headings'] ) ) );
 		$in_head = (bool) preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $phrase, '/' ) . '(?![\p{L}\p{N}])/u', $heads );
-		// A year goes stale; "ultimate guide" says nothing.
-		if ( preg_match( '/\b(?:19|20)\d{2}\b/', $phrase ) || ! array_diff( $pw, array( 'complete', 'ultimate', 'definitive', 'essential', 'comprehensive', 'guide', 'best', 'top', 'easy', 'simple', 'quick', 'and', 'the', 'a' ) ) ) {
+		// A year goes stale; "ultimate guide" says nothing; nor does "part 2"
+		// (2.17.4).
+		if ( preg_match( '/\b(?:19|20)\d{2}\b/', $phrase ) || ! array_diff( $pw, array( 'complete', 'ultimate', 'definitive', 'essential', 'comprehensive', 'guide', 'best', 'top', 'easy', 'simple', 'quick', 'and', 'the', 'a' ) ) || self::is_sequence_label( $phrase ) ) {
 			return false;
 		}
 		// Only in a notice many pages share ("…in the official WordPress
@@ -2790,6 +3735,801 @@ final class DFSEO_AI_Writer {
 	}
 
 	/**
+	 * A keyword as people type it (2.18.0): no quotes, no "&", dashes or bars
+	 * ("dark & evening – men's perfume" was offered as a keyword).
+	 *
+	 * @since 2.18.0
+	 * @param string $phrase Keyword.
+	 * @return string
+	 */
+	public static function clean_keyword( string $phrase ): string {
+		// One space between words first: a long run of spaces is slow to
+		// match without PCRE's JIT.
+		$p = (string) preg_replace( '/\s+/u', ' ', html_entity_decode( $phrase, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		$p = str_replace( array( "\u{2019}", "\u{2018}" ), "'", $p );
+		$p = (string) preg_replace( '/["\x{201C}\x{201D}\x{00AB}\x{00BB}]|(?<![\p{L}\p{N}])\'|\'(?![\p{L}\p{N}])/u', ' ', $p );
+		// A separator between words goes; one inside a name stays: "24/7",
+		// "b&b", "h&m", "c++".
+		$p = (string) preg_replace( '/\s+(?:&|\+|\||\/)\s+|\s*[|\x{2013}\x{2014}]\s*|\s-\s|(?<=\s)[&\/+](?=\s)/u', ' ', $p );
+		return trim( (string) preg_replace( '/\s+/u', ' ', strtolower( $p ) ) );
+	}
+
+	/**
+	 * Why a phrase is no keyword for this page, or '' (2.18.0):
+	 *  - fragment: it ends half-way through a name ("acorn kids surf's") or on
+	 *    a small word ("days hospitals and");
+	 *  - no_type: on a product, only the words of its line name, not what it
+	 *    is ("roar explore" for "Acorn Kids Roar & Explore - 210 Piece Dinosaur
+	 *    Puzzle", "chill feet" for a "Teacher's Day Gift Set - Achey Goo &
+	 *    Chill Feet").
+	 *
+	 * @since 2.18.0
+	 * @param string       $phrase Keyword.
+	 * @param WP_Post|null $post   The page.
+	 * @return string
+	 */
+	public static function keyword_flaw( string $phrase, ?WP_Post $post = null ): string {
+		$p = self::clean_keyword( $phrase );
+		$w = DFSEO_AI_Lang::words( $p );
+		if ( ! $w ) {
+			return 'cut_off';
+		}
+		$n    = count( $w );
+		$last = (string) end( $w );
+		$prev = (string) ( $w[ $n - 2 ] ?? '' );
+		// Words no search starts or ends with, in English. Not "first",
+		// "after", "under", "near", "me", "today" or "later": "first aid kit",
+		// "plumber near me", "load shedding today", "buy now pay later" are
+		// what people type, and so are "being a dad" and "gifts for her".
+		// Afrikaans small words ("van", "die", "word") only count on a page
+		// written in Afrikaans: "van hire cape town" (2.18.0).
+		$never_start = array( 'a', 'an', 'and', 'or', 'nor', 'but', 'so', 'yet', 'of', 'to', 'with', 'by', 'for', 'in', 'on', 'at', 'from', 'into', 'onto', 'as', 'than', 'that', 'this', 'these', 'those', 'be', 'been', 'not', 'also', 'too' );
+		$never_end   = array( 'a', 'an', 'the', 'and', 'or', 'nor', 'but', 'of', 'to', 'with', 'by', 'for', 'from', 'at', 'as', 'than', 'into', 'onto', 'via', 'per', 'your', 'my', 'our', 'their', 'his', 'its', 'this', 'that', 'these', 'those', 'which', 'who', 'is', 'are', 'was', 'were', 'be', 'very', 'really', 'just', 'in', 'on' );
+		// A particle after any word, as in kids dress up, car tune up and
+		// drop off; "in" and "on" only after a verb, as in sign in, add on,
+		// kids ride on and iphone trade in.
+		$particle = '' !== $prev && in_array( $last, array( 'in', 'on' ), true ) && DFSEO_AI_Lang::is_phrasal( $prev, $last );
+		// Compounds people type: at home workouts, on page seo, on grid
+		// inverters, in ear headphones, in vitro fertilisation, a la carte
+		// menus, a cappella choirs, his and hers.
+		$compound = $n > 1 && preg_match( '/^(?:(?:at|in|on)\s+(?:home|house|store|site|page|demand|line|call|person|depth|ground|board|stock|time|the\s+go|grid|ear|vitro|vivo|situ)|to\s+do|for\s+(?:sale|rent|hire)|his\s+(?:and\s+)?hers|a\s+la\s+\p{L}{3,}|a\s+cappella|ad\s+hoc|not\s+for\s+profit|per\s+se|pro\s+bono)\b/u', $p );
+		// A name in the page's title: "Die Bakkery", "In The Pink Boutique",
+		// "A Taste of Home", "Doctor Who" before a colon, "Die Strandloper"
+		// after a dash. The whole name, a name with more after it ("die
+		// strandloper langebaan"), or its start where the name goes on with a
+		// word of its own or with "by" or "in" and a name ("To Kill a
+		// Mockingbird by Harper Lee", "A Level Tutors in Cape Town"): never
+		// "a taste" of "A Taste of Home", nor "a guide" of "A Guide to Load
+		// Shedding" (2.18.0).
+		$name = $n > 1 && $post instanceof WP_Post && self::title_names( $w, (string) $post->post_title );
+		// A question people type ends on a small word: "what is pepper
+		// spray used for", "who is it for", "who do i report a pothole to".
+		// Not one that stops before what it asks about: "how to apply for",
+		// "where to stay in" (2.18.0).
+		$question = (bool) preg_match( '/^(?:what|how|why|where|which|who|whom|when|is|are|can|do|does|did|should|will)\b/', $p );
+		$cut_q    = $question && preg_match( '/\bto\s+\p{L}+\s+(?:for|with|from|to|of|in|on|at|by|into)$/u', $p );
+		$asks     = $n > 2 && $question && in_array( $last, array( 'for', 'with', 'from', 'to', 'of', 'in', 'on', 'at', 'by', 'into' ), true ) && ! $cut_q;
+		// "Near me" in Afrikaans: "loodgieter naby my".
+		$naby  = (bool) preg_match( '/\bnaby\s+my$/', $p );
+		$start = in_array( $w[0], $never_start, true ) && ! $compound && ! $name;
+		$end   = in_array( $last, $never_end, true ) && ! $particle && ! $asks && ! $naby && ! $name;
+		if ( self::page_is_afrikaans( $post ) ) {
+			// Afrikaans searches start with a question word as English ones
+			// do ("hoe om n geyser te vervang", "wat kos n testament"), and
+			// places with "De" ("de rust gastehuis"); "die …" is half.
+			$asks_af = in_array( $w[0], array( 'hoe', 'wat', 'waar', 'wanneer', 'hoekom', 'waarom', 'watter', 'wie', 'kan', 'moet', 'is', 'de' ), true );
+			$start   = $start || ( DFSEO_AI_Lang::is_other_small_word( $w[0] ) && ! $name && ! $asks_af );
+			$end     = $end || ( DFSEO_AI_Lang::is_other_small_word( $last ) && ! $naby && ! $name );
+		}
+		if ( $n > 1 && ( $start || $end ) ) {
+			// Sure: it stops half-way, on "the", "and" or "your" ("plumbing
+			// services in the", "days hospitals and"), on "of" or "for" when
+			// it asks nothing ("gifts for"), or before what it asks about ("how
+			// to apply for"). Never for how it starts: "OR Tambo", the "AND
+			// gate" and "NOR flash" start on those words (2.18.0).
+			$cut = $cut_q
+				|| ( $end && in_array( $last, array( 'the', 'an', 'and', 'or', 'nor', 'but', 'your', 'my', 'our', 'their', 'his', 'its', 'these', 'those', 'very', 'really', 'than' ), true ) )
+				|| ( $end && ! $question && in_array( $last, array( 'of', 'from', 'with', 'for', 'into', 'onto', 'via', 'per', 'at', 'to', 'as' ), true ) )
+				|| ( $start && 'than' === $w[0] );
+			// Starting on "and", "or" or "nor": sure only where the page writes
+			// it as the joining word and never as a name ("we fix leaks and
+			// burst pipes", "call or WhatsApp us"). Where it writes it as a name
+			// anywhere, in a heading, a list or a table too ("OR Tambo
+			// International", "The AND Gate", "NAND and NOR Gates", "we sing And
+			// Can It Be"), it is one; where it cannot tell (only with the capital
+			// a heading or a sentence's start gives every word), it is offered
+			// (2.18.0).
+			$conj = $start && in_array( $w[0], array( 'and', 'or', 'nor' ), true );
+			$use  = $conj ? ( $post instanceof WP_Post ? self::conjunction_use( $w, $post ) : 'cut' ) : '';
+			if ( ! $cut && $conj ) {
+				$cut = 'cut' === $use;
+			}
+			// Nor where it ends on a name the page writes in capitals ("TUT
+			// ITS", the university's student system).
+			if ( $cut && ! $cut_q && $end && $post instanceof WP_Post && self::used_as_unit( $w, $post, false, true ) ) {
+				$cut = false;
+			}
+			if ( $cut ) {
+				return 'cut_off';
+			}
+			// Likely: it starts or ends on a small word that may be part of a
+			// name or a thing ("a level tutors", "on tap plumbing", "kids ride
+			// on"), unless the page itself shows it is ("A-Level", "Our A Level
+			// tutors", "Call In Touch Electrical", "On Tap Plumbing is…", the
+			// site's own name).
+			$unit = $post instanceof WP_Post && ( $conj
+				? 'name' === $use && ( ! $end || self::used_as_unit( $w, $post, false, true ) || self::written_as_title( $w, $post ) )
+				: self::used_as_unit( $w, $post, $start, $end ) );
+			if ( ! $unit ) {
+				return 'fragment';
+			}
+		}
+		// One word that says nothing ("the", "of").
+		if ( 1 === $n && ( in_array( $last, $never_start, true ) || in_array( $last, $never_end, true ) ) ) {
+			return 'cut_off';
+		}
+		// Half a name: "acorn kids surf's", where the title goes on ("Acorn
+		// Kids "Surf's Up" Bubble Bath"). One word ("nando's") is a name, and
+		// so is one the title ends with or does not have ("st john's"), and
+		// one the page goes on from in many ways ("Mama Rosa's has…", "at
+		// Mama Rosa's on Friday", "Mama Rosa's in Bellville") (2.18.0).
+		if ( $n > 1 && preg_match( "/'s$/", $last ) ) {
+			if ( ! $post instanceof WP_Post ) {
+				return 'cut_off';
+			}
+			// Where the page has it: what comes next, or the end of a line.
+			$q    = preg_quote( $p, '/' );
+			$next = array();
+			$ends = 0;
+			foreach ( array( (string) $post->post_title, (string) $post->post_content ) as $where ) {
+				$plain = ' ' . self::clean_keyword( wp_strip_all_tags( $where ) ) . ' ';
+				// The whole word that follows: "back-to-school" is no "back"
+				// (2.18.0).
+				if ( preg_match_all( '/ ' . $q . ' (\p{L}[\p{L}\p{N}\'-]*)/u', $plain, $mm ) ) {
+					foreach ( $mm[1] as $x ) {
+						$next[ (string) $x ] = ( $next[ (string) $x ] ?? 0 ) + 1;
+					}
+				}
+				$ends += (int) preg_match_all( '/ ' . $q . '(?:[.,;:!?)]| *$)/u', $plain );
+			}
+			$on = array_sum( $next );
+			// It goes on, and mostly the same way: sure where that cuts a
+			// saying in two ("surf's up"); likely where a name goes on ("st
+			// mary's" of "St Mary's Church").
+			if ( $on > $ends && max( $next ) >= 0.6 * $on ) {
+				$top = (string) array_search( max( $next ), $next, true );
+				return in_array( $top, array( 'up', 'out', 'off', 'down', 'over', 'back', 'away' ), true ) ? 'cut_off' : 'fragment';
+			}
+		}
+		// A book's title is what people search for it (2.18.0): "long walk to
+		// freedom", "born a crime".
+		$book = $post instanceof WP_Post && ( preg_match( '/\b(?:paperback|hardcover|hardback|softcover|novel|autobiography|memoir|biography|isbn|ebook)\b|\bby (?-i:\p{Lu})/iu', (string) $post->post_title ) || preg_match( '/\b(?:paperback|hardcover|hardback|novel|autobiography|memoir|biography|isbn|set\s+work|bestseller)\b/iu', function_exists( 'mb_substr' ) ? mb_substr( wp_strip_all_tags( (string) $post->post_excerpt . ' ' . (string) $post->post_content ), 0, 600 ) : '' ) );
+		if ( $post instanceof WP_Post && 'product' === $post->post_type && ! $book ) {
+			$title = self::clean_keyword( wp_strip_all_tags( (string) $post->post_title ) );
+			$tw    = array_flip( DFSEO_AI_Lang::words( $title ) );
+			$heads = self::product_heads( (string) $post->post_title );
+			// Only kinds the page itself names in small letters ("a 12V
+			// electric ride on car"): a name after a dash ("In Cold Blood –
+			// Truman Capote") is no kind of thing (2.18.0).
+			$body = wp_strip_all_tags( (string) $post->post_excerpt . ' ' . (string) $post->post_content );
+			if ( '' !== trim( $body ) ) {
+				$body  = function_exists( 'mb_substr' ) ? mb_substr( $body, 0, 20000 ) : substr( $body, 0, 20000 );
+				$heads = array_values(
+					array_filter(
+						$heads,
+						static function ( $h ) use ( $body ) {
+							return (bool) preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( (string) $h, '/' ) . '/u', $body );
+						}
+					)
+				);
+			}
+			if ( $heads && count( $tw ) >= 3 ) {
+				$inside = true;
+				foreach ( $w as $x ) {
+					$inside = $inside && isset( $tw[ $x ] );
+				}
+				// A model ("cudy wr3000", "weber spirit e-325") is what people
+				// search for it.
+				$has_type = (bool) preg_match( '/\p{L}-?\d|\d-?\p{L}/u', $p );
+				$kinds    = array_flip( array_map( array( 'DFSEO_AI_Lang', 'stem' ), $heads ) );
+				foreach ( $w as $x ) {
+					$has_type = $has_type || isset( $kinds[ DFSEO_AI_Lang::stem( $x ) ] );
+				}
+
+				if ( $inside && ! $has_type ) {
+					return 'no_type';
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Is a phrase a name in a page's title (2.18.0): one of its parts (between
+	 * dashes, colons and brackets) whole, that part with more after it ("die
+	 * strandloper langebaan" for "Spyskaart – Die Strandloper"), or the start
+	 * of one that goes on with a word of its own ("In The Pink" of "In The
+	 * Pink Boutique") or with "by" or "in" and a name ("To Kill a Mockingbird
+	 * by Harper Lee", "A Level Tutors in Cape Town")? Never "a taste" of "A
+	 * Taste of Home", nor "a guide" of "A Guide to Load Shedding".
+	 *
+	 * @since 2.18.0
+	 * @param string[] $w     The phrase's words.
+	 * @param string   $title The page's title.
+	 * @return bool
+	 */
+	private static function title_names( array $w, string $title ): bool {
+		$t = html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		// One space between words, and a title's length at most: a long run
+		// of spaces is slow to split without PCRE's JIT.
+		$t = (string) preg_replace( '/\s+/u', ' ', function_exists( 'mb_substr' ) ? mb_substr( $t, 0, 300 ) : substr( $t, 0, 300 ) );
+		$n = count( $w );
+		foreach ( (array) preg_split( '/ [\x{2013}\x{2014}|-] | ?[:|] ?| ?[(\[\])] ?/u', $t ) as $part ) {
+			$tw = DFSEO_AI_Lang::words( self::clean_keyword( (string) $part ) );
+			$k  = count( $tw );
+			if ( $k < 2 ) {
+				continue;
+			}
+			// Never a phrase that stops on a small word past the name, or
+			// inside it: "plumbing services in the" of "Plumbing Services in
+			// the Northern Suburbs", "gifts for" of "Gifts for Every Occasion"
+			// (2.18.0).
+			$small = DFSEO_AI_Lang::is_closed( (string) end( $w ) );
+			if ( $k <= $n && array_slice( $w, 0, $k ) === $tw && ( $k === $n || ! $small ) ) {
+				return true;
+			}
+			if ( array_slice( $tw, 0, $n ) !== $w ) {
+				continue;
+			}
+			$next = (string) $tw[ $n ];
+			// A song's or a book's name before who made it, even where it ends
+			// on a small word: "Let It Be by The Beatles", "Stand By Me by Ben
+			// E. King" (2.18.0).
+			if ( $small ) {
+				if ( 'by' === $next && preg_match( '/\b' . preg_quote( (string) end( $w ), '/' ) . ' by (?-i:\p{Lu})/iu', (string) $part ) ) {
+					return true;
+				}
+				continue;
+			}
+			if ( ( ! DFSEO_AI_Lang::is_closed( $next ) && strlen( (string) end( $w ) ) > 2 ) || ( in_array( $next, array( 'by', 'in', 'at', 'near' ), true ) && preg_match( '/\b' . $next . ' (?-i:\p{Lu})/iu', (string) $part ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Does the page show that a phrase which starts or ends on a small word
+	 * is one thing (2.18.0)? The site's own name ("On Tap Plumbing"); the two
+	 * words joined by a hyphen ("on-grid", "In-Ear", "trade-in"); the small
+	 * word with a capital in the middle of a sentence ("Our A Level tutors",
+	 * "at A Cut Above Hair Salon", "Call In Touch Electrical", "Vitamin A",
+	 * "Doctor Who"), not in a heading where every word has one ("Plumbers In
+	 * Cape Town"); or a sentence that starts with it as a name that does
+	 * something ("On Tap Plumbing is a family business", "Die Strandloper
+	 * se spyskaart"), which a place ("In Cape Town, …") never does.
+	 *
+	 * @since 2.18.0
+	 * @param string[] $w     The phrase's words.
+	 * @param WP_Post  $post  The page.
+	 * @param bool     $start It starts on a small word.
+	 * @param bool     $end   It ends on one.
+	 * @return bool
+	 */
+	private static function used_as_unit( array $w, WP_Post $post, bool $start, bool $end ): bool {
+		$n = count( $w );
+		if ( $n < 2 ) {
+			return false;
+		}
+		$site = DFSEO_AI_Lang::words( self::clean_keyword( DFSEO_AI_Lang::without_legal_form( (string) get_bloginfo( 'name' ) ) ) );
+		$k    = count( $site );
+		if ( $k >= 2 && ( ( $k <= $n && array_slice( $w, 0, $k ) === $site ) || array_slice( $site, 0, $n ) === $w ) ) {
+			return true;
+		}
+		list( $title, $text, $prose ) = self::unit_text( $post );
+		$q                            = static function ( string $x ): string {
+			return preg_quote( $x, '/' );
+		};
+		$up                           = static function ( string $x ): string {
+			return function_exists( 'mb_strtoupper' ) ? mb_strtoupper( mb_substr( $x, 0, 1 ) ) . mb_substr( $x, 1 ) : ucfirst( $x );
+		};
+		// With a capital, or all in capitals: "OR Tambo", "the AND gate",
+		// "NOR flash" (2.18.0).
+		$cap   = static function ( string $x ) use ( $q, $up ): string {
+			$all = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $x ) : strtoupper( $x );
+			return '(?:' . $q( $up( $x ) ) . ( $all !== $up( $x ) ? '|' . $q( $all ) : '' ) . ')';
+		};
+		$pairs = array();
+		if ( $start ) {
+			$pairs[] = array( $w[0], $w[1] );
+		}
+		if ( $end ) {
+			$pairs[] = array( $w[ $n - 2 ], $w[ $n - 1 ] );
+		}
+		foreach ( $pairs as $pair ) {
+			if ( preg_match( '/(?<![\p{L}\p{N}])' . $q( $pair[0] ) . '-' . $q( $pair[1] ) . '(?![\p{L}\p{N}])/iu', $title . "\n" . $text ) ) {
+				return true;
+			}
+		}
+		if ( $start && preg_match( '/[\p{Ll}\p{N},;)] ' . $cap( $w[0] ) . ' (?i:' . $q( $w[1] ) . ')(?![\p{L}\p{N}])/u', $prose ) ) {
+			return true;
+		}
+		if ( $start && preg_match( '/(?:^|[.!?] |\n)' . $cap( $w[0] ) . ' ' . $q( $up( $w[1] ) ) . '(?: (?-i:\p{Lu})[\p{L}\'\x{2019}-]*){0,3} (?:is|are|was|were|has|have|had|does|did|will|can|offers?|provides?|sells?|makes?|serves?|opened|started|se|het|bied|verkoop)\b/u', $prose ) ) {
+			return true;
+		}
+		// All in capitals, before a name or a thing ("OR Tambo International",
+		// "A NOR gate is…"): lines all in capitals are left out of the prose,
+		// and so is a title all in capitals.
+		$caps = '/(?<![\p{L}\p{N}])' . $q( function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $w[0] ) : strtoupper( $w[0] ) ) . ' (?i:' . $q( $w[1] ) . ')(?![\p{L}\p{N}])/u';
+		if ( $start && strlen( $w[0] ) >= 2 && ( preg_match( $caps, $prose ) || ( preg_match( '/\p{Ll}/u', $title ) && preg_match( $caps, $title ) ) ) ) {
+			return true;
+		}
+		// A small word all in capitals after the word before it: a name ("TUT
+		// ITS"), in the words or in a title not all in capitals (2.18.0).
+		if ( $end && strlen( $w[ $n - 1 ] ) >= 2 ) {
+			$caps = '/(?<![\p{L}\p{N}])(?i:' . $q( $w[ $n - 2 ] ) . ') ' . $q( function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $w[ $n - 1 ] ) : strtoupper( $w[ $n - 1 ] ) ) . '(?![\p{L}\p{N}])/u';
+			if ( preg_match( $caps, $prose ) || ( preg_match( '/\p{Ll}/u', $title ) && preg_match( $caps, $title ) ) ) {
+				return true;
+			}
+		}
+		// A small word with a capital after a name: Vitamin A, Plan A and
+		// Doctor Who.
+		return $end && in_array( $w[ $n - 1 ], array( 'a', 'who' ), true ) && (bool) preg_match( '/(?<![\p{L}\p{N}])(?i:' . $q( $w[ $n - 2 ] ) . ') ' . $q( $up( $w[ $n - 1 ] ) ) . '(?![\p{L}\p{N}])/u', $prose );
+	}
+
+	/**
+	 * How a page writes a phrase that starts on "and", "or" or "nor"
+	 * (2.18.0), read in its title and every line of it, headings, lists and
+	 * tables too:
+	 *  - 'name': as a name, somewhere: in capitals where the line is not all
+	 *    in capitals, at a line's or sentence's start or after a small word
+	 *    ("OR Tambo International", "The AND Gate", "NAND and NOR Gates", "fly
+	 *    into OR Tambo"); with a capital after a word in small letters ("we
+	 *    sing And Can It Be"); joined by a hyphen; or the site's own name.
+	 *    Never in capitals after a word with a capital ("EFT OR cash",
+	 *    "Bellville AND Durbanville", "Salt AND Pepper"): that is emphasis,
+	 *    or the middle of a longer name.
+	 *  - 'cut': only as the joining word, in small letters ("we fix leaks
+	 *    and burst pipes", "call or WhatsApp us"), or not at all: nothing
+	 *    says it is a name.
+	 *  - '': it cannot tell: only with the capital a heading's words or a
+	 *    sentence's start all get ("Shuttle To Or Tambo", "Or Tambo trips
+	 *    leave daily").
+	 *
+	 * @since 2.18.0
+	 * @param string[] $w    The phrase's words.
+	 * @param WP_Post  $post The page.
+	 * @return string 'name', 'cut' or ''.
+	 */
+	private static function conjunction_use( array $w, WP_Post $post ): string {
+		$n    = count( $w );
+		$site = DFSEO_AI_Lang::words( self::clean_keyword( DFSEO_AI_Lang::without_legal_form( (string) get_bloginfo( 'name' ) ) ) );
+		$k    = count( $site );
+		if ( $k >= 2 && ( ( $k <= $n && array_slice( $w, 0, $k ) === $site ) || array_slice( $site, 0, $n ) === $w ) ) {
+			return 'name';
+		}
+		list( $title, $text ) = self::unit_text( $post );
+		// The small word and the word after it, as the page has them ("OR
+		// Tambo" for "or tambo car hire"), with a plural where that is the
+		// phrase's end ("NOR Gates" for "nor gate").
+		$find   = '/(?<![\p{L}\p{N}])(' . preg_quote( (string) $w[0], '/' ) . ')( +|-)' . preg_quote( (string) $w[1], '/' ) . ( 2 === $n ? '(?:s|es)?' : '' ) . '(?![\p{L}\p{N}])/iu';
+		$lead   = array( 'the', 'a', 'an', 'to', 'from', 'at', 'in', 'into', 'on', 'via', 'near', 'our', 'your', 'this', 'that', 'with', 'and', 'or', 'of', 'for', 'by', 'die', 'na', 'van', 'en' );
+		$lower  = 0;
+		$strong = 0;
+		$seen   = 0;
+		// "O.R. Tambo": a name, written with its full stops.
+		if ( 'or' === $w[0] && preg_match( '/(?<![\p{L}\p{N}])O\.\s?R\.?\s+' . preg_quote( (string) $w[1], '/' ) . '(?![\p{L}\p{N}])/iu', $title . "\n" . $text ) ) {
+			return 'name';
+		}
+		foreach ( array_merge( array( $title ), (array) preg_split( '/\n+/u', $text ) ) as $line ) {
+			$line = str_replace( array( "\u{2019}", "\u{2018}" ), "'", (string) $line );
+			if ( '' === trim( $line ) || ! preg_match_all( $find, $line, $mm, PREG_OFFSET_CAPTURE ) ) {
+				continue;
+			}
+			$seen += count( $mm[1] );
+			// A line all in capitals says nothing of how a word is written.
+			$shout = ! preg_match( '/\p{Ll}/u', $line );
+			foreach ( $mm[1] as $i => $hit ) {
+				$c = (string) $hit[0];
+				if ( '-' === (string) $mm[2][ $i ][0] ) {
+					++$strong; // "OR-Tambo": one thing.
+					continue;
+				}
+				if ( strtolower( $c ) === $c ) {
+					++$lower;
+					continue;
+				}
+				if ( $shout ) {
+					continue;
+				}
+				// The word before it on the line, '' at the start of the line or
+				// of a sentence.
+				$before = rtrim( (string) substr( $line, 0, (int) $hit[1] ) );
+				if ( strlen( $before ) > 120 ) {
+					$before = function_exists( 'mb_strcut' ) ? (string) mb_strcut( $before, strlen( $before ) - 120, 120, 'UTF-8' ) : (string) substr( $before, -120 );
+				}
+				$prev = '';
+				if ( '' !== $before && ! preg_match( '/[.!?:;\x{2013}\x{2014}|(\[]$/u', $before ) && preg_match( '/([\p{L}\p{N}\'-]+)\W*$/u', $before, $pm ) ) {
+					$prev = (string) $pm[1];
+				}
+				$small = '' !== $prev && preg_match( '/^[\p{Ll}\p{N}]/u', $prev );
+				if ( strlen( $c ) >= 2 && strtoupper( $c ) === $c ) {
+					// In capitals: a name, unless it follows a word with a capital
+					// (emphasis, or inside a longer name).
+					if ( '' === $prev || $small || in_array( strtolower( $prev ), $lead, true ) ) {
+						++$strong;
+					}
+				} elseif ( $small ) {
+					++$strong; // "we sing And Can It Be".
+				}
+			}
+		}
+		if ( $strong > 0 ) {
+			return 'name';
+		}
+		// Only ever the joining word, or not on the page at all: nothing there
+		// says it is a name.
+		return $lower > 0 || 0 === $seen ? 'cut' : '';
+	}
+
+	/**
+	 * Does the page write a phrase as a title, every word with a capital,
+	 * after a word in small letters ("we sing And Can It Be, Amazing Grace…")
+	 * (2.18.0)? Then a phrase that ends on a small word is a name.
+	 *
+	 * @since 2.18.0
+	 * @param string[] $w    The phrase's words.
+	 * @param WP_Post  $post The page.
+	 * @return bool
+	 */
+	private static function written_as_title( array $w, WP_Post $post ): bool {
+		$up = array();
+		foreach ( $w as $x ) {
+			$x    = (string) $x;
+			$up[] = preg_quote( function_exists( 'mb_strtoupper' ) ? mb_strtoupper( mb_substr( $x, 0, 1 ) ) . mb_substr( $x, 1 ) : ucfirst( $x ), '/' );
+		}
+		list( , $text ) = self::unit_text( $post );
+		// The whole name: not the start of a longer one ("our Where To Stay In
+		// Cape Town guide").
+		return (bool) preg_match( '/(?<![\p{L}\p{N}])\p{Ll}[\p{Ll}\p{N}\'-]* ' . implode( ' ', $up ) . '(?![\p{L}\p{N}])(?![ \t]+(?-i:\p{Lu}))/u', str_replace( array( "\u{2019}", "\u{2018}" ), "'", $text ) );
+	}
+
+	/**
+	 * Is a phrase a name on its page (2.18.0): a part of the page's title
+	 * (title_names()), or a title the page writes with a capital on every
+	 * word in a sentence ("we sing And Can It Be")? Then that it ends on a
+	 * small word says nothing.
+	 *
+	 * @since 2.18.0
+	 * @param string       $phrase Keyword.
+	 * @param WP_Post|null $post   The page.
+	 * @return bool
+	 */
+	public static function is_named( string $phrase, ?WP_Post $post ): bool {
+		if ( ! $post instanceof WP_Post ) {
+			return false;
+		}
+		$w = DFSEO_AI_Lang::words( self::clean_keyword( $phrase ) );
+		return count( $w ) > 1 && ( self::title_names( $w, (string) $post->post_title ) || self::written_as_title( $w, $post ) );
+	}
+
+	/**
+	 * A page's title, words and sentences (the words without headings where
+	 * every word has a capital), as used_as_unit() reads them. Read once per
+	 * page and version of its text.
+	 *
+	 * @since 2.18.0
+	 * @param WP_Post $post The page.
+	 * @return string[] Title, words, sentences.
+	 */
+	private static function unit_text( WP_Post $post ): array {
+		static $memo = array();
+		$key         = (int) $post->ID . ':' . md5( (string) $post->post_title . (string) $post->post_excerpt . (string) $post->post_content );
+		if ( isset( $memo[ $key ] ) ) {
+			return $memo[ $key ];
+		}
+		if ( count( $memo ) > 50 ) {
+			$memo = array();
+		}
+		$cut   = static function ( string $s ): string {
+			return function_exists( 'mb_substr' ) ? mb_substr( $s, 0, 20000 ) : substr( $s, 0, 20000 );
+		};
+		$title = (string) preg_replace( '/\s+/u', ' ', $cut( html_entity_decode( wp_strip_all_tags( (string) $post->post_title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		$text  = (string) preg_replace( '/[ \t]+/u', ' ', $cut( DFSEO_Brain_Text::readable( (string) $post->post_excerpt . "\n\n" . (string) $post->post_content ) ) );
+		$lines = array();
+		foreach ( (array) preg_split( '/\n+|(?<=[.!?])\s+/u', $text ) as $line ) {
+			$long = array_filter(
+				(array) preg_split( '/[^\p{L}]+/u', (string) $line, -1, PREG_SPLIT_NO_EMPTY ),
+				static function ( $x ) {
+					return strlen( (string) $x ) >= 3;
+				}
+			);
+			$caps = count( (array) preg_grep( '/^\p{Lu}/u', $long ) );
+			if ( $long && $caps >= 0.8 * count( $long ) && ( count( $long ) >= 4 || ! preg_match( '/[.!?]\s*$/u', (string) $line ) ) ) {
+				continue;
+			}
+			$lines[] = (string) $line;
+		}
+		$memo[ $key ] = array( $title, $text, implode( "\n", $lines ) );
+		return $memo[ $key ];
+	}
+
+	/**
+	 * Is a page written in Afrikaans or Dutch (no page: no)? Read once per
+	 * page and version of its text.
+	 *
+	 * @since 2.18.0
+	 * @param WP_Post|null $post The page.
+	 * @return bool
+	 */
+	private static function page_is_afrikaans( ?WP_Post $post ): bool {
+		static $memo = array();
+		if ( ! $post instanceof WP_Post || '' === trim( (string) $post->post_content ) ) {
+			return false;
+		}
+		$key = (int) $post->ID . ':' . strlen( (string) $post->post_content );
+		if ( ! isset( $memo[ $key ] ) ) {
+			if ( count( $memo ) > 200 ) {
+				$memo = array();
+			}
+			$memo[ $key ] = DFSEO_AI_Lang::is_afrikaans( wp_strip_all_tags( (string) $post->post_content ) );
+		}
+		return $memo[ $key ];
+	}
+
+	/**
+	 * Is one word the name of what the page is about (2.18.0): a name its
+	 * title leads with, written as a name ("WPVibe", "OneDrive", "SEO",
+	 * "CachyOS")? Then it is a keyword on its own; "netflix" in "YouTube is
+	 * paying creators millions to stay off Netflix", or "cartels" in "Cartels
+	 * are learning drone warfare…", is not.
+	 *
+	 * @since 2.18.0
+	 * @param string  $word One word.
+	 * @param WP_Post $post The page.
+	 * @return bool
+	 */
+	public static function names_subject( string $word, WP_Post $post ): bool {
+		return 2 === self::name_level( $word, $post );
+	}
+
+	/**
+	 * How the title names one word (2.18.0): 2 when the title leads with it
+	 * written as a name, 1 when it is written as a name elsewhere in the
+	 * title ("…put WPVibe on your radar"), 0 when it is an everyday word
+	 * there or not there at all.
+	 *
+	 * @since 2.18.0
+	 * @param string  $word One word.
+	 * @param WP_Post $post The page.
+	 * @return int
+	 */
+	public static function name_level( string $word, WP_Post $post ): int {
+		$title = html_entity_decode( wp_strip_all_tags( (string) $post->post_title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$title = trim( (string) preg_replace( '/^\s*[\[(][^\])]*[\])]\s*/u', '', $title ) );
+		if ( ! preg_match_all( '/[\p{L}\p{N}][\p{L}\p{N}\'\x{2019}.-]*/u', $title, $m ) ) {
+			return 0;
+		}
+		$cased = self::title_cased( $title );
+		foreach ( $m[0] as $i => $w ) {
+			if ( strtolower( $w ) !== strtolower( trim( $word ) ) ) {
+				continue;
+			}
+			// A capital inside it ("WPVibe", "SEO"), or a capital where the title
+			// does not need one.
+			$name = (bool) preg_match( '/^.+\p{Lu}/u', $w ) || ( $i > 0 && preg_match( '/^\p{Lu}/u', $w ) && ! $cased );
+			return $name ? ( $i < 3 ? 2 : 1 ) : 0;
+		}
+		return 0;
+	}
+
+	/**
+	 * What a product is, from its name (2.18.0): the last word of the part of
+	 * its name that is not a size, a colour, a flavour, a model number or a
+	 * list of what is inside. "puzzle" from "Acorn Kids Roar & Explore - 210
+	 * Piece Dinosaur Puzzle", "slush" from "Super Slush - Red", "bath" from
+	 * "Acorn Kids "Surf's Up" Bubble Bath (Grape) - 500ml", "set" from
+	 * "Teacher's Day Gift Set - Achey Goo & Chill Feet", "torch" from
+	 * "Tactical Torch TW-200 1200 Lumens". '' when the name does not say.
+	 *
+	 * @since 2.18.0
+	 * @param string $title Product name.
+	 * @return string
+	 */
+	public static function product_type( string $title ): string {
+		return (string) ( self::product_heads( $title )[0] ?? '' );
+	}
+
+	/**
+	 * What a product is, and the words of its name that say so with it
+	 * (2.18.0): "gel" and "spray" for "Pepper Spray Gel 40ml", "kit", "motor"
+	 * and "gate" for "Centurion D5 Evo Gate Motor Kit", "shampoo" and "wash"
+	 * for "No Tears Shampoo & Body Wash". The words before it only when it
+	 * is the form the product comes in (a gel, a kit, a book): "Police Chain
+	 * Handcuffs" are handcuffs, never a "police chain", and a "Leather Belt
+	 * Holster" no "leather belt". Never the name's first word, where a brand
+	 * goes ("Guardian Pepper Spray"). A keyword with any of them says what
+	 * the product is.
+	 *
+	 * @since 2.18.0
+	 * @param string $title Product name.
+	 * @return string[] What it is first; none when the name does not say.
+	 */
+	public static function product_heads( string $title ): array {
+		static $memo = array();
+		if ( isset( $memo[ $title ] ) ) {
+			return $memo[ $title ];
+		}
+		if ( count( $memo ) > 200 ) {
+			$memo = array();
+		}
+		$t = html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		// One space between words first: a long run of spaces makes the
+		// patterns below slow.
+		$t = trim( (string) preg_replace( '/\s+/u', ' ', function_exists( 'mb_substr' ) ? mb_substr( $t, 0, 300 ) : substr( $t, 0, 300 ) ) );
+		// A book: its author's name, after a dash, is no kind of thing.
+		$book = (bool) preg_match( '/\b(?:paperback|hardcover|hardback|softcover|novel|autobiography|memoir|biography|isbn|ebook)\b|\bby (?-i:\p{Lu})/iu', $t );
+		$t    = trim( (string) preg_replace( '/\s*[(\[][^)\]]*[)\]]/u', ' ', $t ) );
+		// A line's own name in quotes ("Surf's Up") is part of the name.
+		$t     = trim( (string) preg_replace( '/["\x{201C}\x{201D}]/u', '', $t ) );
+		$parts = array_values( array_filter( array_map( 'trim', (array) preg_split( '/\s+[\x{2013}\x{2014}|-]\s+|\s*:\s+/u', $t ) ) ) );
+		// A size or an amount ("500ml", "12V", "7Ah", "1200 Lumens", "21
+		// inch", "Size 9", "SPF 50"), a colour or what it is made of ("Black",
+		// "Stainless Steel", "Leather"): never what the product is.
+		$size = '/^(?:\d[\d.,]*\+?\s*(?:x\s*\d+\s*)?(?:ml|l|lt|ltr|g|gr|kg|mg|cm|mm|m|oz|lb|pack|pk|pcs?|pieces?|pce|sheets?|rolls?|ply|inch|inches|in|ft|ah|mah|v|w|kw|kva|lm|lumens?|gb|tb|mb|mbps|ghz|hz|watts?|volts?|amps?|litres?|liters?|metres?|meters?|pairs?|ct|years?|yrs?)?|x\s*\d+|(?:small|medium|large|xl|xxl|xs|mini|maxi|jumbo|single|double|twin|family|regular|size|inch|inches|lumens?|watts?|volts?|litres?|liters?|ml|kg|spf|pack|piece|pieces|black|white|red|blue|green|yellow|pink|purple|orange|grey|gray|brown|navy|khaki|olive|tan|coyote|camo|multicam|silver|gold|beige|cream|titanium|graphite|midnight|starlight|charcoal|ivory|platinum|leather|nylon|steel|stainless|cotton|wood|wooden|plastic|metal|aluminium|aluminum|canvas|silicone|rubber|polyester|wool|denim|bamboo|glass|ceramic))$/iu';
+		// Which one, never what it is: a flavour or scent, a pattern, a finish,
+		// a roast, an edition or a licence ("Grape", "Grey Elephant", "Black
+		// Chrome", "Medium Roast", "Soprano", "Lifetime Licence"). Taken off
+		// the end of a part after a dash, and off the name itself only where
+		// at least two words are left ("Organic Rooibos" is rooibos).
+		$variant = '/^(?:grape|strawberry|vanilla|chocolate|rooibos|lavender|bubblegum|chamomile|mint|peppermint|coconut|citrus|lemon|honey|berry|apple|watermelon|elephant|dinosaur|unicorn|giraffe|chrome|matte|gloss|glossy|satin|roast|dark|stream|edition|version|lifetime|licence|license|subscription|pro|plus|lite|kids|adults?|soprano|alto|tenor|bass|niv|kjv|esv|grade|ages?|max|ultra|natural|buttermilk|original|recipe|classic|plain|salted|unsalted|spicy|mild|smoked|sweet|bbq|barbecue|cheddar|chilli|dcp|co2|abc|led|lcd|oled|hd|fhd|uhd)$/iu';
+		// A model number ("TW-200", "YRS-24B", "WR3000"): a name, not a kind.
+		$model = '/^(?=.*\d)(?=.*\p{L})[\p{L}\p{N}-]+$/u';
+		$heads = array();
+		for ( $i = count( $parts ) - 1; $i >= 0; $i-- ) {
+			$raw = (string) $parts[ $i ];
+			// Which one, or how it comes: ages 7 to 12, size 9, a 4 button
+			// remote, a 2 pack, a full kit. Or the rule it meets ("First Aid
+			// Kit – Regulation 7 Factory"), or the brand it fits ("Gate
+			// Remote 4 Button – Centurion Nova").
+			if ( $i > 0 && preg_match( '/^(?:(?:ages?|for\s+ages|size|grade)\b|\d+\s*(?:pack|pk|pcs|pieces?|buttons?|pairs?|seater)$|(?:full|complete|starter|basic|deluxe|value|combo)?\s*(?:kit|set|combo|bundle|pack)$|(?:regulation|reg\.?|sabs|sans|nrcs|iso|class|grade)\s*\d)/iu', $raw ) ) {
+				continue;
+			}
+			if ( $i > 0 && class_exists( 'DFSEO_Brain' ) && isset( DFSEO_Brain::KNOWN_CASE[ strtolower( (string) strtok( $raw, ' ' ) ) ] ) ) {
+				continue;
+			}
+			// What it is like, after a dash: "Sealed Lead Acid", "SABS
+			// Approved", "Natural Titanium"; or a book's author ("Long Walk to
+			// Freedom – Nelson Mandela") (2.18.0).
+			if ( $i > 0 && ( preg_match( '/^(?:sealed|approved|certified|genuine|original|refurbished|natural|used|boxed|official|imported|local|proudly)\b|\b(?:approved|certified|compliant|rated|registered|tested|guaranteed)$/iu', $raw ) || ( $book && preg_match( '/^(?-i:\p{Lu}\p{Ll}+)(?: (?:van|de|du|le|la|von|der) )?(?: (?-i:\p{Lu})[\p{Ll}\'\x{2019}-]+){1,2}$/u', $raw ) ) ) ) {
+				continue;
+			}
+			// What it is comes before "for", "with", "in"…: "Bubble Bath for
+			// Kids", "Hand Cuffs with Two Keys", "Holster for Glock 17".
+			$chunks = (array) preg_split( '/\s+(for|with|in|by|from|of|to|and|&|\+)\s+/iu', $raw, -1, PREG_SPLIT_DELIM_CAPTURE );
+			$part   = trim( (string) $chunks[0] );
+			$cut    = count( $chunks ) > 1;
+			$words  = DFSEO_AI_Lang::words( strtolower( $part ) );
+			// A size ("500ml"), one word after the name ("Red", "Cherry"), or a
+			// list of what is in it ("Achey Goo & Chill Feet", "Soprano, Pink").
+			if ( ! $words || preg_match( $size, $part ) || ( $i > 0 && 1 === count( $words ) ) || ( $i > 0 && preg_match( '/&|,|\band\b|\+/u', $raw ) ) ) {
+				continue;
+			}
+			$words = self::product_words( $words, $size, $variant, $model, $i > 0 );
+			// One word before "for" says what it is ("Holster for Glock 17"),
+			// and so does a name of one word ("Handcuffs Chain Type").
+			if ( ! $words || ( count( $words ) < 2 && $i > 0 && ! $cut ) ) {
+				continue;
+			}
+			$n       = count( $words );
+			$heads[] = (string) $words[ $n - 1 ];
+			// A thing named with a verb and its particle: "ride on" in "Kids
+			// Electric Ride On Car", "roll on" in "Roll On Deodorant" (2.18.0).
+			$heads = array_merge( $heads, self::phrasal_heads( $raw, (string) $words[ $n - 1 ] ) );
+			// The words before the form it comes in say what it is too: "bite"
+			// and "insect" in "Insect Bite Gel", "motor" and "gate" in "Gate
+			// Motor Kit". Not a word before another form: in "Pepper Spray
+			// Gel" the spray is what the pepper names ("guardian pepper" is
+			// no kind of thing).
+			$form = '/^(?:gels?|lotions?|creams?|sprays?|sticks?|kits?|sets?|system|books?|box|boxes|packs?|bundles?|refills?|capsules|tablets|powder|oils?|foam|liquid|wash|bars?|tubes?|bottles?|bags|sachets|drops|serum|balm|wipes|pods|combo)$/';
+			if ( preg_match( $form, (string) $words[ $n - 1 ] ) ) {
+				for ( $k = $n - 2; $k >= 1 && $k >= $n - 3; $k-- ) {
+					if ( $k < $n - 2 && preg_match( $form, (string) $words[ $k + 1 ] ) ) {
+						continue;
+					}
+					$heads[] = (string) $words[ $k ];
+				}
+			}
+			// "Shampoo & Body Wash": two things, each what it is.
+			if ( $cut && in_array( strtolower( (string) $chunks[1] ), array( '&', 'and', '+' ), true ) ) {
+				$more = self::product_words( DFSEO_AI_Lang::words( strtolower( (string) ( $chunks[2] ?? '' ) ) ), $size, $variant, $model, false );
+				if ( $more && count( $more ) <= 3 ) {
+					$heads[] = (string) end( $more );
+					$heads   = array_merge( $heads, self::phrasal_heads( (string) ( $chunks[2] ?? '' ), (string) end( $more ) ) );
+				}
+			}
+			break;
+		}
+		$memo[ $title ] = array_values( array_unique( $heads ) );
+		return $memo[ $title ];
+	}
+
+	/**
+	 * The verb of a thing named with a verb and its particle, right before
+	 * what it is (2.18.0): "ride" for "Ride On Car", "roll" for "Roll On
+	 * Deodorant", "plug" for "Plug In Air Freshener".
+	 *
+	 * @since 2.18.0
+	 * @param string $text Part of a product's name.
+	 * @param string $head What it is.
+	 * @return string[]
+	 */
+	private static function phrasal_heads( string $text, string $head ): array {
+		if ( preg_match( '/(?<![\p{L}\p{N}])(\p{L}+)\s+(on|in|up|off)\s+' . preg_quote( $head, '/' ) . '(?![\p{L}\p{N}])/iu', $text, $m ) && DFSEO_AI_Lang::is_phrasal( strtolower( $m[1] ), strtolower( $m[2] ) ) ) {
+			return array( strtolower( $m[1] ) );
+		}
+		return array();
+	}
+
+	/**
+	 * A product name's words without what comes after what it is: sizes,
+	 * model numbers and small words, which one ("Grape"), and "Chain Type".
+	 *
+	 * @param string[] $words   Words.
+	 * @param string   $size    Pattern of sizes and colours.
+	 * @param string   $variant Pattern of variants.
+	 * @param string   $model   Pattern of model numbers.
+	 * @param bool     $after   A part after a dash.
+	 * @return string[]
+	 */
+	private static function product_words( array $words, string $size, string $variant, string $model, bool $after ): array {
+		while ( $words ) {
+			$e    = (string) end( $words );
+			$prev = (string) ( $words[ count( $words ) - 2 ] ?? '' );
+			if ( preg_match( $size, $e ) || preg_match( $model, $e ) || DFSEO_AI_Lang::is_closed( $e ) || ( ( $after || count( $words ) > 2 ) && preg_match( $variant, $e ) ) ) {
+				array_pop( $words );
+				// "Starter Pack", "Value Pack": which pack, not what it is.
+				if ( 'pack' === $e && count( $words ) > 1 && preg_match( '/^(?:starter|full|complete|basic|deluxe|value|combo|gift|family|party|mega|super|bulk|trial|travel|twin|triple|multi)$/', (string) end( $words ) ) ) {
+					array_pop( $words );
+				}
+				continue;
+			}
+			// How it comes, after an amount: "Lotion SPF 50 Pump", "Gel 500ml
+			// Tube"; how many it has: "Gate Remote 4 Button"; a phone's "Dual
+			// SIM"; a book's "Large Print Hardcover".
+			if ( '' !== $prev && preg_match( $size, $prev ) && preg_match( '/^(?:pump|dispenser|tube|tub|jar|bottle|sachet|pouch|refill|buttons?|channels?|ports?|pieces?|pcs|seater|burners?|gang|way|pin|bays?|slots?)$/', $e ) ) {
+				array_pop( $words );
+				continue;
+			}
+			if ( preg_match( '/^(?:dual|single|triple|twin)$/', $prev ) && preg_match( '/^(?:sim|esim|sims)$/', $e ) ) {
+				array_pop( $words );
+				array_pop( $words );
+				continue;
+			}
+			if ( count( $words ) > 1 && ( preg_match( '/^(?:hardcover|hardback|paperback|softcover|ebook|e-book|audiobook)$/', $e ) || ( 'print' === $e && preg_match( '/^(?:large|giant|big|standard)$/', $prev ) ) ) ) {
+				array_pop( $words );
+				continue;
+			}
+			// "Chain Type", "Classic Style": which kind.
+			if ( count( $words ) > 2 && preg_match( '/^(?:type|style|series|model|range|collection|design)$/', $e ) ) {
+				array_pop( $words );
+				array_pop( $words );
+				continue;
+			}
+			break;
+		}
+		// Never a size, a model number or a small word inside what it is.
+		return array_values(
+			array_filter(
+				$words,
+				static function ( $w ) use ( $size, $model ) {
+					return ! preg_match( $size, (string) $w ) && ! preg_match( $model, (string) $w ) && ! DFSEO_AI_Lang::is_closed( (string) $w );
+				}
+			)
+		);
+	}
+
+	/**
 	 * The name a title leads with, as people search it: "dadsfam live chat"
 	 * from "DadsFam Live Chat: Free Self-Hosted Live Chat…", "anydesk not
 	 * working on cachyos" from "AnyDesk Not Working on CachyOS? The Wayland
@@ -2820,11 +4560,29 @@ final class DFSEO_AI_Writer {
 		if ( count( $w ) < 2 || count( $w ) > 6 || preg_match( '/[&,;]/', $low ) || preg_match( '/\b(?:is|are|was|were|has|have|had|will|can|could|should|would|does|do|did|be|been)\b/', $low ) ) {
 			return '';
 		}
+		// Where the page sits in a series ("Part 2 — How Did I Become a
+		// Doormat?"), not what it is about (2.17.4).
+		if ( self::is_sequence_label( $low ) ) {
+			return '';
+		}
 		if ( array_intersect( $w, array( 'you', 'your', 'yours', 'we', 'our', 'us', 'i', 'my', 'me', 'they', 'their', 'them', 'it', 'its' ) ) || DFSEO_AI_Lang::is_closed( (string) end( $w ) ) ) {
 			return '';
 		}
 		$slots = DFSEO_AI_Lang::slots( $low, $c['lines'] );
 		return $slots['n'] >= 2 ? $low : '';
+	}
+
+	/**
+	 * Is a piece of a title only where the page sits in a series: "Part 2",
+	 * "Episode 14", "Step 1", "Day 3", "Vol. II" (2.17.4)? Not a name that
+	 * people search: "Stage 6", "Level 4", "Section 12J", "Chapter 11".
+	 *
+	 * @since 2.17.4
+	 * @param string $s Words.
+	 * @return bool
+	 */
+	public static function is_sequence_label( string $s ): bool {
+		return (bool) preg_match( '/^\s*(?:part|episode|ep|step|day|week|month|volume|vol|lesson|module|session|round|book|season|edition|instalment|installment)\.?\s*(?:\d+[a-z]?|[ivx]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+of\s+(?:\d+|[ivx]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten))?\s*$/iu', $s );
 	}
 
 	/**
@@ -2840,16 +4598,25 @@ final class DFSEO_AI_Writer {
 		if ( '' === $brand || $c['utility'] || 'page' !== $c['type'] || false !== strpos( $title, $brand ) ) {
 			return '';
 		}
+		$word = '';
 		if ( preg_match( '/^about(?:\s+us)?$/', $title ) ) {
-			return 'about ' . $brand;
+			$word = 'about';
+		} elseif ( preg_match( '/^(contact(?:\s+us)?|get in touch)$/', $title ) ) {
+			$word = 'contact';
+		} elseif ( preg_match( '/^(forum|community|faqs?|help|support|help centre|help center|blog|news|shop|store|services|pricing|prices|our team|team|careers|jobs|portfolio|our work|testimonials|reviews|gallery|events|locations|find us|downloads|docs|documentation)$/', $title ) ) {
+			$word = (string) preg_replace( '/^our\s+/', '', $title );
 		}
-		if ( preg_match( '/^(contact(?:\s+us)?|get in touch)$/', $title ) ) {
-			return $brand . ' contact';
+		if ( '' === $word ) {
+			return '';
 		}
-		if ( preg_match( '/^(forum|community|faqs?|help|support|help centre|help center|blog|news|shop|store|services|pricing|prices|our team|team|careers|jobs|portfolio|our work|testimonials|reviews|gallery|events|locations|find us|downloads|docs|documentation)$/', $title ) ) {
-			return $brand . ' ' . (string) preg_replace( '/^our\s+/', '', $title );
+		// A name that already says it ("DadsFam Forum" on its page "Forum"):
+		// "dadsfam forum forum" says nothing more. The name alone is the
+		// front page's to have (2.17.4).
+		$own = DFSEO_AI_Lang::stems_of( $word );
+		if ( $own && ! array_diff_key( array_flip( $own ), array_flip( DFSEO_AI_Lang::stems_of( $brand ) ) ) ) {
+			return '';
 		}
-		return '';
+		return 'about' === $word ? 'about ' . $brand : $brand . ' ' . $word;
 	}
 
 	/**
@@ -2947,8 +4714,8 @@ final class DFSEO_AI_Writer {
 			$keep[] = 0 === $i && $verb ? self::GERUNDS[ $w ] : $w;
 		}
 		$n = count( $keep );
-		if ( $n < 2 || $n > 6 || DFSEO_Brain_Text::is_stop( (string) end( $keep ) ) ) {
-			return '';
+		if ( $n < 2 || $n > 6 || DFSEO_Brain_Text::is_stop( (string) end( $keep ) ) || self::is_sequence_label( implode( ' ', $keep ) ) ) {
+			return ''; // Nor "part 2" out of "Part 2 — How Did I…" (2.17.4).
 		}
 		return implode( ' ', $keep );
 	}
@@ -4059,7 +5826,7 @@ final class DFSEO_AI_Writer {
 			// Points back at something the reader has not seen ("They…",
 			// "Together they…", "Many keep only…", "Besides…", "All six…"),
 			// or at the page itself.
-			if ( preg_match( '/^(this|it|its|they|these|those|that|he|she|together|both|also|then|but|and|so|however|instead|such|here|there|click|subscribe|share|read|see)\b/i', $s ) || self::points_back( $s ) ) {
+			if ( preg_match( '/^(this|it|its|they|these|those|that|he|she|together|both|also|then|but|and|so|however|instead|such|here|there(?!\s+(?:is|are|was|were|has|have|had|will|would|can|could|may|might|must|should)\b)|click|subscribe|share|read|see)\b/i', $s ) || self::points_back( $s ) ) {
 				continue;
 			}
 			// A question, or an invitation rather than a point ("See what
@@ -4459,16 +6226,16 @@ final class DFSEO_AI_Writer {
 	 * @return array
 	 */
 	public static function outline( string $topic, int $words = 0, int $exclude = 0 ): array {
-		$topic     = trim( DFSEO_AI_Lang::normal( $topic ) );
+		$topic = trim( DFSEO_AI_Lang::normal( $topic ) );
 		if ( DFSEO_AI_Lang::is_question( $topic ) ) {
 			return self::question_outline( $topic, $words, $exclude );
 		}
-		$site      = self::site_text();
-		$rest      = trim( (string) preg_replace( '/^how\s+to\s+/i', '', $topic ), " \t?.!" );
-		$task      = DFSEO_AI_Lang::task_of( 'how to ' . $rest, $site );
-		$first     = strtolower( (string) strtok( $topic, ' ' ) );
-		$is_how    = (bool) preg_match( '/^how\s+to\s/i', $topic ) || in_array( $first, DFSEO_AI_Lang::TASK_VERBS, true ) || DFSEO_AI_Lang::is_plain_verb( $first );
-		$task      = $is_how ? $task : '';
+		$site   = self::site_text();
+		$rest   = trim( (string) preg_replace( '/^how\s+to\s+/i', '', $topic ), " \t?.!" );
+		$task   = DFSEO_AI_Lang::task_of( 'how to ' . $rest, $site );
+		$first  = strtolower( (string) strtok( $topic, ' ' ) );
+		$is_how = (bool) preg_match( '/^how\s+to\s/i', $topic ) || in_array( $first, DFSEO_AI_Lang::TASK_VERBS, true ) || DFSEO_AI_Lang::is_plain_verb( $first );
+		$task   = $is_how ? $task : '';
 		// A longer task typed for a brief ("set up DKIM on cPanel for a Cape
 		// Town business"): the sections are about the task itself, the title
 		// keeps who it is for, and it is never an empty "How to" (2.17.2).
@@ -4483,11 +6250,11 @@ final class DFSEO_AI_Writer {
 			}
 			$task = '' !== $task ? $task : $whole;
 		}
-		$cost      = ! $is_how && preg_match( '/\b(prices?|pricing|costs?|rates?|fees?|quotes?)$/i', $topic );
-		$plain     = $is_how ? $task : ( $cost ? trim( (string) preg_replace( '/\s+(?:prices?|pricing|costs?|rates?|fees?|quotes?)$/i', '', $topic ) ) : $topic );
-		$known     = DFSEO_AI_Mind::knows( $plain );
-		$place     = self::place();
-		$kind      = $is_how ? 'task' : ( $cost || preg_match( '/\b(buy|hire|service|services|company|companies|near me|cheap|best)\b/i', $topic ) ? 'commercial' : ( preg_match( '/\s(vs\.?|versus)\s/i', $topic ) ? 'compare' : 'thing' ) );
+		$cost  = ! $is_how && preg_match( '/\b(prices?|pricing|costs?|rates?|fees?|quotes?)$/i', $topic );
+		$plain = $is_how ? $task : ( $cost ? trim( (string) preg_replace( '/\s+(?:prices?|pricing|costs?|rates?|fees?|quotes?)$/i', '', $topic ) ) : $topic );
+		$known = DFSEO_AI_Mind::knows( $plain );
+		$place = self::place();
+		$kind  = $is_how ? 'task' : ( $cost || preg_match( '/\b(buy|hire|service|services|company|companies|near me|cheap|best)\b/i', $topic ) ? 'commercial' : ( preg_match( '/\s(vs\.?|versus)\s/i', $topic ) ? 'compare' : 'thing' ) );
 		// "Best braai spots in Durbanville": a round-up of the best ones, not
 		// something to buy, unless it says so (2.17.1).
 		if ( ! $is_how && ! $cost && preg_match( '/^(?:the\s+)?(?:\d+\s+)?(?:best|top|greatest|favourite|favorite|most\s+\w+)\s+\w/i', $topic ) && ! preg_match( '/\b(buy|hire|price|prices|pricing|cost|costs|service|services|company|companies|near me|cheap)\b/i', $topic ) ) {
@@ -4524,13 +6291,13 @@ final class DFSEO_AI_Writer {
 			$sections[] = DFSEO_AI_Lang::upper_first( (string) $r['name'] );
 		}
 		list( $links, $exists, $words ) = self::outline_pages( $plain, $cost, $words, $exclude );
-		$style  = self::site_style();
-		$caser  = static function ( string $phrase ) use ( $style, $site, $topic ): string {
+		$style                          = self::site_style();
+		$caser                          = static function ( string $phrase ) use ( $style, $site, $topic ): string {
 			$t = DFSEO_Brain_Text::title_case_from( $phrase, $site );
 			return self::keep_typed( $style['title_case'] ? $t : DFSEO_AI_Lang::sentence_case( $t, $site ), $topic );
 		};
-		$plural = DFSEO_AI_Lang::is_plural( $cased );
-		$art    = trim( DFSEO_AI_Lang::with_article( $cased ) ) !== trim( $cased ) ? trim( DFSEO_AI_Lang::article( $cased ) ) . ' ' : '';
+		$plural                         = DFSEO_AI_Lang::is_plural( $cased );
+		$art                            = trim( DFSEO_AI_Lang::with_article( $cased ) ) !== trim( $cased ) ? trim( DFSEO_AI_Lang::article( $cased ) ) . ' ' : '';
 		if ( $is_how ) {
 			$titles = array(
 				/* translators: %s: the task. */
@@ -4709,15 +6476,15 @@ final class DFSEO_AI_Writer {
 	 * @return array Same shape as outline(), with kind 'question'.
 	 */
 	private static function question_outline( string $topic, int $words, int $exclude = 0 ): array {
-		$site     = self::site_text();
-		$style    = self::site_style();
-		$q        = rtrim( trim( $topic ), "? \t" );
-		$q        = (string) preg_replace( '/(?<![\p{L}])i(?![\p{L}\'])/u', 'I', self::site_cased( $q, $site ) );
-		$question = DFSEO_AI_Lang::respell( DFSEO_AI_Lang::upper_first( $q ) . '?' );
-		$aspect   = DFSEO_AI_Lang::aspect( $question );
-		$subject  = self::question_subject( $question );
-		$plain    = '' !== $subject ? $subject : strtolower( $q );
-		$known    = DFSEO_AI_Mind::knows( $plain );
+		$site                           = self::site_text();
+		$style                          = self::site_style();
+		$q                              = rtrim( trim( $topic ), "? \t" );
+		$q                              = (string) preg_replace( '/(?<![\p{L}])i(?![\p{L}\'])/u', 'I', self::site_cased( $q, $site ) );
+		$question                       = DFSEO_AI_Lang::respell( DFSEO_AI_Lang::upper_first( $q ) . '?' );
+		$aspect                         = DFSEO_AI_Lang::aspect( $question );
+		$subject                        = self::question_subject( $question );
+		$plain                          = '' !== $subject ? $subject : strtolower( $q );
+		$known                          = DFSEO_AI_Mind::knows( $plain );
 		list( $links, $exists, $words ) = self::outline_pages( $plain, 'cost' === $aspect, $words, $exclude );
 
 		// What a full answer to this kind of question covers.

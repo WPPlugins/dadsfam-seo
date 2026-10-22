@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.17.3
+Stable tag: 2.18.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,10 +19,10 @@ Everything described below works on every site. Nothing is disabled, blurred out
 = Free Features =
 
 * **DadsFam AI, built in** — SEO, AEO and GEO intelligence that runs entirely on your own server: no outside AI service, no API key, no account, nothing sent anywhere and nothing to pay per use. It reads every page and builds a map of what your site knows: the ideas it writes about, the topics its pages form and the main page each topic should point to. With search results connected it learns your own click rate at every position in Google and which kinds of titles and descriptions earn clicks on your site, then writes that way. It never invents facts: everything it suggests comes from your own pages
-* **SEO Brain** — A self-learning brain for SEO, AEO and GEO. It learns your site in the background, prepares fixes and explains each one in plain English (focus keywords, meta descriptions, SEO titles, alt text, schema, broken internal links, thin tag pages, empty settings), and on Autopilot applies them itself. DadsFam AI writes its descriptions from each page's own sentences, its titles to fit Google's width in pixels, its keywords from what people really type and its alt text from what the picture shows. It reads your sitemap pages the way Google does and keeps any that answer "noindex", redirect or fail to load out of the sitemap. It only ever fills in what is empty, keeps an undo for every change, learns from what you accept or undo, and runs entirely on your own server
+* **SEO Brain** — A self-learning brain for SEO, AEO and GEO. It learns your site in the background, prepares fixes and explains each one in plain English (focus keywords, meta descriptions, SEO titles, alt text, schema, broken internal links, thin tag pages, empty settings), and on Autopilot applies them itself. DadsFam AI writes its descriptions from each page's own sentences, its titles to fit Google's width in pixels, its keywords from what people really type and its alt text from what the picture shows. It reads your sitemap pages the way Google does and keeps any that answer "noindex", redirect or fail to load out of the sitemap. It only ever fills in what is empty, keeps an undo for every change and learns from what you accept, undo or rewrite
 * **X-ray any page** — See what DadsFam AI sees: the page's topic, SEO titles that fit Google, descriptions from your own words, focus keywords people would type, the questions people ask and whether the page answers them, the answer AI engines would quote, key takeaways, an FAQ from the page's own sections and what to fix first
 * **Topics, gaps and near-duplicates** — Your site's topics and whether their pages link to the main one, subjects your headings cover that deserve a page of their own, pages that say nearly the same thing, and (with search results) what works on your site
-* **The SEO Brain checks its own work** — About five weeks after each change to a description, schema type or homepage title, it compares four weeks of real search results before and after, allowing for how your whole site moved. What worked teaches it what works on your site (down to the wording of descriptions); what cost clicks is changed back. It also learns what people really search for: keywords from real searches, pages close to page one with what is missing, questions people ask that a page could answer, and what AI assistants do on your site. Needs a results source such as DadsFam SEO Pro (Google Search Console or its own visit counts); developers can supply their own through filters
+* **The SEO Brain checks its own work** — It re-reads what it wrote by itself and takes back what its checks of today would not write (never your own words), learns from the values you rewrite, and notices and works around a run that dies part-way. About five weeks after each change to a description, schema type or homepage title, it compares real search results before and after, allowing for how your whole site moved: what worked teaches it, what cost clicks is changed back. It also learns what people really search for: keywords, pages close to page one, questions a page could answer, and what AI assistants do on your site. Needs a results source such as DadsFam SEO Pro (Google Search Console or its own visit counts); developers can supply their own through filters
 * **The SEO Brain fixes what it finds on your live pages** — It reads your pages the way Google does and flags what breaks SEO from outside the plugin: another SEO tool also writing tags, a canonical pointing elsewhere, two titles, the same schema twice. It adds internal links to the pages that need them from your pages that already mention their focus keyword, finds pages losing search traffic and says why, lists pages that share one title in Google, and (with DadsFam SEO Pro) redirects dead addresses people still visit to the page they meant. Every change can be undone, and pages it changes are cleared from your page cache at once
 * **Weekly SEO Brain email** — Off until you switch it on: every Monday, what the Brain changed, whether it worked, what is waiting for you, pages close to page one and pages losing traffic
 * **On-Page SEO Analysis** — 26-point weighted scoring engine covering keyword placement, density, content length, heading structure, internal/external links, image alt text, readability (Flesch-Kincaid, sentence length, passive voice, transition words) and more. Keywords are matched the way people write them, and titles are measured in pixels, the way Google cuts them
@@ -90,7 +90,7 @@ Either way, thanks for using something I built. — Zak, DadsFam
 
 = DadsFam AI runs on your own server =
 
-DadsFam AI is part of this plugin, not a connection to someone else's AI. It reads your pages from your own database, does its work on your own server and keeps what it learns there. Nothing about your site is sent to an outside AI service, and there is no API key, no account and nothing to pay per use. The DadsFam SEO Pro add-on's assistant and editor tools use the same engine, on the same server.
+DadsFam AI is part of this plugin, not a connection to someone else's AI: it reads your pages from your own database, works on your own server and keeps what it learns there, with no API key, no account and nothing to pay per use. The DadsFam SEO Pro add-on's assistant and editor tools use the same engine.
 
 == Installation ==
 
@@ -130,7 +130,7 @@ The DadsFam SEO Pro add-on is a separate plugin and discloses its own services (
 
 = Will the SEO Brain change my pages without asking? =
 
-Not unless you switch on Autopilot. By default it learns and prepares fixes, and nothing changes until you tap Apply. On Autopilot it only fills in fields that are empty (it never overwrites what you wrote), every change is listed with the value it replaced, and any change, or all of them, can be undone. It runs on your own server and sends nothing anywhere.
+Not unless you switch on Autopilot. By default it learns and prepares fixes, and nothing changes until you tap Apply. On Autopilot it only fills in fields that are empty (it never overwrites what you wrote), every change is listed with the value it replaced, and any change, or all of them, can be undone. It also reads its own earlier changes again as its checks improve, and takes back any they would no longer write; values you changed since are yours and stay. It runs on your own server and sends nothing anywhere.
 
 = Does DadsFam AI send my content to ChatGPT, Claude or another AI service? =
 
@@ -165,6 +165,29 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 9. DadsFam AI on the SEO Brain screen: what it has learned about your site, your topics and whether their pages link to the main one, and the subjects worth a page of their own. Search numbers need a results source such as DadsFam SEO Pro.
 
 == Changelog ==
+
+= 2.18.0 =
+
+* **New: the SEO Brain checks its own work.** Everything Autopilot wrote is read again with the Brain's checks of today. Autopilot takes back by itself only what cannot be read two ways: sample text WordPress, a theme or a page builder put there (WordPress's own "Sample Page" was the description on five sites), words a page builder split ("for a ll a ges"), a keyword that stops half-way ("acorn kids surf's"), a link on the start of a longer name ("Hand cuff" in "Hand cuff pouch"), a redirect to a page that is gone. Every judgment call it offers back with the reason, for you to decide: a line that says it is a test or will be replaced, a keyword that starts or ends on a small word ("a level tutors" may be just what people search), the writer talking ("Quick one for anyone…"), a client's praise, a sentence that leans on the one before it, your name on a link to one of your pages. Keep what it wrote on a page that reads like a test, put back what it took back from it, or say so on the SEO Brain screen, and the page counts as a real one. The page is thought about again at once, and a value taken back is never offered again. One click puts a value back, even after Autopilot has filled the field again; once you have put back two for one reason, the Brain asks before taking back anything for it again. Keywords from real searches are never taken back for their words, and your own work is never touched, not even what you save while a run is going. A redirect is judged by the page it was made for and where it sends people now, looked at again later in case that page is unpublished, kept when a new page takes the same address, made again when the page is published again, and never made and taken back in a loop. The weekly email lists what was taken back.
+* **New: the SEO Brain learns from your edits.** When you rewrite a keyword, title or description it wrote, that kind of fix earns a little less trust, and it learns how you write: the length you like your descriptions, and what you add or take out (a question, your name in the title). A change you leave as it was for two weeks counts in its favour, and offers you turn down three times for one reason stop coming.
+* **New: the SEO Brain heals itself.** On one site the Brain had stopped for nine days without anyone knowing. Now a run that dies part-way is recorded with the step, the page and the error. A PHP error on one page or fix: the run carries on with the others at once, and leaves that page or fix out for a week once the error comes up there three runs in a row, so a plugin that fails now and then never empties the site; the same error on most of the pages a part tries for the first time is that code at fault, not your pages, so that part of the run sits out a day and the screen names the plugin's file. One error on many pages is one note, written once or twice a run. A change saved just before another plugin's error is in the list of changes all the same, so it can be undone. A part of the run that keeps failing sits out a day too, and a reading pass that met errors on most pages never replaces what the Brain learned. Running short of memory or time is about the whole run, not the page it happened on: the Brain stops itself before memory runs out, and when the host's limit is reached anyway its runs are smaller for a week, stop in time and still reach every page. When the host kills a run without a word, every page is noted for a week, so a page that hangs is named exactly and left out; two pages that hang are told from the host's time limit, and a slow run from a dead one. Each run's note is also its lock, so two runs never overlap or wipe out each other's record. The SEO Brain screen says what happened and what was left out, in plain words, with a button to try everything again, and says when runs keep stopping early to stay inside PHP's memory limit. When WordPress's scheduled tasks stop running, it says so, and opening wp-admin starts a short Brain run from your browser after your page has loaded.
+* **Improved: descriptions.** Never the writer talking about the post, a client's praise, a content note, a sentence that starts with "They…" or "It is also…", one said twice, sample text, or one that starts with a command ("makepkg -si…"). A page that says what it offers ("Our team will check your gate motor…", "Booking is highly recommended.") is never mistaken for any of these. Words a page builder's markup split are joined again, and spaces it left before a full stop are taken out. A sentence that starts with "It" right after one that names what the page is about, or a product's "It's a lightweight insect bite gel…", is offered with the name ("Microsoft Edge is not in the official repos…"), for you to check; never "It's a myth that…", "It's 2026…" or "It's Friday…".
+* **Improved: keywords and links.** No keyword that stops half-way, none that starts or ends on a small word unless the page shows it is a name or a thing ("OR Tambo", "A Level tutors", "On Tap Plumbing", "in-ear headphones", "kids ride on"), and none that names a product line without what the product is, while what people really type stays: "plumber near me", "loodgieter naby my", "first aid kit" (also on a product page that is only a list of specs), "being a dad", "a la carte menu", "what is pepper spray used for", "gifts for her". What a product is comes from its name without sizes, colours, flavours or model numbers ("Kids Recorder – Yamaha YRS-24B" is a recorder). One word is never sure enough for Autopilot. No link on the start of another page's longer name, on your own name or a brand most of your products start with, or in a sentence many pages repeat word for word; a page named just that ("Web Hosting") or a guide whose title is about it ("Is Pepper Spray Legal…") gets its links, and Title Case copy ("Buy Hand Cuffs Online") keeps them.
+* **Fixed: no "hidden from Google" warning for log-in, sign-up, members' portal, "coming soon" or thank-you pages.** Keeping those out of Google is right, and one client's weekly email warned about "Create Your Login". A page that sells or explains log-ins ("Login Security") still gets the warning. WooCommerce products are no longer called orphans: the shop links them.
+* **Fixed: a page cache made every page look like it was losing traffic.** Visits counted as pages are built miss every visit a page cache answers. The SEO Brain now judges nothing by such counts, and with DadsFam SEO Pro 1.13.0, which counts cached visits too, starts again once eight weeks of complete counts are in.
+* Improved: placeholder text also covers WordPress's own sample page and first post, WooCommerce's sample products, a page that only says "coming soon", and a page that says it is only a test. A page about testing, news that something "will be replaced", one that says "coming soon" about something new, a product whose short description says what it is, or a page with products, a form, a quiz, a video, events or links to other pages on it, is not placeholder.
+* Improved: a tagline in capitals with bars ("WEB DESIGN | SEO | HOSTING") is written as words in the homepage title and llms.txt summary: "Web design, SEO and hosting". Names, places and brands keep their capitals ("Best pizza in Cape Town", "iPhone & Samsung repairs"), and your site's name is not said twice.
+* Fixed: Autopilot never applies a fix to a page that was deleted or unpublished since the Brain looked at it, and a developer's own writer (the dfseo_brain_ai_text filter) gets the same checks as the Brain's.
+* On update, suggestions made the old way are taken off the list, and the trust in keywords, descriptions and links starts afresh.
+
+= 2.17.4 =
+
+* Fixed: the SEO Brain no longer says your name twice. A site called "DadsFam Forum" was offered the keyword "dadsfam forum forum" and the homepage title "DadsFam Forum Forum | DadsFam Forum". Your own name is also never a topic in your llms.txt summary ("about dial sa").
+* Fixed: no title that says less than the one you have. "In South Africa" is only added where the keyword is what the title leads with and the title names no place already, and the rest of the title stays where there is room ("Plumber in Cape Town – 24/7 Call-Outs"): never "SA News Roundup in South Africa", never "Missing Person in South Africa" for a whole headline, and never after a business name. A cut never leaves half a thought ("Local government contacts — add yours") or drops the focus keyword, a roundup keeps its date, and a how-to keeps its own "(3 commands)".
+* Fixed: no focus keyword made of a series label ("part 2"), no link on half a sentence ("the numbers on this board work everywhere"), and no description that leans on what came before it ("Government ZA put it out again…") or stops before it says anything. Openings such as "There is no 24-hour waiting period…" and "WordPress 7.1.2 came out on 22 September." now count.
+* Fixed: scanner probes such as /.git/HEAD, /.env, /.well-known/… and /admin/… are no longer offered a redirect, and when two pages fit a dead address equally ("/security"), numbers no longer pick one unless the address has them too. On a big site, matching a long list of dead addresses now stops before PHP's time limit.
+* New: a page that still shows "Lorem ipsum" or a theme's "dummy text" is left alone, and the SEO Brain screen names it. A page about lorem ipsum, or a tool that makes it, is not one.
+* On update, the suggestions made the old way are taken off the list and the SEO Brain thinks again within minutes.
 
 = 2.17.3 =
 
@@ -241,69 +264,16 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 * Improved: the Brain's trust in each kind of fix counts real results as well as what you applied or undid.
 * Fixed: on a phone, the plugin's header no longer makes its screens wider than the screen.
 
-= 2.13.0 =
-
-* Fixed: only public, published content is scored. Private records (registrations, invoices, menu items, Customizer drafts, product variations), drafts and binned pages no longer get a score, and the ones they had are removed when you update, so the dashboard average is your real pages' average.
-* Fixed: "Noindex tag archive pages" covers WooCommerce product tags as well as post tags (and any taxonomy added through the dfseo_tag_taxonomies filter).
-* Fixed: the sitemap obeys noindex. While tag pages are noindexed their sitemaps are left out and their addresses answer 404; WooCommerce's cart, checkout and account pages are never listed; and changing a sitemap or noindex setting refreshes the cached sitemap at once instead of within 12 hours. New installs leave tags out of the sitemap.
-* Fixed: no empty sitemaps. A post type with nothing to list gets no sitemap, and an empty one answers 404.
-* Fixed: the homepage no longer has a "Home › Home" breadcrumb, in its schema or on the page.
-* Fixed: every name and description in the schema is plain text — a real dash instead of &#8211;, "&" instead of &amp;. Product descriptions use the WooCommerce short description first and keep their sentences apart (Pro).
-* Fixed: automatic meta descriptions and social previews keep headings, paragraphs and list items apart instead of running the words together.
-* Fixed: a password-protected page's text no longer appears in its meta description, social preview, schema, llms.txt or llms-full.txt.
-* Fixed: an "&" in your site's tagline no longer shows as "&amp;" in the Homepage Meta Description box.
-* Fixed: the setup wizard's browser tab has a title again, and no longer logs a PHP 8.1+ notice.
-* Fixed: the Google verification box no longer stores the name of Google's HTML verification file as a meta tag code, which printed a tag Google cannot read. Paste a file name and that file is served for you; paste the whole HTML tag and its code is kept. The box's help text no longer shows an example code that could be copied.
-* Fixed: a homepage built by your theme (front-page.php or a block template) is scored from the page visitors see instead of the empty editor, and says so. Saving the homepage never waits for it to load, and the last good copy is used until a new read succeeds.
-* Fixed: the audit warns when the homepage title is only the site name, and its "no focus keyword" count leaves out pages set to noindex, the shop's cart, checkout and account pages, and the blog page.
-* New: Regional editions (Settings → Advanced, or the set-regional-editions ability). List your country sites — a .com and a .co.za, say — and each one prints the same hreflang tags, with an x-default, on its front page. No theme code. The audit and the SEO Brain check that the other sites list the same set.
-* New: tag bloat check. When tag pages holding one item or none outnumber your real pages, the audit warns and one click keeps tag pages out of search and out of the sitemap (undo it on the SEO Brain screen). The SEO Brain proposes the same fix and makes it on Autopilot.
-* New: the SEO Brain reads your sitemap pages the way Google does, a few each hour. A page that answers "noindex" because of the theme or another plugin, redirects, or does not load is kept out of the sitemap until that changes, and the Brain raises an alert if the whole site is hidden from Google.
-* New: the SEO Brain learns a theme-built homepage from the live page, suggests a homepage title when yours is only the site name, and never suggests a homepage description that would replace the one you set.
-* Improved: llms.txt and llms-full.txt are plain text, leave out the cart and checkout, and include the text of a theme-built homepage.
-* Improved: the dashboard, the dashboard widget, the site overview and the weak-content and GEO reports count every public post type, and leave out pages kept out of search on purpose.
-
-= 2.12.7 =
-
-* Improved: a dead link is matched to your page by its words, not its letters. "tactical-vest-pocketbook" now finds "Tactical Vest (Pocketbook)" at pocketbook-tactical-vest, never a different vest. Typos still match, and when two pages fit equally well nothing is suggested.
-* Improved: product names with a small word inside ("Surf's Up Bubble Bath") can now be chosen as the keyword, exactly as the title says them.
-
-= 2.12.6 =
-
-* Improved: "Fix all for me" follows the same rule as Autopilot. A fix that would lower a page's score is put straight back and left for you to look at; one you apply by hand is always applied.
-* Fixed: titles that simply start the same way ("How to …", "What is …") are no longer mistaken for a brand name when choosing keywords.
-
-= 2.12.5 =
-
-* Improved: autopilot never lowers a score. If a change would leave a page's SEO score lower, it is undone on the spot and kept for you instead, and Autopilot does not try it again.
-* Improved: keywords match the way search engines read. Punctuation no longer hides a keyword: "Super Slush - Red" contains "super slush red", and "Dive & Discover" contains "dive discover". Scores refresh in the background after the update.
-* Improved: better product keywords. The Brain no longer starts a keyword with the brand that is on every product ("acorn kids …"), or picks half a name ("day gift set" from "Teacher's Day Gift Set").
-* Improved: wordPress sample content is left alone. The "Sample Page" and "Hello world!" post every new site starts with get no keyword or description. They are for deleting.
-* Improved: one-word page names wait for you. A page called "Shop" or "Home" no longer gives its picture the alt text "Shop" by itself.
-
-= 2.12.4 =
-
-* Fixed: a picture shown on more than one page (one photo for two products) gets one alt text suggestion, from the more important page, instead of two that contradict each other.
-* Improved: after an update, the update steps (refreshing scores, the Brain's fresh start on trust) also run from the Brain's background run, so sites nobody logs into still get them.
-
-= 2.12.3 =
-
-* Fixed: alt text you wrote yourself is never offered for replacement, even when it repeats the picture's file name or title. Only alt text exactly as the upload filler wrote it ("Dadsfam News Updates") can be upgraded.
-
-= 2.12.2 =
-
-* Improved: alt text for a product's photos and a page's featured image is now the product or page name, with the site name taken off the end. It used to come from the picture's file name, which carried camera codes and typos.
-* Improved: a picture inside the text is named from its file only when every word of that name also appears on the page. Otherwise the page title is offered for you to check, and Autopilot leaves it alone.
-* Improved: alt text that was only ever the file name, filled in automatically at upload ("Toilet Bowel Cleaner"), can now be replaced with the product or page name. Alt text you wrote yourself is never touched, and Undo puts the old one back.
-* Improved: on big sites every kind of fix keeps a fair share of the fix list, so image and schema fixes are not crowded out by hundreds of missing keywords, and Autopilot works on all of them at once.
-* Improved: Autopilot never sets a one-word keyword on its own, and the Brain prefers a phrase from the page's own title that contains the word ("returns policy", not "policy").
-* Improved: the site summary for AI assistants (llms.txt) is built from the keywords of your most important pages, never from dates, and always waits for your approval.
-* Changed: after this update the Brain starts fresh on how much to trust its alt text and keywords, because both are now made differently.
-
 = Earlier versions =
-The full history, back to 1.0.0, is in the plugin under DadsFam SEO → What's new.
+The full history, 2.13.0 back to 1.0.0, is in the plugin under DadsFam SEO → What's new.
 
 == Upgrade Notice ==
+
+= 2.18.0 =
+The SEO Brain checks its own work, learns from your edits and heals itself when a run dies. Better descriptions, keywords and links, and no false warnings for log-in pages.
+
+= 2.17.4 =
+Better SEO Brain suggestions: your name said once, no title that says less than yours, no link on half a sentence, no redirects for scanner probes, and placeholder text spotted. Old suggestions are refreshed on update.
 
 = 2.17.3 =
 No focus keyword that lowers a page's score, the right page for old shop addresses, cleaner logo alt text, and no product name said twice in a description.

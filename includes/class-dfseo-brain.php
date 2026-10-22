@@ -53,6 +53,14 @@ class DFSEO_Brain {
 	const CRON         = 'dfseo_brain_cycle';
 	const LOCK         = 'dfseo_brain_lock';
 
+	/**
+	 * Words only a theme's or page builder's placeholder text has, for the
+	 * first, cheap look (2.17.4).
+	 *
+	 * @var string[]
+	 */
+	const PLACEHOLDER_HINTS = array( 'ipsum', 'pellentesque', 'consectetur', 'adipiscing', 'ullamcorper', 'vestibulum', 'malesuada', 'tristique', 'egestas', 'dapibus', 'fringilla', 'sollicitudin', 'suspendisse', 'curabitur', 'phasellus', 'maecenas', 'vivamus', 'dummy text', 'sample text', 'sample content', 'demo text', 'filler text', 'placeholder text', 'sample paragraph', 'sample title', 'sample heading', 'sample copy', 'dummy paragraph', 'dummy content', 'dummy copy', 'demo content', 'placeholder content', 'your text here', 'your description here', 'your content here', 'heading here', 'title here', 'change this text', 'your content goes here', 'heading text here', 'example page', 'stay in one place', 'bike messenger', 'doohickey', 'your first post', 'new wordpress user', 'is a simple product', 'is a variable product', 'to test', 'for testing', 'be replaced', 'be swapped', 'be filled in', 'please ignore', 'a placeholder', 'a stand-in', 'standin', 'test post', 'test page', 'test story', 'test product', 'a test', 'coming soon', 'under construction', 'onder konstruksie', 'binnekort', 'goes here', 'testing, testing', 'testing testing', 'testing 1', 'testing 123', 'edit this text', 'remove this text', 'this text inline' );
+
 	/** Pages read per batch, and seconds a background run may take. */
 	const BATCH  = 40;
 	const BUDGET = 6.0;
@@ -104,6 +112,17 @@ class DFSEO_Brain {
 	 * @var DFSEO_Brain|null
 	 */
 	private static $instance = null;
+
+	/**
+	 * What the last write of a fix (or its undo) put there, as it reads back,
+	 * null before it wrote anything: code hooked to the save (another
+	 * plugin's, most often) can throw an error after the value is saved,
+	 * and a change that was made must be in the journal like any other
+	 * (2.18.0).
+	 *
+	 * @var string|null
+	 */
+	private $wrote = null;
 
 	/**
 	 * Lookup cache for internal URL → post ID within one run.
@@ -159,6 +178,14 @@ class DFSEO_Brain {
 	private $title_index = null;
 
 	/**
+	 * How you like titles and descriptions written, for this request
+	 * (2.18.0).
+	 *
+	 * @var array<string,array<string,float>>|null
+	 */
+	private static $owner_style = null;
+
+	/**
 	 * The one Brain.
 	 *
 	 * @return DFSEO_Brain
@@ -181,6 +208,11 @@ class DFSEO_Brain {
 		add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_abilities' ) );
 		if ( class_exists( 'DFSEO_Brain_Report' ) ) {
 			DFSEO_Brain_Report::init();
+		}
+		DFSEO_Brain_Health::init();
+		// What was learned is read again whenever it changes (2.18.0).
+		foreach ( array( 'add_option_', 'update_option_', 'delete_option_' ) as $hook ) {
+			add_action( $hook . self::OPT_FEEDBACK, array( __CLASS__, 'forget_style' ) );
 		}
 	}
 
@@ -258,7 +290,7 @@ class DFSEO_Brain {
 		if ( $s['learning'] ) {
 			self::instance()->ensure_schedule();
 		} else {
-			wp_clear_scheduled_hook( self::CRON );
+			wp_unschedule_hook( self::CRON ); // Its "soon" and "continue" runs too.
 		}
 		return $s;
 	}
@@ -338,75 +370,175 @@ class DFSEO_Brain {
 		// Sites nobody logs into still get their upgrade steps (score
 		// refresh, Brain trust reset): normally they run on the first visit
 		// to wp-admin, so also run them from here when the version changed.
-		if ( class_exists( 'DFSEO_Core' ) && get_option( 'dfseo_version', '' ) !== DFSEO_VERSION ) {
-			DFSEO_Core::instance()->maybe_upgrade();
-		}
-		$s = self::settings();
+		$upgrade = class_exists( 'DFSEO_Core' ) && get_option( 'dfseo_version', '' ) !== DFSEO_VERSION;
+		$s       = self::settings();
 		if ( ! $s['learning'] ) {
+			if ( $upgrade ) {
+				DFSEO_Core::instance()->maybe_upgrade();
+			}
 			return array(
 				'learned'  => 0,
 				'total'    => 0,
 				'complete' => true,
 			);
 		}
+		// Another run is going: say so ("busy"), so whoever asked can wait for
+		// it rather than think nothing happened. Read as the database has it
+		// now: a long WP-CLI process keeps its own copy (2.18.0).
+		if ( ! wp_using_ext_object_cache() ) {
+			wp_cache_delete( '_transient_' . self::LOCK, 'options' );
+			wp_cache_delete( '_transient_timeout_' . self::LOCK, 'options' );
+			$not = wp_cache_get( 'notoptions', 'options' );
+			if ( is_array( $not ) && ( isset( $not[ '_transient_' . self::LOCK ] ) || isset( $not[ '_transient_timeout_' . self::LOCK ] ) ) ) {
+				unset( $not[ '_transient_' . self::LOCK ], $not[ '_transient_timeout_' . self::LOCK ] );
+				wp_cache_set( 'notoptions', $not, 'options' );
+			}
+		}
 		if ( get_transient( self::LOCK ) ) {
-			return $this->progress();
+			return array_merge( $this->progress(), array( 'busy' => true ) );
 		}
 		// Thinking about every page at once needs more memory on a big site
 		// than a page view does (about 140 MB for 1,600 pages): ask for what
 		// WordPress allows its own heavy work, WP_MAX_MEMORY_LIMIT (2.17.0).
 		wp_raise_memory_limit( 'dfseo_brain' );
 		set_transient( self::LOCK, 1, 5 * MINUTE_IN_SECONDS );
+		// Every step leaves a note, so a run that dies is noticed, recorded
+		// and worked around (2.18.0). The note is the run's own lock too,
+		// claimed in one database write only one run can win: a run still
+		// going (its lock lost from a cache) keeps the site to itself.
+		$why = is_string( $why ) ? $why : '';
+		if ( ! DFSEO_Brain_Health::begin( $why ) ) {
+			// That run renews its own lock as it goes; this one holds none, so
+			// the next run starts as soon as that one ends or is found dead.
+			delete_transient( self::LOCK );
+			return array_merge( $this->progress(), array( 'busy' => true ) );
+		}
+		try {
+			if ( $upgrade && DFSEO_Brain_Health::allowed( 'upgrade' ) ) {
+				DFSEO_Brain_Health::step( 'upgrade' );
+				DFSEO_Core::instance()->maybe_upgrade();
+				$s = self::settings();
+			}
+			$complete = $this->run( $why, $budget, $s );
+		} catch ( Throwable $t ) {
+			// Something above may catch it (WordPress's Abilities API catches
+			// everything): it is recorded with its real message, and the lock
+			// is freed, before it goes on.
+			DFSEO_Brain_Health::caught( $t );
+			delete_transient( self::LOCK );
+			if ( 'now' === $why ) {
+				DFSEO_Content::pause_fetch( false );
+			}
+			throw $t;
+		}
+		$lost = DFSEO_Brain_Health::lost();
+		DFSEO_Brain_Health::end();
+		if ( ! $lost ) {
+			delete_transient( self::LOCK ); // Never the lock of a run that took over.
+		}
+		if ( 'now' === $why ) {
+			DFSEO_Content::pause_fetch( false );
+		}
 
-		$deadline = microtime( true ) + max( 1.0, $budget );
+		// Mid-pass: come back in a minute rather than wait an hour (not a run
+		// that lost its place: the run that took over does that).
+		if ( ! $complete && ! $lost && ! wp_next_scheduled( self::CRON, array( 'continue' ) ) ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON, array( 'continue' ) );
+		}
+		// Reading sits out for now, after errors: whoever waits for the pass
+		// to finish ("Learn now", "wp dfseo brain learn") stops waiting
+		// (2.18.0).
+		return $this->progress() + array( 'paused' => DFSEO_Brain_Health::sitting_out( 'learn' ) );
+	}
+
+	/**
+	 * The steps of one run, with the lock held: learn, check, think, act.
+	 *
+	 * @param string $why    Why it is running.
+	 * @param float  $budget Seconds allowed for reading pages.
+	 * @param array  $s      Brain settings.
+	 * @return bool Whether the pass over the site finished.
+	 */
+	private function run( string $why, float $budget, array $s ): bool {
 		// Someone is waiting on "Learn now": use the front page as last read
 		// rather than loading it now.
 		if ( 'now' === $why ) {
 			DFSEO_Content::pause_fetch( true );
 		}
-		$touched  = $this->learn_dirty( $deadline );
-		$complete = $this->learn_batch( $deadline );
+		// A lean run (the host's limits were reached before) reads less and
+		// stops in time (2.18.0). Reading can sit out a day when it keeps
+		// failing: the Brain then works with what it learned before, on
+		// every page.
+		$deadline = microtime( true ) + DFSEO_Brain_Health::budget( max( 1.0, $budget ), 0.3 );
+		$touched  = array();
+		$complete = false;
+		$reading  = DFSEO_Brain_Health::allowed( 'learn' );
+		if ( $reading ) {
+			DFSEO_Brain_Health::step( 'learn' );
+			$touched  = $this->learn_dirty( $deadline );
+			$complete = $this->learn_batch( $deadline );
+		}
 
 		// Read a few sitemap pages the way Google does (2.13.0). Background
 		// runs only: a click on "Learn now" should not wait on page loads.
-		if ( 'now' !== $why && class_exists( 'DFSEO_Live_Check' ) ) {
+		if ( 'now' !== $why && class_exists( 'DFSEO_Live_Check' ) && DFSEO_Brain_Health::allowed( 'live' ) ) {
+			DFSEO_Brain_Health::step( 'live' );
 			DFSEO_Live_Check::run( max( $deadline, microtime( true ) + 4.0 ) );
 		}
 		// Judge earlier changes against real search results, and read what
 		// people search for (2.14.0). Background runs only, not while paused.
 		if ( 'now' !== $why && 'off' !== $s['mode'] && class_exists( 'DFSEO_Brain_Results' ) ) {
-			DFSEO_Brain_Results::run( microtime( true ) + 8.0 );
-			DFSEO_Brain_Demand::refresh();
-			DFSEO_Brain_Demand::refresh_decay();
+			if ( DFSEO_Brain_Health::allowed( 'results' ) ) {
+				DFSEO_Brain_Health::step( 'results' );
+				DFSEO_Brain_Results::run( microtime( true ) + DFSEO_Brain_Health::budget( 8.0, 0.1 ) );
+			}
+			if ( DFSEO_Brain_Health::allowed( 'demand' ) ) {
+				DFSEO_Brain_Health::step( 'demand' );
+				DFSEO_Brain_Demand::refresh();
+				DFSEO_Brain_Demand::refresh_decay();
+			}
 		}
 
-		if ( $complete ) {
-			$this->think();
-		} elseif ( $touched ) {
-			$this->think( $touched );
+		// The Brain reads its own earlier work again with today's checks, and
+		// takes back what they would never write (2.18.0). The pages it
+		// touched are thought about again straight away.
+		if ( class_exists( 'DFSEO_Brain_Review' ) && DFSEO_Brain_Health::allowed( 'review' ) ) {
+			DFSEO_Brain_Health::step( 'review' );
+			$touched = array_values( array_unique( array_merge( $touched, DFSEO_Brain_Review::run( microtime( true ) + DFSEO_Brain_Health::budget( 3.0, 0.1 ) ) ) ) );
 		}
-		if ( 'autopilot' === $s['mode'] ) {
+		// Working out fixes can sit out a day when it keeps failing: the
+		// fixes found before are still applied. While reading sits out, the
+		// Brain thinks about every page with what it learned before, at most
+		// once an hour.
+		if ( DFSEO_Brain_Health::allowed( 'think' ) ) {
+			$base = DFSEO_Brain_Health::base();
+			if ( $complete || ( ! $reading && time() - (int) ( self::state()['full_think'] ?? 0 ) >= HOUR_IN_SECONDS ) ) {
+				DFSEO_Brain_Health::step( 'think' );
+				$this->think();
+			} elseif ( $touched ) {
+				DFSEO_Brain_Health::step( 'think' );
+				$this->think( $touched );
+			}
+			DFSEO_Brain_Health::restore_base( $base );
+		}
+		if ( 'autopilot' === $s['mode'] && DFSEO_Brain_Health::allowed( 'act' ) ) {
+			DFSEO_Brain_Health::step( 'act' );
 			$this->act();
 		}
-		if ( class_exists( 'DFSEO_Brain_Report' ) ) {
+		if ( class_exists( 'DFSEO_Brain_Report' ) && DFSEO_Brain_Health::allowed( 'report' ) ) {
+			DFSEO_Brain_Health::step( 'report' );
 			DFSEO_Brain_Report::schedule(); // Back after a deactivation.
 		}
-
-		$state               = self::state();
-		$state['last_cycle'] = time();
-		$state['cycles']     = (int) ( $state['cycles'] ?? 0 ) + 1;
-		update_option( self::OPT_STATE, $state, false );
-
-		delete_transient( self::LOCK );
-		if ( 'now' === $why ) {
-			DFSEO_Content::pause_fetch( false );
+		if ( DFSEO_Brain_Health::allowed( 'save' ) && DFSEO_Brain_Health::owns() ) {
+			DFSEO_Brain_Health::step( 'save' );
+			$state               = self::state();
+			$state['last_cycle'] = time();
+			$state['cycles']     = (int) ( $state['cycles'] ?? 0 ) + 1;
+			update_option( self::OPT_STATE, $state, false );
 		}
-
-		// Mid-pass: come back in a minute rather than wait an hour.
-		if ( ! $complete && ! wp_next_scheduled( self::CRON, array( 'continue' ) ) ) {
-			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON, array( 'continue' ) );
-		}
-		return $this->progress();
+		// With reading sitting out there is no pass to finish: nothing to
+		// come back for in a minute.
+		return $reading ? $complete : true;
 	}
 
 	/**
@@ -457,16 +589,34 @@ class DFSEO_Brain {
 		if ( ! is_array( $dirty ) || ! $dirty ) {
 			return array();
 		}
-		$done = array();
+		$done  = array();
+		$tried = 0; // Pages that failed count too: the time is gone either way (2.18.0).
 		foreach ( array_keys( $dirty ) as $id ) {
-			if ( microtime( true ) > $deadline ) {
+			if ( microtime( true ) > $deadline || ( $tried && DFSEO_Brain_Health::over() ) || ( ! $tried && DFSEO_Brain_Health::no_room() ) ) {
 				break;
 			}
-			$this->learn_post( (int) $id );
 			unset( $dirty[ $id ] );
-			$done[] = (int) $id;
+			if ( DFSEO_Brain_Health::left_out( (int) $id ) ) {
+				continue; // A run died on this page: it sits out a week (2.18.0).
+			}
+			DFSEO_Brain_Health::at( (int) $id );
+			++$tried;
+			try {
+				$this->learn_post( (int) $id );
+				$done[] = (int) $id;
+			} catch ( Throwable $t ) {
+				// One page's error (another plugin's filter, often) leaves that
+				// page out, and the run goes on (2.18.0).
+				DFSEO_Brain_Health::failed( $t );
+				if ( ! DFSEO_Brain_Health::allowed( 'learn' ) ) {
+					break;
+				}
+			}
 		}
-		update_option( self::OPT_DIRTY, $dirty, false );
+		DFSEO_Brain_Health::at( 0 );
+		if ( DFSEO_Brain_Health::owns() ) {
+			update_option( self::OPT_DIRTY, $dirty, false );
+		}
 		return $done;
 	}
 
@@ -494,20 +644,85 @@ class DFSEO_Brain {
 		if ( ! $types ) {
 			return true;
 		}
-		while ( microtime( true ) < $deadline ) {
+		$read  = 0;
+		$tried = 0; // Pages that failed count too: the time is gone either way (2.18.0).
+		while ( microtime( true ) < $deadline && ! ( $tried && DFSEO_Brain_Health::over() ) ) {
 			$in  = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
 			$sql = "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($in) AND ID > %d ORDER BY ID ASC LIMIT %d";
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- a keyset walk over posts; $in is only %s placeholders, prepared here.
 			$ids = $wpdb->get_col( $wpdb->prepare( $sql, array_merge( $types, array( (int) $build['cursor'], self::BATCH ) ) ) );
 			if ( ! $ids ) {
+				// A lean run saves a whole pass only near its start, with most
+				// of its time ahead: otherwise the next run does it first. A run
+				// that lost its place leaves it to the run that took over.
+				if ( ! DFSEO_Brain_Health::owns() ) {
+					return false;
+				}
+				$model = get_option( self::OPT_MODEL, array() );
+				if ( ! DFSEO_Brain_Health::early( 1.5 * (float) ( self::state()['save_secs'] ?? ( is_array( $model ) ? ( $model['save_secs'] ?? 1.0 ) : 1.0 ) ) ) ) {
+					DFSEO_Brain_Health::pass_end( false );
+					break;
+				}
+				DFSEO_Brain_Health::step( 'model' );
+				// A pass that met the same error on most pages (that code now
+				// sits out), or read under half the pages the Brain knows
+				// because the rest failed or were left out, would replace what
+				// it learned with almost nothing: it is dropped, and the Brain
+				// works with what it learned before (2.18.0).
+				$had  = is_array( $model ) ? (int) ( $model['docs'] ?? 0 ) : 0;
+				$lost = (int) ( $build['failed'] ?? 0 ) + (int) ( $build['skipped'] ?? 0 );
+				if ( DFSEO_Brain_Health::sitting_out( 'learn' ) || ( $lost > 0 && $had > 0 && (int) $build['docs'] < 0.5 * $had && $lost >= (int) $build['docs'] ) ) {
+					delete_option( self::OPT_BUILD );
+					$state            = self::state();
+					$state['dropped'] = array(
+						't'    => time(),
+						'read' => (int) $build['docs'],
+						'lost' => $lost,
+					);
+					update_option( self::OPT_STATE, $state, false );
+					DFSEO_Brain_Health::step( 'learn' );
+					return true;
+				}
 				$this->finish_pass( $build );
+				DFSEO_Brain_Health::pass_end( true );
+				DFSEO_Brain_Health::step( 'learn' );
 				return true;
 			}
 			foreach ( $ids as $id ) {
-				if ( microtime( true ) > $deadline ) {
+				if ( microtime( true ) > $deadline || ( $tried && DFSEO_Brain_Health::over() ) ) {
 					break;
 				}
-				$fp = $this->learn_post( (int) $id );
+				// No room for even one page: this run reads none (2.18.0).
+				if ( ! $tried && DFSEO_Brain_Health::no_room() ) {
+					break 2;
+				}
+				// A run died reading this page: the pass goes on without it,
+				// rather than stopping at it every time (2.18.0).
+				if ( DFSEO_Brain_Health::left_out( (int) $id ) ) {
+					$build['cursor']  = (int) $id;
+					$build['skipped'] = (int) ( $build['skipped'] ?? 0 ) + 1;
+					continue;
+				}
+				DFSEO_Brain_Health::at( (int) $id );
+				++$tried;
+				try {
+					$fp    = $this->learn_post( (int) $id );
+					$words = array();
+					$post  = $fp ? get_post( (int) $id ) : null;
+					if ( $post instanceof WP_Post ) {
+						$words = DFSEO_Brain_Text::unique_words( self::readable_post( $post ) );
+					}
+				} catch ( Throwable $t ) {
+					// One page's error (another plugin's filter, often) leaves
+					// that page out, and the pass goes on without it (2.18.0).
+					DFSEO_Brain_Health::failed( $t );
+					$build['cursor'] = (int) $id;
+					$build['failed'] = (int) ( $build['failed'] ?? 0 ) + 1;
+					if ( ! DFSEO_Brain_Health::allowed( 'learn' ) ) {
+						break 2;
+					}
+					continue;
+				}
 				if ( $fp ) {
 					// The page's phrases, plus every single word on it — so how
 					// common a word is across the site is known exactly, not
@@ -517,16 +732,15 @@ class DFSEO_Brain {
 							$build['df'][ $phrase ] = ( $build['df'][ $phrase ] ?? 0 ) + 1;
 						}
 					}
-					$post = get_post( (int) $id );
-					if ( $post instanceof WP_Post ) {
-						foreach ( DFSEO_Brain_Text::unique_words( self::readable_post( $post ) ) as $w ) {
-							$build['df'][ $w ] = ( $build['df'][ $w ] ?? 0 ) + 1;
-						}
+					foreach ( $words as $w ) {
+						$build['df'][ $w ] = ( $build['df'][ $w ] ?? 0 ) + 1;
 					}
 				}
 				$build['cursor'] = (int) $id;
 				++$build['docs'];
+				++$read;
 			}
+			DFSEO_Brain_Health::at( 0 );
 			// Keep the half-built statistics small between runs.
 			if ( count( $build['df'] ) > self::MAX_VOCAB * 6 ) {
 				$build['df'] = array_filter(
@@ -537,7 +751,9 @@ class DFSEO_Brain {
 				);
 			}
 		}
-		update_option( self::OPT_BUILD, $build, false );
+		if ( DFSEO_Brain_Health::owns() ) {
+			update_option( self::OPT_BUILD, $build, false );
+		}
 		return false;
 	}
 
@@ -547,6 +763,7 @@ class DFSEO_Brain {
 	 * @param array $build The finished pass.
 	 */
 	private function finish_pass( array $build ): void {
+		$t0 = microtime( true );
 		$df = array_filter(
 			(array) $build['df'],
 			static function ( $n ) {
@@ -556,6 +773,11 @@ class DFSEO_Brain {
 		arsort( $df );
 		$df    = array_slice( $df, 0, self::MAX_VOCAB, true );
 		$model = get_option( self::OPT_MODEL, array() );
+		// Started afresh while it sorted (Relearn): the new pass is not this
+		// run's to overwrite (2.18.0).
+		if ( ! DFSEO_Brain_Health::owns() ) {
+			return;
+		}
 		update_option(
 			self::OPT_MODEL,
 			array(
@@ -568,6 +790,11 @@ class DFSEO_Brain {
 			false
 		);
 		delete_option( self::OPT_BUILD );
+		// How long saving took, the write included, so a lean run saves a
+		// pass only with that much time left (2.18.0).
+		$state              = self::state();
+		$state['save_secs'] = round( max( 0.1, microtime( true ) - $t0 ), 2 );
+		update_option( self::OPT_STATE, $state, false );
 	}
 
 	/**
@@ -753,6 +980,13 @@ class DFSEO_Brain {
 		if ( preg_match( '/\.[a-z0-9]{2,5}$/i', $path ) ) {
 			return false; // A file, not a page.
 		}
+		// What scanners try on every site, never a page people meant (2.17.4):
+		// a hidden folder ("/.git/HEAD", "/.well-known/security"), the tools
+		// and admin panels they look for, and security-policy probes
+		// ("/legal/security", "/trust/security").
+		if ( preg_match( '#(?:^|/)\.#', $path ) || preg_match( '#^(?:admin|administrator|cgi-bin|phpmyadmin|pma|myadmin|adminer|sqladmin|dbadmin|vendor/(?:phpunit|composer|bin|autoload)|actuator|server-status|server-info|owa|autodiscover|ecp|boaform|hnap1|telescope|_profiler|_ignition|solr|jenkins|webdav)(?:/|$)#i', $path ) || preg_match( '#^mysql(?:/(?:admin|dbadmin|sqlmanager|mysqlmanager|pma|phpmyadmin)(?:/.*)?)?$#i', $path ) || preg_match( '#(?:^|/)(?:legal|trust|company|about|policies)/security$#i', $path ) ) {
+			return false;
+		}
 		$slug = basename( $path );
 		if ( get_page_by_path( $path, OBJECT, self::post_types() ) || term_exists( $slug ) ) {
 			return false;
@@ -791,11 +1025,16 @@ class DFSEO_Brain {
 		$graph = $only ? self::graph() : $this->build_graph( $pages );
 		$seo   = $this->load_seo_meta( array_keys( $pages ) );
 		$fb    = self::feedback();
+		// What thinking needs to hold the site: its share of memory counts
+		// from here (2.18.0).
+		DFSEO_Brain_Health::rebase();
 		// DadsFam AI learns from the whole site after each full pass: its map
 		// of ideas and topics, and what earns clicks here (2.17.0).
-		if ( ! $only && class_exists( 'DFSEO_AI_Engine' ) ) {
+		if ( ! $only && class_exists( 'DFSEO_AI_Engine' ) && DFSEO_Brain_Health::allowed( 'ai' ) ) {
+			DFSEO_Brain_Health::step( 'ai' );
 			DFSEO_AI_Engine::learn( $pages, $graph, $model );
 		}
+		DFSEO_Brain_Health::step( 'pages' );
 
 		$taken = array();
 		foreach ( $seo as $pid => $m ) {
@@ -805,12 +1044,21 @@ class DFSEO_Brain {
 			}
 		}
 
-		$queue = $only ? self::queue() : array();
+		// The list as it stands now: what you apply or dismiss while the
+		// Brain thinks stays done (2.18.0).
+		$had   = self::queue( true );
+		$queue = $only ? $had : array();
 		// A full think is time-boxed (2.17.1): pages it does not reach keep
 		// what was found for them before.
-		$old      = $only ? array() : self::queue();
-		$deadline = $only ? 0.0 : microtime( true ) + self::think_budget();
-		$thought  = (array) ( self::state()['thought'] ?? array() );
+		$old      = $only ? array() : $had;
+		$deadline = $only ? 0.0 : microtime( true ) + DFSEO_Brain_Health::budget( self::think_budget(), 0.3 );
+		// At least 25 pages a run, so a big site gets through; a lean run
+		// stops in time after one (2.18.0). Never past six tenths of PHP's
+		// own time limit, however few pages that is: PHP would stop the run.
+		$least   = DFSEO_Brain_Health::lean() ? 1 : 25;
+		$limit   = (int) ini_get( 'max_execution_time' );
+		$hard    = $limit > 0 ? ( isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : microtime( true ) ) + 0.6 * $limit : 0.0;
+		$thought = (array) ( self::state()['thought'] ?? array() );
 		if ( $only ) {
 			$queue = array_values(
 				array_filter(
@@ -875,11 +1123,36 @@ class DFSEO_Brain {
 				$descs[ $d ] = (int) $spid;
 			}
 		}
+		$tried  = 0; // Pages that failed count too: the time is gone either way (2.18.0).
+		$failed = array();
 		foreach ( $ids as $pid ) {
-			if ( $deadline > 0 && count( $done ) >= 25 && microtime( true ) > $deadline ) {
+			if ( ( $deadline > 0 && $tried >= $least && microtime( true ) > $deadline ) || ( $tried && ( DFSEO_Brain_Health::over() || ( $hard > 0 && microtime( true ) > $hard ) ) ) ) {
 				break;
 			}
-			foreach ( $this->proposals_for( (int) $pid, $pages[ $pid ], $seo[ $pid ] ?? array(), $model, $taken, $fb, $graph, $blocked, $brands ) as $p ) {
+			// Loading the site left no room for even one page: stop here, not
+			// at that page's first error (2.18.0).
+			if ( ! $tried && DFSEO_Brain_Health::no_room() ) {
+				break;
+			}
+			// A run died working on this page: it sits out a week (2.18.0).
+			if ( DFSEO_Brain_Health::left_out( (int) $pid ) ) {
+				continue;
+			}
+			DFSEO_Brain_Health::at( (int) $pid );
+			++$tried;
+			try {
+				$found = $this->proposals_for( (int) $pid, $pages[ $pid ], $seo[ $pid ] ?? array(), $model, $taken, $fb, $graph, $blocked, $brands );
+			} catch ( Throwable $t ) {
+				// One page's error leaves that page out, and the others are
+				// thought about (2.18.0).
+				DFSEO_Brain_Health::failed( $t );
+				$failed[ (int) $pid ] = true;
+				if ( ! DFSEO_Brain_Health::allowed( 'think' ) ) {
+					break;
+				}
+				continue;
+			}
+			foreach ( $found as $p ) {
 				if ( 'description' === $p['type'] ) {
 					$d = DFSEO_Analysis::normalise_text( (string) $p['after'] );
 					if ( isset( $descs[ $d ] ) && (int) $descs[ $d ] !== (int) $pid ) {
@@ -897,11 +1170,14 @@ class DFSEO_Brain {
 			}
 			$done[ (int) $pid ] = true;
 		}
+		DFSEO_Brain_Health::at( 0 );
 		if ( ! $only ) {
 			// Pages not reached this time keep their earlier fixes, unless a
 			// page thought about just now has claimed the same keyword.
 			$now = time();
-			foreach ( array_keys( $done ) as $pid ) {
+			// A page that failed had its turn too: it keeps its earlier fixes,
+			// and waits its turn again rather than going first (2.18.0).
+			foreach ( array_keys( $done + $failed ) as $pid ) {
 				$thought[ $pid ] = $now;
 			}
 			$thought = array_intersect_key( $thought, $pages );
@@ -917,22 +1193,44 @@ class DFSEO_Brain {
 			}
 		}
 		if ( ! $only ) {
-			foreach ( $this->setting_proposals( $pages, $graph, $model, $taken ) as $p ) {
-				$queue[] = $p;
+			// Each site-wide part is its own step: one that keeps failing is
+			// left out for a while, not the whole think (2.18.0). What it found
+			// before stays.
+			$kept_types = array();
+			foreach ( array(
+				'settings'   => 'setting',
+				'redirects'  => 'redirect',
+				'interlinks' => 'interlink',
+			) as $part => $ptype ) {
+				if ( ! DFSEO_Brain_Health::allowed( $part ) ) {
+					$kept_types[] = $ptype;
+					continue;
+				}
+				DFSEO_Brain_Health::step( $part );
+				if ( 'settings' === $part ) {
+					$found = $this->setting_proposals( $pages, $graph, $model, $taken );
+				} elseif ( 'redirects' === $part ) {
+					// Dead addresses people still visit, sent to the right page (2.15.0).
+					$found = $this->redirect_proposals();
+				} else {
+					// Links to the pages that need them, from pages that mention
+					// their keyword (2.15.0).
+					$found = $this->interlink_proposals( $pages, $graph, $seo );
+				}
+				foreach ( $found as $p ) {
+					$queue[] = $p;
+				}
 			}
-			// Dead addresses people still visit, sent to the right page (2.15.0).
-			foreach ( $this->redirect_proposals() as $p ) {
-				$queue[] = $p;
-			}
-			// Links to the pages that need them, from pages that mention
-			// their keyword (2.15.0).
-			foreach ( $this->interlink_proposals( $pages, $graph, $seo ) as $p ) {
-				$queue[] = $p;
+			foreach ( $old as $p ) {
+				if ( in_array( (string) ( $p['type'] ?? '' ), $kept_types, true ) ) {
+					$queue[] = $p;
+				}
 			}
 			// Pages Google shows as often but fewer people click: a fresh
 			// description for what people search now (2.15.0). It replaces
 			// a plain "fill in the empty description" idea for the same page.
-			$decay = $this->decay_proposals( $seo );
+			DFSEO_Brain_Health::step( 'decay' );
+			$decay = DFSEO_Brain_Health::allowed( 'decay' ) ? $this->decay_proposals( $seo ) : array();
 			if ( $decay ) {
 				$fresh = array_flip( array_map( 'intval', array_column( $decay, 'post' ) ) );
 				$queue = array_values(
@@ -948,6 +1246,7 @@ class DFSEO_Brain {
 				}
 			}
 		}
+		DFSEO_Brain_Health::step( 'queue' );
 		// Changes real search results showed did harm, waiting for you to
 		// change them back (2.14.0).
 		if ( class_exists( 'DFSEO_Brain_Results' ) ) {
@@ -955,20 +1254,38 @@ class DFSEO_Brain {
 				$queue[] = $p;
 			}
 		}
+		// Earlier changes of its own the Brain would take back, waiting for
+		// you in "Ask me first" (2.18.0).
+		if ( class_exists( 'DFSEO_Brain_Review' ) ) {
+			$queued = array_flip( array_map( 'strval', array_column( $queue, 'id' ) ) );
+			foreach ( DFSEO_Brain_Review::offers() as $p ) {
+				if ( ! isset( $queued[ (string) $p['id'] ] ) ) {
+					$queue[] = $p;
+				}
+			}
+		}
 
-		// Never suggest what you already turned down.
-		$dismissed = array_flip( (array) ( $fb['dismissed'] ?? array() ) );
+		// Never suggest what you already turned down, nor (2.18.0) what the
+		// Brain's review of its own work took back. Read as they are now: you
+		// may have answered some while it thought, and a fix that left the
+		// list meanwhile (you applied or dismissed it) stays gone.
+		$dismissed = array_flip( (array) ( self::feedback( true )['dismissed'] ?? array() ) );
+		$refused   = class_exists( 'DFSEO_Brain_Review' ) ? DFSEO_Brain_Review::refusals() : array();
+		$gone      = array_diff_key( array_flip( array_map( 'strval', array_column( $had, 'id' ) ) ), array_flip( array_map( 'strval', array_column( self::queue( true ), 'id' ) ) ) );
 		$seen      = array();
 		$queue     = array_values(
 			array_filter(
 				$queue,
-				static function ( $p ) use ( $dismissed, &$seen ) {
+				static function ( $p ) use ( $dismissed, $refused, $gone, &$seen ) {
 					// One picture has one alt text, however many pages show it:
 					// the first suggestion wins, and pages are read most
 					// important first. Two suggestions for one photo would
 					// contradict each other, and the second could never apply.
 					$key = 'alt' === $p['type'] ? 'alt:' . (int) $p['post'] : (string) $p['id'];
-					if ( isset( $dismissed[ $p['id'] ] ) || isset( $seen[ $key ] ) ) {
+					if ( isset( $dismissed[ $p['id'] ] ) || isset( $gone[ (string) $p['id'] ] ) || isset( $seen[ $key ] ) ) {
+						return false;
+					}
+					if ( $refused && '' === (string) ( $p['source'] ?? '' ) && DFSEO_Brain_Review::refused( $p, $refused ) ) {
 						return false;
 					}
 					$seen[ $key ] = true;
@@ -982,16 +1299,29 @@ class DFSEO_Brain {
 				return ( $b['priority'] <=> $a['priority'] );
 			}
 		);
+		// A run that lost its place (another took over) leaves that run's
+		// list of fixes alone (2.18.0).
+		if ( ! DFSEO_Brain_Health::owns() ) {
+			return;
+		}
 		update_option( self::OPT_QUEUE, self::fair_cap( $queue ), false );
 
 		$state = self::state();
 		if ( ! $only ) {
-			$state['insights'] = $this->insights( $pages, $graph, $seo, $model );
-			$state['alerts']   = $this->watchdog( $pages, $graph, $seo );
-			$state['thought']  = $thought;
+			if ( DFSEO_Brain_Health::allowed( 'insights' ) ) {
+				DFSEO_Brain_Health::step( 'insights' );
+				$state['insights'] = $this->insights( $pages, $graph, $seo, $model );
+				$state['alerts']   = $this->watchdog( $pages, $graph, $seo );
+			}
+			$state['thought']    = $thought;
+			$state['full_think'] = time();
 		}
-		$state['last_think'] = time();
-		update_option( self::OPT_STATE, $state, false );
+		// Saving can sit out a week when it keeps failing, here too.
+		if ( DFSEO_Brain_Health::allowed( 'save' ) && DFSEO_Brain_Health::owns() ) {
+			DFSEO_Brain_Health::step( 'save' );
+			$state['last_think'] = time();
+			update_option( self::OPT_STATE, $state, false );
+		}
 	}
 
 	/**
@@ -1317,6 +1647,30 @@ class DFSEO_Brain {
 					}
 				}
 			}
+			// Every idea as people type it, and never half a name ("acorn kids
+			// surf's") or a product line without what the product is ("roar
+			// explore" for a dinosaur puzzle) (2.18.0).
+			if ( $free && class_exists( 'DFSEO_AI_Writer' ) ) {
+				$clean = array();
+				foreach ( $free as $r ) {
+					$r['phrase'] = DFSEO_AI_Writer::clean_keyword( (string) $r['phrase'] );
+					if ( '' === $r['phrase'] || isset( $clean[ $r['phrase'] ] ) || isset( $taken[ $r['phrase'] ] ) || in_array( $r['phrase'], $rejected, true ) || '' !== self::keyword_problem( $r['phrase'], $post ) ) {
+						continue;
+					}
+					$clean[ $r['phrase'] ] = $r;
+				}
+				$free = array_values( $clean );
+			}
+			// A keyword from real searches is what people type, whatever its
+			// words ("plumber near me", "how to clean your braai grid"): only
+			// written the way people type it. The review never takes one back
+			// either, so the two never undo each other (2.18.0).
+			if ( $demand && class_exists( 'DFSEO_AI_Writer' ) ) {
+				$demand['phrase'] = DFSEO_AI_Writer::clean_keyword( (string) $demand['phrase'] );
+				if ( '' === $demand['phrase'] || isset( $taken[ $demand['phrase'] ] ) || in_array( $demand['phrase'], $rejected, true ) || '' !== self::keyword_problem( $demand['phrase'], $post, true ) ) {
+					$demand = null;
+				}
+			}
 			if ( $demand ) {
 				$keyword = $demand['phrase'];
 				$alts    = array_slice( array_values( array_diff( array_column( $free, 'phrase' ), array( $keyword ) ) ), 0, 3 );
@@ -1339,6 +1693,15 @@ class DFSEO_Brain {
 			} elseif ( $free && $free[0]['confidence'] >= 0.45 ) {
 				$best    = $free[0];
 				$keyword = $best['phrase'];
+				// One word ("netflix", "cartels", "donate") is broad: offered,
+				// never with high confidence (2.18.0). Autopilot never sets one.
+				// A name the title leads with ("WPVibe: …") is fine, as is your
+				// name on the front page and one word in another language.
+				$level = $ctx && $ctx['english'] && 'home' !== $ctx['kind'] && false === strpos( $keyword, ' ' ) ? DFSEO_AI_Writer::name_level( $keyword, $post ) : 2;
+				if ( $level < 2 ) {
+					$best['confidence'] = min( (float) $best['confidence'], 1 === $level ? 0.7 : 0.55 );
+					$best['reason']    .= ' ' . __( 'One word is broad: a phrase of two or three words that people search usually does better.', 'dadsfam-seo' );
+				}
 				// Another page's keyword inside it ("dadsfam anti-spam 2.12"
 				// when the product page has "dadsfam anti-spam"): the two may
 				// compete, so it waits for you (2.17.1).
@@ -1366,8 +1729,8 @@ class DFSEO_Brain {
 			// DadsFam AI writes it from the page's own sentences, scored by
 			// what earned clicks on this site (2.17.0). A developer's own
 			// writer (the dfseo_brain_ai_text filter) comes first.
-			$ai   = self::ai_text( 'description', $pid, $pid, $keyword, '' );
-			$own  = $ai ? null : $this->ai_description( $post, $keyword );
+			$ai  = self::ai_text( 'description', $pid, $pid, $keyword, '' );
+			$own = $ai ? null : $this->ai_description( $post, $keyword );
 			// With DadsFam AI there is no older, plainer guess (it cut text off
 			// with "…") (2.17.1).
 			$desc = $ai || $own || false === $own || class_exists( 'DFSEO_AI_Writer' ) ? null : DFSEO_Brain_Text::write_description( self::readable_post( $post ), $keyword, class_exists( 'DFSEO_Brain_Results' ) ? DFSEO_Brain_Results::style_weights() : array() );
@@ -1481,9 +1844,9 @@ class DFSEO_Brain {
 				}
 				$used[ $norm ] = (int) $att;
 				$p             = self::proposal( 'alt', (int) $att, $title, '_wp_attachment_image_alt', $machine ? $current : '', $ai['text'], $ai['confidence'], $why_ai, 3 * $weight, array( 'origin' => 'ai' ) );
-				$p['target'] = 'attachment';
-				$p['page']   = $pid;
-				$out[]       = $p;
+				$p['target']   = 'attachment';
+				$p['page']     = $pid;
+				$out[]         = $p;
 				continue;
 			}
 			// DadsFam AI found nothing better than what is there (often the
@@ -1517,10 +1880,10 @@ class DFSEO_Brain {
 				$reason           .= ' ' . $same;
 			}
 			$used[ $norm ] = (int) $att;
-			$p           = self::proposal( 'alt', (int) $att, $title, '_wp_attachment_image_alt', $machine ? $current : '', $alt['text'], $alt['confidence'], $reason, 3 * $weight );
-			$p['target'] = 'attachment';
-			$p['page']   = $pid;
-			$out[]       = $p;
+			$p             = self::proposal( 'alt', (int) $att, $title, '_wp_attachment_image_alt', $machine ? $current : '', $alt['text'], $alt['confidence'], $reason, 3 * $weight );
+			$p['target']   = 'attachment';
+			$p['page']     = $pid;
+			$out[]         = $p;
 		}
 
 		// 5. Links to your own pages that lead nowhere.
@@ -1629,18 +1992,667 @@ class DFSEO_Brain {
 	}
 
 	/**
-	 * WordPress's own sample content — the "Sample Page" and the "Hello
-	 * world!" post every new site starts with — still published.
+	 * A page still showing sample or test text: WordPress's own "Sample
+	 * Page" and "Hello world!" post, a theme's or page builder's sample, or a
+	 * page that says it is only a test (sample_kind()).
 	 *
 	 * @param WP_Post $post The page.
 	 * @return bool
 	 */
 	public static function is_demo_content( WP_Post $post ): bool {
-		$c = (string) $post->post_content;
-		return false !== strpos( $c, 'This is an example page. It' )
-			|| false !== strpos( $c, 'Welcome to WordPress. This is your first post.' )
-			|| ( 'sample-page' === $post->post_name && false !== stripos( $c, 'example page' ) );
+		return '' !== self::sample_kind( $post );
 	}
+
+	/**
+	 * How sure it is that a page still shows sample or test text (2.18.0):
+	 *
+	 *  - 'sample': what WordPress, a theme or a page builder put there
+	 *    (Latin, "This is an example page…", "Your content goes here…"), or
+	 *    a page with nothing on it but "Coming soon!" or "test". Sure: on
+	 *    Autopilot, what the Brain wrote for it is taken back by itself.
+	 *  - 'test': a page that says it is a test or a stand-in ("This is a
+	 *    test post.", "This page will be replaced later."), or one that says
+	 *    little more than that it is coming. Likely, not sure: what the Brain
+	 *    wrote for it is offered back, for you to decide.
+	 *  - '': a real page. Its short description (a product's), a shortcode
+	 *    (products, a form, events), a reusable block, a form or an embed
+	 *    count as its own: "Image coming soon." above a product's short
+	 *    description is a real product.
+	 *
+	 * @since 2.18.0
+	 * @param WP_Post $post The page.
+	 * @return string 'sample', 'test' or ''.
+	 */
+	public static function sample_kind( WP_Post $post ): string {
+		// A page you said is real, when asked, or by putting back what the
+		// Brain took back from it, is one (2.18.0).
+		if ( class_exists( 'DFSEO_Brain_Review' ) && DFSEO_Brain_Review::is_real( (int) $post->ID ) ) {
+			return '';
+		}
+		// The page that lists the posts, and the shop's, show the posts and
+		// the products: what is left in their editor ("Coming soon!") most
+		// themes never show (2.18.0). A theme's sample Latin there is only
+		// likely: some show it above the list.
+		$listing = 'page' === $post->post_type && ( (int) get_option( 'page_for_posts' ) === (int) $post->ID || ( function_exists( 'wc_get_page_id' ) && (int) wc_get_page_id( 'shop' ) === (int) $post->ID ) );
+		if ( $listing ) {
+			return 'sample' === self::placeholder_kind( (string) $post->post_content, true ) && preg_match( '/\b(?:lorem|ipsum|pellentesque|consectetur|adipiscing|vestibulum|malesuada)\b/i', (string) $post->post_content ) ? 'test' : '';
+		}
+		// The page as the Brain reads it: a front page the theme builds is
+		// judged by what it shows, not by words left in it ("Coming soon!").
+		$shown = self::readable_post( $post );
+		$front = class_exists( 'DFSEO_Content' ) && DFSEO_Content::front_page_id() === (int) $post->ID;
+		$c     = (string) $shown->post_content;
+		// WordPress's own first page and post, where the page opens with
+		// them and is only about as long: a guide that quotes the first
+		// post's welcome, or opens with it and goes on, is the owner's own
+		// (2.18.0).
+		if ( false !== strpos( $c, 'This is an example page. It' ) || false !== strpos( $c, 'Welcome to WordPress. This is your first post.' ) ) {
+			$read  = ltrim( DFSEO_Brain_Text::readable( $c ) );
+			$lead  = (string) substr( $read, 0, 80 );
+			$words = count( preg_split( '/[^\p{L}\p{N}]+/u', $read, -1, PREG_SPLIT_NO_EMPTY ) );
+			if ( ( 0 === strpos( $lead, 'This is an example page. It' ) && $words <= 220 ) || ( 0 === strpos( $lead, 'Welcome to WordPress. This is your first post.' ) && $words <= 60 ) ) {
+				return 'sample';
+			}
+		}
+		// WordPress's sample page in another language: still at its own
+		// address, short, and saying so at the start. Never a page rewritten
+		// there ("About Our Bakery") that says "example page" further on.
+		if ( 'sample-page' === $post->post_name && preg_match( '/^\W*this is an example page\b/i', ltrim( DFSEO_Brain_Text::readable( $c ) ) ) && str_word_count( DFSEO_Brain_Text::readable( $c ) ) <= 220 ) {
+			return 'sample';
+		}
+		$more = self::has_more( $shown );
+		$kind = self::placeholder_kind( $c, true, $more );
+		// A front page whose shown words the Brain has not read yet: the
+		// theme may build it from elsewhere, so it is only likely.
+		if ( $front && 'sample' === $kind && $shown === $post ) {
+			return 'test';
+		}
+		// A product is sure only as WooCommerce made it: its sample Latin, with
+		// no short description of the shop's own. One that says "Coming
+		// soon!", or one the shop renamed and described ("Knitted beanie in
+		// DadsFam blue…") over the Latin left in, is a real product that waits
+		// for its words: likely (2.18.0).
+		if ( 'sample' === $kind && in_array( $post->post_type, array( 'product', 'product_variation', 'download' ), true ) && ( $more || ! preg_match( '/\b(?:lorem|ipsum|pellentesque|consectetur|adipiscing|vestibulum|malesuada)\b/i', $c ) ) ) {
+			return 'test';
+		}
+		return $kind;
+	}
+
+	/**
+	 * Does a page show something besides its words (2.18.0): a short
+	 * description (a product's), a shortcode that shows something (products,
+	 * a form, events, a gallery), a reusable block or one that is not text,
+	 * a form, a table or an embed? Then a line such as "More kits coming
+	 * soon." or "Test 1" is not all there is to it. A page builder's layout
+	 * shortcodes, which only wrap text, do not count, nor does a picture (a
+	 * logo on a "coming soon" page).
+	 *
+	 * @since 2.18.0
+	 * @param WP_Post $post The page.
+	 * @return bool
+	 */
+	private static function has_more( WP_Post $post ): bool {
+		// A short description of its own ("This is a variable product." is
+		// WooCommerce's sample, not the shop's).
+		$x = trim( wp_strip_all_tags( (string) $post->post_excerpt ) );
+		if ( '' !== $x && count( preg_split( '/[^\p{L}\p{N}]+/u', $x, -1, PREG_SPLIT_NO_EMPTY ) ) >= 3 && '' === self::placeholder_kind( $x, false ) ) {
+			return true;
+		}
+		$c = (string) $post->post_content;
+		// Blocks and tags that show something: a form, a video, a table.
+		if ( preg_match( '/<!--\s+wp:(?!(?:paragraph|heading|list|list-item|quote|separator|spacer|group|columns|column|verse|preformatted|code|pullquote|details|missing|html|freeform|image|cover|site-logo|site-title|site-tagline|social-links|social-link|navigation|buttons|button)\b)[a-z]|<(?:iframe|form|video|audio|embed|object|table|select|input|textarea)\b/i', $c ) ) {
+			return true;
+		}
+		// An embed a script draws (a quiz, a booking form). Never a script
+		// that only counts visits or tells Google about the page (Google
+		// Analytics, a Facebook pixel, structured data): the page shows
+		// nothing more for it (2.18.0).
+		if ( false !== stripos( $c, '<script' ) && preg_match_all( '/<script\b([^>]{0,1000})>/i', $c, $sm, PREG_OFFSET_CAPTURE ) ) {
+			foreach ( array_slice( $sm[0], 0, 20 ) as $k => $tag ) {
+				$code = (string) $sm[1][ $k ][0] . ' ' . substr( $c, (int) $tag[1] + strlen( (string) $tag[0] ), 1500 );
+				if ( ! preg_match( '/googletagmanager\.com|google-analytics\.com|\bgtag\s*\(|\bdataLayer\b|\bfbq\s*\(|connect\.facebook\.net|hotjar|clarity\.ms|cloudflareinsights|plausible|matomo|\b_paq\b|statcounter|snap\.licdn\.com|_linkedin_partner|analytics\.tiktok|\bttq\.|\bpintrk\b|static\.ads-twitter|\btwq\s*\(|googleadservices|doubleclick|googlesyndication|adsbygoogle|\b_gaq\b|mc\.yandex|bat\.bing|\buetq\b|application\/ld\+json/i', $code ) ) {
+					return true;
+				}
+			}
+		}
+		// An embed WordPress draws from an address on its own line (not a
+		// Facebook or Instagram page's address), or in [embed], [video],
+		// [audio], [playlist] or [gallery] (2.18.0).
+		if ( preg_match( '/\[(?:embed|video|audio|playlist|gallery)\b/i', $c ) ) {
+			return true;
+		}
+		if ( preg_match_all( '/^[ \t]*(?:<p>\s*)?(https?:\/\/[^\s<]{1,500})(?:\s*<\/p>)?[ \t]*$/im', $c, $um ) ) {
+			foreach ( $um[1] as $u ) {
+				if ( ! self::social_link( (string) $u ) ) {
+					return true;
+				}
+			}
+		}
+		// Links to two places or more: a page that leads on ("Test 1",
+		// "Test 2", "Test 3"; a list of papers to download). Not the
+		// business's Facebook and Instagram pages, an email address or a
+		// phone number (2.18.0).
+		if ( preg_match_all( '/<a\s[^>]{0,1000}?href\s*=\s*["\']([^"\'#][^"\']{0,1000})["\']/i', $c, $links ) ) {
+			$places = array();
+			foreach ( array_unique( $links[1] ) as $u ) {
+				if ( ! preg_match( '/^\s*(?:mailto|tel|sms|whatsapp|javascript|callto):/i', (string) $u ) && ! self::social_link( (string) $u ) ) {
+					$places[ (string) $u ] = true;
+				}
+			}
+			if ( count( $places ) >= 2 ) {
+				return true;
+			}
+		}
+		// A shortcode with nothing inside it shows something of its own
+		// ("[products limit="12"]", "[wpforms id="231"]"); one that wraps
+		// words is layout ("[et_pb_text]Coming soon![/et_pb_text]"), and a
+		// picture, a line or a button is no more than a picture.
+		if ( false !== strpos( $c, '[' ) && preg_match_all( '/\[([a-z][\w-]*)(?=[\s\]\/])[^\]]{0,500}\]/i', $c, $m, PREG_OFFSET_CAPTURE ) ) {
+			foreach ( array_slice( $m[1], 0, 60 ) as $k => $name ) {
+				if ( preg_match( '/image|logo|divider|spacer|separator|icon|button|gap|empty_space|social|countdown/i', (string) $name[0] ) ) {
+					continue;
+				}
+				$end   = (int) $m[0][ $k ][1] + strlen( (string) $m[0][ $k ][0] );
+				$close = stripos( $c, '[/' . $name[0] . ']', $end );
+				if ( false === $close || '' === trim( wp_strip_all_tags( (string) preg_replace( '/\[[^\]]*\]/', '', substr( $c, $end, $close - $end ) ) ) ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Is an address a business's page on a social network (2.18.0): its
+	 * Facebook, Instagram, X, LinkedIn or WhatsApp, a YouTube channel or a
+	 * TikTok profile? A video on YouTube or TikTok is not: WordPress shows it.
+	 *
+	 * @since 2.18.0
+	 * @param string $url Address.
+	 * @return bool
+	 */
+	private static function social_link( string $url ): bool {
+		$host = strtolower( (string) wp_parse_url( trim( $url ), PHP_URL_HOST ) );
+		$path = strtolower( (string) wp_parse_url( trim( $url ), PHP_URL_PATH ) );
+		if ( '' === $host ) {
+			return false;
+		}
+		$host = (string) preg_replace( '/^(?:www|m|web|mobile|business)\./', '', $host );
+		if ( preg_match( '/^(?:(?:[a-z]{2}\.)?facebook\.com|fb\.com|fb\.me|m\.me|instagram\.com|instagr\.am|twitter\.com|x\.com|linkedin\.com|lnkd\.in|pinterest\.[a-z.]+|pin\.it|wa\.me|(?:api|chat)\.whatsapp\.com|whatsapp\.com|t\.me|threads\.net|snapchat\.com)$/', $host ) ) {
+			return true;
+		}
+		if ( preg_match( '/^(?:youtube\.com|youtu\.be)$/', $host ) ) {
+			return (bool) preg_match( '#^/(?:@|channel/|c/|user/)#', $path );
+		}
+		if ( 'tiktok.com' === $host ) {
+			return ! preg_match( '#/video/#', $path );
+		}
+		return false;
+	}
+
+	/**
+	 * The alert for pages that still show placeholder text (2.17.4), each
+	 * of the first five named with a button that says it is real (2.18.0).
+	 * It keeps the first 100 pages, so a page you say is real leaves the
+	 * alert at once (unlist_placeholder()).
+	 *
+	 * @since 2.18.0
+	 * @param int[] $filler The pages, in order.
+	 * @param int   $count  How many there are in all.
+	 * @return array
+	 */
+	private static function placeholder_alert( array $filler, int $count ): array {
+		$filler = array_values( array_map( 'intval', $filler ) );
+		$count  = max( $count, count( $filler ) );
+		return array(
+			'id'     => 'placeholder_text',
+			'level'  => 'warning',
+			'title'  => sprintf(
+				/* translators: %d: number of pages. */
+				_n( '%d page still shows placeholder text', '%d pages still show placeholder text', $count, 'dadsfam-seo' ),
+				$count
+			),
+			'detail' => sprintf(
+				/* translators: %s: page titles. */
+				_n( '%s still shows sample or test text: what a theme, a page builder or WordPress itself put there ("Lorem ipsum…", "Click edit button to change this text", "This is an example page"), or a note that it is only a test. Visitors and Google see it, and it makes the site look unfinished: replace it with your own words. Until then the Brain suggests nothing for that page. If the page is right as it is, tell the Brain below.', '%s still show sample or test text: what a theme, a page builder or WordPress itself put there ("Lorem ipsum…", "Click edit button to change this text", "This is an example page"), or a note that it is only a test. Visitors and Google see it, and it makes the site look unfinished: replace it with your own words. Until then the Brain suggests nothing for those pages. If a page is right as it is, tell the Brain below.', $count, 'dadsfam-seo' ),
+				implode( ', ', array_map( 'get_the_title', array_slice( $filler, 0, 5 ) ) ) . ( $count > 5 ? ' …' : '' )
+			),
+			'action' => 'real_pages',
+			'pages'  => array_map(
+				static function ( $id ) {
+					return array(
+						'id'    => (int) $id,
+						'title' => (string) get_the_title( (int) $id ),
+					);
+				},
+				array_slice( $filler, 0, 5 )
+			),
+			'all'    => array_slice( $filler, 0, 100 ),
+			'count'  => $count,
+			'post'   => (int) $filler[0],
+		);
+	}
+
+	/**
+	 * Takes a page you said is real off the placeholder alert at once
+	 * (2.18.0): the alert is otherwise built afresh only by the next full
+	 * think, and the page would stay named, with its button, until then.
+	 *
+	 * @since 2.18.0
+	 * @param int $page The page.
+	 * @return void
+	 */
+	private static function unlist_placeholder( int $page ): void {
+		$state  = self::state();
+		$alerts = (array) ( $state['alerts'] ?? array() );
+		$change = false;
+		foreach ( $alerts as $i => $a ) {
+			if ( ! is_array( $a ) || 'placeholder_text' !== ( $a['id'] ?? '' ) ) {
+				continue;
+			}
+			// An alert saved without the list has only the pages it names.
+			$all =array_map( 'intval', (array) ( $a['all'] ?? wp_list_pluck( (array) ( $a['pages'] ?? array() ), 'id' ) ) );
+			if ( ! in_array( $page, $all, true ) ) {
+				continue;
+			}
+			$left   = array_values( array_diff( $all, array( $page ) ) );
+			$change = true;
+			if ( $left ) {
+				$alerts[ $i ] = self::placeholder_alert( $left, (int) ( $a['count'] ?? count( $all ) ) - 1 );
+			} else {
+				unset( $alerts[ $i ] );
+			}
+		}
+		if ( $change ) {
+			$state['alerts'] = array_values( $alerts );
+			update_option( self::OPT_STATE, $state, false );
+		}
+	}
+
+	/**
+	 * The learned pages whose text is mostly placeholder (2.17.4). One read:
+	 * only pages that hold the words at all are looked at closely.
+	 *
+	 * @since 2.17.4
+	 * @param int[] $ids Learned pages.
+	 * @return int[]
+	 */
+	private static function placeholder_pages( array $ids ): array {
+		global $wpdb;
+		if ( ! $ids ) {
+			return array();
+		}
+		$out   = array();
+		$likes = array();
+		foreach ( self::PLACEHOLDER_HINTS as $words ) {
+			$likes[] = '%' . $wpdb->esc_like( $words ) . '%';
+		}
+		$any = implode( ' OR ', array_fill( 0, count( $likes ), 'post_content LIKE %s' ) );
+		foreach ( array_chunk( $ids, 500 ) as $chunk ) {
+			$in  = implode( ', ', array_fill( 0, count( $chunk ), '%d' ) );
+			$sql = "SELECT ID, post_content FROM {$wpdb->posts} WHERE ID IN ($in) AND ( $any )";
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- one read per Brain pass; $in and $any are only %d and %s placeholders, prepared here.
+			$rows = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( $chunk, $likes ) ) );
+			foreach ( (array) $rows as $r ) {
+				// Judged as the Brain judges the page (sample_kind()): its short
+				// description, products or form count as its own (2.18.0).
+				$post = get_post( (int) $r->ID );
+				if ( $post instanceof WP_Post && self::is_demo_content( $post ) ) {
+					$out[] = (int) $r->ID;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Is a page's text mostly a theme's or page builder's placeholder
+	 * ("Lorem ipsum dolor sit amet…", "…the industry's standard dummy text
+	 * ever since the 1500s…") (2.17.4)? Its words are no keyword ("industry's
+	 * standard dummy") and no description. An article that only mentions
+	 * lorem ipsum is not one.
+	 *
+	 * @since 2.17.4
+	 * @param string $content    Page content.
+	 * @param bool   $whole_page It is a whole page, not one line of it: a
+	 *                           page of a few words that only says "coming
+	 *                           soon" is no page yet (2.18.0).
+	 * @return bool
+	 */
+	public static function is_placeholder_text( string $content, bool $whole_page = true ): bool {
+		return '' !== self::placeholder_kind( $content, $whole_page );
+	}
+
+	/**
+	 * How sure it is that a text is sample or test text (2.18.0): 'sample'
+	 * (sure: a theme's, page builder's or WordPress's own words, Latin, or
+	 * nothing but "Coming soon!" or "test"), 'test' (likely: it says it is a
+	 * test or a stand-in, "This text will be replaced later."), or ''.
+	 *
+	 * @since 2.18.0
+	 * @param string $content    Page content, or one value (a description).
+	 * @param bool   $whole_page It is a whole page, not a value.
+	 * @param bool   $more       The page shows more than its words (has_more()).
+	 * @return string 'sample', 'test' or ''.
+	 */
+	public static function placeholder_kind( string $content, bool $whole_page = true, bool $more = false ): string {
+		// A text that says only "test", "asdf" or "testing 123", or only that
+		// it is a test ("Test post, please ignore.").
+		if ( strlen( $content ) < 400 ) {
+			$tiny = trim( DFSEO_Brain_Text::readable( $content ) );
+			if ( '' !== $tiny && ( ( str_word_count( $tiny ) <= 6 && self::is_bare_test( $tiny ) ) || ( str_word_count( $tiny ) <= 8 && self::is_test_line( $tiny, false ) ) ) ) {
+				// "Test 1" may head a quiz whose form the Brain cannot see: only
+				// likely (2.18.0).
+				return $more ? '' : ( preg_match( '/^\W*test\s*\d+\W*$/iu', $tiny ) ? 'test' : 'sample' );
+			}
+		}
+		$hint = false;
+		foreach ( self::PLACEHOLDER_HINTS as $words ) {
+			$hint = $hint || false !== stripos( $content, $words );
+		}
+		if ( ! $hint ) {
+			return '';
+		}
+		static $latin = null;
+		if ( null === $latin ) {
+			// The sample Latin, as themes, page builders and generators write it.
+			$latin = array_flip( explode( ' ', 'lorem ipsum dolor sit amet consectetur adipiscing adipisicing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo consequat duis aute irure in reprehenderit voluptate velit esse cillum eu fugiat nulla pariatur excepteur sint occaecat cupidatat non proident sunt culpa qui officia deserunt mollit anim id est laborum curabitur vestibulum ante mauris donec nec pellentesque quam etiam integer vitae eget nunc aenean ac accumsan aliquam aliquet arcu auctor augue bibendum blandit condimentum congue convallis cras cursus dapibus diam dictum dignissim egestas eleifend elementum erat euismod facilisis faucibus fermentum feugiat fringilla fusce gravida hendrerit iaculis imperdiet interdum justo lacinia lacus laoreet lectus leo libero ligula lobortis luctus maecenas malesuada massa mattis metus molestie morbi nam neque nibh nisl nullam odio orci ornare pede pharetra phasellus placerat porttitor posuere praesent pretium proin pulvinar purus quisque rhoncus risus rutrum sagittis sapien scelerisque semper sodales sollicitudin suscipit suspendisse tellus tempus tincidunt tortor tristique turpis ullamcorper ultrices ultricies urna varius vehicula vel venenatis vivamus viverra volutpat vulputate' ) );
+		}
+		$plain = DFSEO_Brain_Text::readable( $content );
+		$total = 0;
+		$fill  = 0;
+		$about = false;
+		$seen  = 0;
+		$soon  = 0; // Words in the sentences that only say the page is coming.
+		$brief = 0; // Words in short ones ("Coming soon!"), or ones only about the page or site ("Our new website is coming soon.").
+		$lead  = false; // The first sentence is the sample text's own.
+		$open  = false; // Inside quotation marks opened in an earlier sentence.
+		$test  = false; // Near the top, it says it is a test or a stand-in.
+		$other = 0;     // Words in sentences that are neither "coming soon" nor how to reach the business.
+		foreach ( preg_split( '/(?:(?<=[.!?])|(?<=[.!?]["\x{201D}\x{2019})]))\s+|\n+/u', $plain ) as $s ) {
+			$s      = (string) $s;
+			$words  = preg_split( '/[^\p{L}]+/u', strtolower( $s ), -1, PREG_SPLIT_NO_EMPTY );
+			$n      = count( $words );
+			$quoted = $open;
+			$marks  = substr_count( $s, '"' );
+			$left   = substr_count( $s, "\u{201C}" );
+			$right  = substr_count( $s, "\u{201D}" );
+			if ( $marks % 2 ) {
+				$open = ! $open;
+			}
+			if ( $left !== $right ) {
+				$open = $left > $right;
+			}
+			if ( ! $n ) {
+				continue;
+			}
+			// A page that says, near the top, that it is only there for a test
+			// or will be replaced ("This short story is only being used to test
+			// the appearance of the Stories section and will be replaced
+			// later.") is a test page however real the rest reads (2.18.0):
+			// likely, not sure.
+			if ( ++$seen <= 3 && self::is_test_line( $s, false ) ) {
+				$test = true;
+			}
+			$total += $n;
+			// Only the page saying it is coming: "Coming soon!", "Page under
+			// construction.", "Check back later.", "Ons webwerf kom
+			// binnekort!". Never what it says is coming ("Image coming soon.",
+			// "More gate motor kits coming soon.", "Coming soon: Christmas
+			// hampers."), nor what a builder builds ("three homes under
+			// construction in Durbanville").
+			// A description of a few words that only says something is coming
+			// ("New stock coming soon.") says nothing about the page either.
+			if ( preg_match( '/^\W*(?:(?:this|our|the|my|ons|hierdie|die)\s+)?(?:(?:new|nuwe)\s+)?(?:(?:page|site|website|web\s*site|webpage|home\s*page|online\s+(?:shop|store)|shop|store|blog|section|bladsy|webwerf|aanlyn\s+winkel|winkel)\s+)?(?:(?:is|will\s+be|word|kom)\s+)?(?:currently\s+|still\s+|nog\s+)?(?:coming\s+soon|launching\s+soon|under\s+construction|onder\s+konstruksie|binnekort(?:\s+beskikbaar)?|kom\s+binnekort)\W*$|^\W*(?:please\s+)?(?:check|come)\s+back\s+(?:later|soon)\W*$|^\W*(?:kom\s+)?loer\s+(?:later\s+)?(?:weer\s+)?(?:in\b\s*)?(?:later\b)?\W*$|^\W*(?:stay\s+tuned|watch\s+this\s+space)\W*$/iu', $s )
+				|| ( ! $whole_page && $n <= 5 && preg_match( '/\b(?:coming\s+soon|launching\s+soon|under\s+construction|onder\s+konstruksie|binnekort)\W*$/iu', $s ) ) ) {
+				$soon  += $n;
+				$brief += $n <= 5 || preg_match( '/\b(?:page|site|website|web\s*site|webpage|home\s*page|bladsy|webwerf)\b/iu', $s ) ? $n : 0;
+			} elseif ( ! preg_match( '/\b(?:call|phone|tel|email|e-mail|whatsapp|follow|contact|visit|message|sms|bel|skakel|epos|volg|kontak|facebook|instagram|twitter|linkedin|youtube|tiktok|pinterest)\b|\d{3}[\s-]?\d{3,4}/iu', $s ) ) {
+				$other += $n; // Words of its own, not a way to reach the business.
+			}
+			$hits = 0;
+			foreach ( $words as $w ) {
+				$hits += isset( $latin[ $w ] ) ? 1 : 0;
+			}
+			$sample = $n >= 4 && $hits >= 0.6 * $n;
+			$at     = $sample ? -1 : self::filler_at( $s );
+			if ( $at >= 0 && ( $quoted || preg_match( '/["\x{201C}]/u', substr( $s, 0, $at ) ) ) ) {
+				// The sample's English inside quotation marks: a page that
+				// quotes it ("It says: "This is an example page…"") is about
+				// it (2.18.0). Not the sample's own lines that quote a book
+				// ("Lorem Ipsum comes from sections 1.10.32 of "de Finibus…"").
+				// Latin is sample text, quoted or not.
+				$about = true;
+			} elseif ( $sample || $at >= 0 ) {
+				$fill += $n;
+				$lead  = $lead || 1 === $seen;
+			} elseif ( preg_match( '/\blorem ipsum is (?:simply )?(?:placeholder|dummy|filler) text commonly used\b/iu', $s ) ) {
+				// The dictionary's line, which demo pages and glossaries both
+				// use: it says nothing either way.
+				continue;
+			} elseif ( $n >= 5 && preg_match( '/\b(?:lorem ipsum|dummy (?:text|copy)|filler|placeholder|sample (?:text|copy|words)|typesetting|cicero)\b/iu', $s ) ) {
+				// The page's own words about sample text ("Designers use sample
+				// text so clients judge the layout", "Need filler for a
+				// mock-up?"): an article or a product that shows some.
+				$about = true;
+			}
+		}
+		// A description, not a page: sample Latin or the sample text's own
+		// lines however short ("Lorem ipsum dolor sit amet, consectetur
+		// adipiscing elit."). Nothing but a sample line ("This is a simple
+		// product."). Most of what the page says, or nearly all of a short
+		// page; on a page that talks about sample text, nearly all of it.
+		if ( ( ! $whole_page && ( $lead || ( $fill >= 6 && $fill >= 0.6 * $total ) ) )
+			|| ( $fill >= 3 && $fill === $total )
+			|| ( $fill >= 12 && ( $about ? $fill >= 0.8 * $total : ( $fill >= 0.5 * $total || $total - $fill < 25 ) ) ) ) {
+			return 'sample';
+		}
+		// A page or description that says nothing but that it is coming
+		// ("Coming soon!", "Page under construction. Check back later.") has
+		// nothing to describe yet (2.18.0): sure. One that says little more
+		// ("Online shop coming soon. Call 021 555 1234.") likely; one with
+		// products, a form or a short description of its own is a page.
+		if ( $soon > 0 && ! $more && ( $whole_page ? $soon === $total : $brief === $total ) ) {
+			return 'sample';
+		}
+		// "Online shop coming soon. Call 021 555 1234 to order." Never a
+		// heading over a list ("Under construction: Bellville Mall
+		// extension").
+		if ( $test || ( $whole_page && $soon > 0 && ! $more && 0 === $other && $total - $soon <= 12 ) ) {
+			return 'test';
+		}
+		return '';
+	}
+
+	/**
+	 * Does a text say nothing but "test", "asdf" or "testing 123" (2.18.0)?
+	 *
+	 * @since 2.18.0
+	 * @param string $s Text.
+	 * @return bool
+	 */
+	private static function is_bare_test( string $s ): bool {
+		return (bool) preg_match( '/^\W*testing(?:,?\s+(?:testing|1|2|3|one|two|three|123))+\W*$|^\W*(?:asdf\w*|qwerty\w*|test(?:ing)?)(?:[\s,.!]+(?:asdf\w*|qwerty\w*|test(?:ing)?|\d+))*\W*$/iu', trim( $s ) );
+	}
+
+	/**
+	 * Does a sentence say the page is only there for now: a test, a stand-in
+	 * to be replaced (2.18.0)? "This short story is only being used to test
+	 * the appearance of the Stories section and will be replaced later.",
+	 * "This is a test post.", "Test page - please ignore". Not a page about
+	 * testing ("How to test your backups", "We test every unit before it
+	 * ships").
+	 *
+	 * @since 2.18.0
+	 * @param string $s    One sentence.
+	 * @param bool   $bare A sentence of nothing but "test" or "asdf" counts
+	 *                     ("Test 1" heading a quiz's form does not).
+	 * @return bool
+	 */
+	public static function is_test_line( string $s, bool $bare = true ): bool {
+		// A quick look for the words a test line needs, first.
+		$cue = false;
+		foreach ( array( 'test', 'placeholder', 'stand', 'temporary', 'replaced', 'swapped', 'filled in', 'ignore', 'asdf', 'qwerty' ) as $c ) {
+			if ( false !== stripos( $s, $c ) ) {
+				$cue = true;
+				break;
+			}
+		}
+		if ( ! $cue ) {
+			return false;
+		}
+		$s = trim( $s );
+		if ( $bare && self::is_bare_test( $s ) ) {
+			return true;
+		}
+		// News: what someone said will be replaced ("This section will be
+		// replaced later this year, SANRAL said.") is about a road, a law, a
+		// building, never the page (2.18.0).
+		if ( preg_match( '/\b(?:said|says|told|announced|confirmed|according\s+to|reported|stated|warned)\b/iu', $s ) ) {
+			return false;
+		}
+		// Only what a page says about itself: "This short story is only being
+		// used to test the appearance of the Stories section…", "This page is
+		// a placeholder.", "This text will be replaced later.", "Test post.".
+		// Never what it says about something else: "%sitename% is a
+		// placeholder that is replaced with your site's name", "Faulty units
+		// will be replaced shortly", "Your card is only used to test that
+		// payments work", "The sandbox keys are only used for testing", "This
+		// is a test light for 12V circuits", "Mike was a stand-in captain";
+		// nor what it tells you will happen ("The old site will be replaced
+		// once you approve the new design", "Please ignore this post if you
+		// have already paid") (2.18.0). The page's own words, never a
+		// picture ("This image is a placeholder until the stock arrives" on a
+		// real product), and never news of something else that will be
+		// replaced: "The damaged section of the N1 will be replaced later this
+		// year", "This section of pipe will be replaced today", "the entry
+		// gate", "the copy machine", "the text of the Act". "This" or "the"
+		// leads to the page's own word, which is what the line is about.
+		// "It" alone is the thing the page sells ("It is only used for
+		// testing, never for treatment" on a swab), so "used" needs the
+		// page's word; a "temporary post" is a job; a line that goes on to
+		// "you" tells you how something works ("This text is a placeholder
+		// until you start typing"); and "the copy" or "the text" alone may be
+		// a book or a law ("the copy will be replaced once we receive the old
+		// one"): only the sample's own ("the placeholder text") or the one
+		// "here" will be (2.18.0).
+		$words = '(?:page|post|text|content|copy|story|section|site|article|entry|wording|description)';
+		$own   = '(?:page|post|text|content|copy|story|section|article|entry|wording|description)';
+		$temp  = '(?:page|text|content|copy|story|section|site|article|entry|wording|description)';
+		$you   = '(?![^.!?]{0,200}\byou(?:r|rs|rself)?\b)';
+		$later = '(?=\s*(?:[.!]|$)|\s+(?:later|soon|shortly|once|when|in\s+due\s+course|with\s+(?:the\s+|a\s+)?(?:real|actual|proper|final)\b))' . $you;
+		$test  = '(?:to\s+test\s+(?:the\s+|how\s+)?(?:appearance|look|layout|design|display|formatting|template|theme|page|site|section|block|slider|gallery|form|stories|it\s+looks)\b|for\s+test(?:ing)?(?:\s+purposes)?(?=\s*(?:[.,;:!?)\x{2013}\x{2014}]|$))|as\s+a\s+(?:test|placeholder|stand-?in)\b)';
+		return (bool) preg_match(
+			'/^\W*(?:this|it)\s+(?:\p{L}+\s+){0,2}?' . $words . '\s+(?:is|was)\s+(?:only|just|simply)\s+(?:being\s+)?(?:used|here|there|added|put\s+(?:here|there))\s+' . $test
+			. '|^\W*this\s+(?:is|was)\s+(?:only|just|simply)\s+(?:being\s+)?(?:here|there|added|put\s+(?:here|there))\s+' . $test
+			. '|\bthis(?:\s+' . $words . ')?\s+(?:is|was)\s+(?:only\s+|just\s+)?(?:a\s+)?(?:placeholder|stand-?in|temporary\s+' . $temp . ')(?:\s+' . $words . ')?(?=\s*(?:[.!,;:\x{2013}\x{2014}]|$)|\s+(?:until|for\s+now|while|and\s+will|that\s+will\s+be\s+replaced)\b)' . $you
+			. '|\bit\s+(?:is|was)\s+(?:only\s+|just\s+)?(?:a\s+)?(?:placeholder|stand-?in|temporary\s+' . $temp . ')\s+(?:until|for\s+now|while|and\s+will|that\s+will\s+be\s+replaced)\b' . $you
+			. '|\bthis\s+(?:\p{L}+\s+){0,2}?' . $own . '(?=\s+(?:is|was|will|here|below|above|has|and)\b|\s*[,;:\x{2013}\x{2014}])[^.!?]{0,40}?\bwill\s+be\s+(?:replaced|swapped(?:\s+out)?|filled\s+in)' . $later
+			. '|\b(?:the|our)\s+(?:(?:placeholder|sample|dummy|demo|filler|temporary)\s+(?:page|post|text|content|copy|story|article|wording|description)(?:\s+(?:here|below|above))?|(?:page|post|text|content|copy|story|article|wording|description)\s+(?:here|below|above)|page|content)\s+will\s+be\s+(?:replaced|swapped(?:\s+out)?|filled\s+in)' . $later
+			. '|^\W*(?:this\s+is\s+)?(?:just\s+|only\s+)?(?:a\s+)?test\s+(?:post|page|story|product|entry|article)(?:\s*(?:$|[.!]|\d)|\s*[,:\x{2013}\x{2014}-]\s*(?:please\b|ignore\b|delete\b|do\s+not\b|don\'?t\b|$)|\s+please\b)'
+			. '|^\W*this\s+is\s+(?:just\s+|only\s+)?a\s+test(?:\s+(?:post|page|site|entry|article|story|product|message)\b|\s*[.!]?\s*$)'
+			. '|\bplease\s+ignore\s+this\s+(?:post|page|test)\b(?![^.!?]{0,300}?\b(?:if|unless|once|when)\b)/iu',
+			$s
+		);
+	}
+
+	/**
+	 * Is a line the sample text's own English ("Lorem Ipsum is simply dummy
+	 * text of the printing and typesetting industry", the rest of that
+	 * passage) or a page builder's "change this text" (2.17.4)? Never a line
+	 * that only talks about sample text.
+	 *
+	 * @since 2.17.4
+	 * @param string $line One sentence.
+	 * @return bool
+	 */
+	private static function is_filler_line( string $line ): bool {
+		return self::filler_at( $line ) >= 0;
+	}
+
+	/**
+	 * Where in a line the sample text's own words start, or -1 (2.18.0).
+	 *
+	 * @since 2.18.0
+	 * @param string $line One sentence.
+	 * @return int Byte offset.
+	 */
+	private static function filler_at( string $line ): int {
+		$found = preg_match(
+			'/\bdummy text of the printing and typesetting industry\b'
+			. '|\bindustry\W?s standard dummy text\b'
+			. '|\bsurvived not only five centuries\b'
+			. '|\bletraset sheets containing lorem ipsum\b'
+			. '|\blong established fact that a reader will be distracted\b'
+			. '|\bnormal distribution of letters\b'
+			. '|\buse lorem ipsum as their default model text\b'
+			. '|\bsometimes on purpose \(injected humou?r\b'
+			. '|\bcontrary to popular belief, lorem ipsum is not simply random text\b'
+			. '|\broots in a piece of classical latin literature\b'
+			. '|\brichard mcclintock\b'
+			. '|\blorem ipsum comes from sections\b'
+			. '|\btreatise on the theory of ethics\b'
+			. '|\bthe first line of lorem ipsum\b'
+			. '|\bmany variations of passages of lorem ipsum\b'
+			. '|\buse a passage of lorem ipsum\b'
+			. '|\blorem ipsum generators on the internet\b'
+			. '|\bhandful of model sentence structures\b'
+			. '|\bgenerated lorem ipsum is therefore always free\b'
+			. '|\bstandard chunk of lorem ipsum used since the 1500s\b'
+			. '|\balso reproduced in their exact original form\b'
+			. '|\bi am (?:a )?text block\b'
+			// "Click here to change this text.", "Edit or remove this text
+			// inline…", never a guide's "Change this text in Appearance,
+			// Customize…" (2.18.0).
+			. '|^\W*(?:please\s+)?(?:click|edit|change|replace|remove)\b[^.!?]{0,30}\bthis (?:(?:placeholder|sample|dummy|demo|filler|example) )?(?:text|content|heading|title|copy)\b(?=\W*$|\s+(?:to\s+(?:make\s+it\s+)?your\s+own|with\s+your\s+own|inline|in\s+the\s+(?:module|editor|settings|page\s+builder)|and\s+(?:add|type|write|insert)\s+your\s+own|by\s+clicking|(?:simply\s+)?click))'
+			// "Your content goes here.", the whole line: never a guide's "In
+			// the SEO box, your title goes here and…" or "Meta description goes
+			// here? No: …" (2.18.0).
+			. '|^\W*(?:(?:your|the)\s+)?(?:\p{L}+\s+){0,2}(?:text|content|title|heading|description|copy)\s+goes\s+here\s*[.!]*\s*$'
+			// "Dummy text for the new range, to be swapped out for the final
+			// wording"; never a tool's "Dummy text for your designs" (2.18.0).
+			. '|^\W*(?:dummy|sample|placeholder|filler|temporary)\s+(?:text|copy|content|wording)\b[^.!?]{0,80}\b(?:to\s+be\s+(?:replaced|swapped|filled\s+in|changed|updated)|until\b|for\s+now\b|will\s+be\s+(?:replaced|swapped))'
+			. '|^\W*(?:your\s+)?(?:heading|title|subtitle|sub-?heading|text|paragraph|description|tagline|caption)(?:\s+(?:text|title))?\s+here\W*$'
+			// "Add your text here.", never a tool's "Type your text here and
+			// the preview updates…" (2.18.0).
+			. '|\b(?:add|insert|type|write|enter|put) your (?:own )?(?:heading |title )?(?:text|content|heading|title|description) here(?=\W*$|\s+(?:to\s+(?:describe|tell|introduce|explain)|and\s+(?:edit|change|style))\b)'
+			// Never "This is a demo text-to-speech voice…", nor a teacher's or a
+			// translator's own: "This is a sample text for a Grade 7 reading
+			// test", "…for the Department of Home Affairs" (2.18.0). Only one
+			// that ends there, says it is to be changed, or is for the layout.
+			. '|\bthis is (?:a |an |some )?(?:sample|dummy|placeholder|filler|demo) (?:text|content|copy|paragraph|heading|title)(?![\w-])(?=\s*(?:[.!]|$)'
+				. '|\s*[,;:\x{2013}\x{2014}-]\s*(?:$|(?:please\s+)?(?:replace|change|edit|delete|remove|update)\b|(?:add|insert|type|write|put)\s+your\b|you\s+can\s+(?:edit|change|replace|delete|remove|update|add)\b|it\s+(?:will|can|should)\s+be\s+(?:replaced|changed|edited|removed|deleted|updated)\b)'
+				. '|\s+for\s+(?:demonstration|demo|testing|display|preview|layout|(?:your|the|this|a|an)\s+(?:\p{L}+\s+)?(?:layout|design|page|template|theme|demo|website|web\s*site|site|section|slider|block|module|widget|column|box|card|area|element|preview|header|footer|banner|hero)s?)\b'
+				. '|\s+to\s+(?:show|demonstrate|illustrate|fill|preview|see|give)\b|\s+to\s+test\s+(?:the\s+|how\s+)?(?:layout|design|page|template|theme|display|look|appearance|formatting|fonts?|typography|styles?)\b'
+				. '|\s+(?:(?:that|which)\s+)?(?:will\s+be\s+(?:replaced|changed|removed|updated)|you\s+can\s+(?:edit|change|replace|delete|remove|update)|can\s+be\s+(?:edited|changed|replaced|removed|updated))\b'
+				. '|\s+used\s+(?:to\s+(?:show|fill|demonstrate|illustrate|preview)|for\s+(?:demonstration|demo|testing|display|preview|layout)|as\s+(?:a\s+)?(?:placeholder|filler|stand-?in))\b'
+				. '|\s+here\b)'
+			. '|\byou can also style every aspect of this content\b'
+			// WordPress's own first page and post, and WooCommerce's sample
+			// products (2.18.0): five fleet sites had "It's different from a
+			// blog post because it will stay in one place…" as a description.
+			// WordPress's own sentence, which ends there: never a bakery's
+			// "This is an example page of the cakes we make…" (2.18.0).
+			. '|\bthis is an example page\.(?=\s|$)'
+			. '|\bdifferent from a blog post because it will stay in one place\b'
+			. '|\bmost people start with an about page that introduces them\b'
+			. '|\bbike messenger by day, aspiring actor by night\b'
+			. '|\bhave a great dog named jack\b'
+			. '|\bxyz doohickey company\b'
+			. '|\bemploys over 2,000 people and does all kinds of awesome things\b'
+			. '|\bas a new WordPress user, you should go to your dashboard\b'
+			. '|\bwelcome to WordPress\. this is your first post\b|^\W*welcome to WordPress\W*$|^\W*this is your first post\W*$'
+			. '|\bedit or delete it, then start writing\b'
+			// The whole sentence only: "This is a simple product that cleans
+			// any braai grid" is a shop's own words.
+			. '|^\W*this is an? (?:simple|variable|grouped|external|downloadable|virtual)(?:,\s*(?:virtual|downloadable))? product\W*$/iu',
+			$line,
+			$m,
+			PREG_OFFSET_CAPTURE
+		);
+		return $found ? (int) $m[0][1] : -1;
+	}
+
 
 	/**
 	 * Pages where a keyword or description does nothing: pages hidden from
@@ -1658,6 +2670,66 @@ class DFSEO_Brain {
 		// live index check found telling Google "noindex" from somewhere else
 		// (a theme, a membership or forum plugin), or moved, or gone.
 		return in_array( (int) $post->ID, DFSEO_Content::hidden_ids(), true );
+	}
+
+	/**
+	 * Does a page's name say it is for people already on the site, where
+	 * "noindex" is the right choice (2.18.0): a log-in, sign-up, account,
+	 * members' portal, dashboard, cart, checkout, thank-you or "coming soon"
+	 * page.
+	 *
+	 * @since 2.18.0
+	 * @param string $title Page title.
+	 * @param string $slug  Page slug.
+	 * @return bool
+	 */
+	public static function is_private_purpose( string $title, string $slug = '' ): bool {
+		$title = strtolower( html_entity_decode( wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		foreach ( array( $title, str_replace( array( '-', '_' ), ' ', strtolower( $slug ) ) ) as $n => $t ) {
+			$t = trim( (string) preg_replace( '/[^\p{L}\p{N}]+/u', ' ', $t ) );
+			// The address only says more when the title says little: "Sign Up
+			// for Swimming Lessons" at /sign-up/ sells lessons (2.18.0).
+			if ( '' === $t || ( 1 === $n && str_word_count( $title ) >= 3 ) ) {
+				continue;
+			}
+			// An article about it is for everyone ("How to log in to cPanel",
+			// "SASSA Login: How to Check Your Grant Status"), and so is a page
+			// that sells or explains something ("DadsFam Login Security",
+			// "Single Sign-On for WordPress", "Maintenance Mode Plugin",
+			// "Basket Hampers", "Domain Registration"). What the title says
+			// goes: its address is no reason to think again (2.18.0).
+			if ( preg_match( '/\b(?:how\s+(?:to|do|can)|what\s+to\s+do|guide|tutorial|step\s+by\s+step|explained|tips|faq|help\s+with|problems?|issues?|errors?|not\s+working|hacked|codes?|plugins?|extensions?|modules?|widgets?|templates?|themes?|software|features?|for\s+(?i:WordPress|WooCommerce|Shopify)|hampers?|gifts?|pricing|prices)\b|\b(?:log\s?in|sign\s?(?:in|on))\s+(?:security|protection|limits?|attempts|customi[sz]er|redirects?)\b/u', $t ) ) {
+				if ( 0 === $n ) {
+					return false;
+				}
+				continue;
+			}
+			// The page's whole name is one of these.
+			if ( preg_match( '/^(?:log\s?in|log\s?on|sign\s?(?:in|up|on)|register|account|my\s+account|portal|dashboard|members|members\s+area|cart|basket|checkout|thank\s?you|thanks|teken\s+in|aanteken|registreer|dankie|my\s+rekening|inloggen|aanmelden|bedankt)$/u', $t ) ) {
+				return true;
+			}
+			// A short name that is a way in ("Member Login", "Sign In Here",
+			// "My Account"); a longer title with the words in it is about
+			// them ("Login Problems? Reset Your Router", "My Account Was
+			// Hacked") (2.18.0).
+			if ( count( explode( ' ', $t ) ) <= 4 && preg_match( '/\b(?:log\s?in|log\s?on|sign\s?(?:in|up|on)(?!\s+(?:for|to|today|now)\b)|my\s+(?:account|profile|dashboard|orders))\b/u', $t ) ) {
+				return true;
+			}
+			// A registration form, on its own ("Member Registration Form"); a
+			// school's "Grade R Registration Form 2027" is for parents to find.
+			if ( count( explode( ' ', $t ) ) <= 3 && preg_match( '/\bregistration\s+form\b/u', $t ) ) {
+				return true;
+			}
+			// A page for people already in: "Create Your Login", "Log in to
+			// your account", "Membership Portal", "Breeders Portal", "Forgot
+			// your password". Never a page that sells or explains something
+			// ("Job Portal"). "Sign Up for Swimming Lessons" is a page that
+			// sells something; "New Routers Coming Soon" one that announces it.
+			if ( preg_match( '/\b(?:(?:log|sign)\s?(?:in|on)\s+to\s+(?:your|my)\s+(?:account|profile|dashboard)|create\s+(?:your\s+|an\s+|a\s+new\s+)?(?:log\s?in|account|profile|password)|(?:member|membership|client|customer|student|staff|parent|patient|partner|supplier|employee|learner|user|account|breeder|seller|vendor|agent|dealer|reseller|teacher|tutor|coach|volunteer|investor|owner|trainer|admin|subscriber|tenant|resident|landlord|franchisee|alumni)s?\s+(?:area|portal|login|dashboard|only|section|zone|lounge)|(?:lost|forgot(?:ten)?|reset)\s+(?:your\s+)?password(?!\s+(?:services?|tools?|software|solutions?|policy|policies|guide))|password\s+reset(?!\s+(?:services?|tools?|software|solutions?|policy|policies|guide|for|on|in|at|near|from)\b)|maintenance\s+mode|order\s+(?:received|confirmation|confirmed|complete)|booking\s+confirm(?:ed|ation)|unsubscribe|subscription\s+confirm(?:ed|ation)|staff\s+only|register\s+(?:an\s+|your\s+)?account|(?:user|member|membership)\s+registration)\b|^(?:thank\s?you|thanks)\s+for\s+(?:your|ordering|subscribing|signing|registering|booking|contacting|joining|shopping|applying|choosing|buying|purchasing)\b|^(?:your\s+|my\s+|shopping\s+)?(?:cart|basket|checkout)(?:\s+page)?$|^(?:(?:page|site|website|shop|store|we\s+are|we\s*re)\s+)?(?:coming\s+soon|under\s+construction)$/u', $t ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1712,6 +2784,9 @@ class DFSEO_Brain {
 				$conf = 0.72;
 				break;
 			case 'tight':
+			case 'named':
+				// No longer word for word: it waits for you (2.18.0: "It" said
+				// as what it is).
 				$conf = 0.72;
 				break;
 			case 'product':
@@ -2006,7 +3081,7 @@ class DFSEO_Brain {
 	 * The live page a broken internal link most likely meant.
 	 *
 	 * @param string $href Broken link.
-	 * @return array{0:string,1:float,2:string,3?:string}|null New URL, confidence, title, and how it was found when that needs saying.
+	 * @return array{0:string,1:float,2:string,3?:string,4?:int}|null New URL, confidence, title, how it was found when that needs saying, and the page's ID.
 	 */
 	private function closest_page_for( string $href ): ?array {
 		$slug = sanitize_title( basename( trim( (string) wp_parse_url( $href, PHP_URL_PATH ), '/' ) ) );
@@ -2060,10 +3135,9 @@ class DFSEO_Brain {
 		// not size 10. A product with other numbers is another product. An
 		// article with other numbers ("best-laptops-2025", "10-tips-…") may
 		// be the same one updated: that waits for you.
-		$nums   = self::slug_numbers( $slug );
-		$sells  = 'product' === self::type_of_address( $href );
-		$best   = null;
-		$second = 0.0;
+		$nums  = self::slug_numbers( $slug );
+		$sells = 'product' === self::type_of_address( $href );
+		$cands = array();
 		foreach ( $this->slug_index as $name => $id ) {
 			$have = $this->slug_stats['words'][ (string) $name ] ?? self::slug_words( (string) $name );
 			if ( ! $have ) {
@@ -2099,31 +3173,51 @@ class DFSEO_Brain {
 				continue;
 			}
 			$score = $hit / max( 1, count( $want ) + count( $have ) - $hit );
-			$key   = $score + ( $same ? 0.0005 : 0.0 );
 			similar_text( $slug, (string) $name, $pct );
-			$rank = $key + $pct / 1000000; // Words first, then numbers; letters only break a tie.
-			if ( null === $best || $rank > $best['rank'] ) {
-				if ( $best ) {
-					$second = max( $second, $best['key'] );
-				}
-				$best = array(
-					'id'    => $id,
-					'rank'  => $rank,
-					'key'   => $key,
-					'score' => $score,
-					'all'   => $hit >= count( $want ),
-					'nums'  => $its,
-					'same'  => $same,
-				);
-			} else {
-				$second = max( $second, $key );
+			$cands[] = array(
+				'id'    => $id,
+				'score' => $score,
+				'all'   => $hit >= count( $want ),
+				'nums'  => $its,
+				'same'  => $same,
+				'pct'   => (float) $pct,
+				'have'  => $have,
+			);
+		}
+		if ( ! $cands ) {
+			return null;
+		}
+		// The page with the most words in common; between twins with the
+		// same words ("online-shops" and "online-shops-2"), the one with the
+		// same numbers; letters only break a tie. One pass: a long list of
+		// dead addresses on a big site is matched against every page.
+		$top = 0;
+		foreach ( $cands as $i => $c ) {
+			$b = $cands[ $top ];
+			if ( $c['score'] > $b['score'] || ( $c['score'] === $b['score'] && ( ( $c['same'] && ! $b['same'] ) || ( $c['same'] === $b['same'] && $c['pct'] > $b['pct'] ) ) ) ) {
+				$top = $i;
 			}
+		}
+		$best   = $cands[ $top ];
+		$second = 0.0;
+		unset( $cands[ $top ] );
+		foreach ( $cands as $c ) {
+			// Numbers decide only when the dead address names them
+			// ("wordpress-7-0-4-security" is the 7.0.4 fix), or between twins
+			// with the same words ("online-shops" and "online-shops-2"). Having
+			// none, like "/security", says nothing: "wordpress-domain-security"
+			// and "wordpress-7-0-4-security-fix" fit it equally, so that is a
+			// guess, not a match (2.17.4).
+			if ( $best['same'] && ! $c['same'] && ( $nums || ( count( $c['have'] ) === count( $best['have'] ) && ! array_diff_key( $c['have'], $best['have'] ) ) ) ) {
+				continue;
+			}
+			$second = max( $second, (float) $c['score'] );
 		}
 		// Every word of the dead address must be on the page it points to,
 		// and if two pages fit equally well it is not a guess the Brain makes:
 		// not even two that fit perfectly, such as the iPhone 13 and 14 cases
 		// for "iphone-case" (2.17.3).
-		if ( ! $best || ! $best['all'] || $second >= $best['key'] ) {
+		if ( ! $best['all'] || $second >= $best['score'] ) {
 			return null;
 		}
 		$conf = $best['score'] >= 0.999 ? 0.95 : round( 0.6 + 0.3 * $best['score'], 2 );
@@ -2144,6 +3238,7 @@ class DFSEO_Brain {
 				$nums ? implode( ', ', $nums ) : __( 'none', 'dadsfam-seo' ),
 				$best['nums'] ? implode( ', ', $best['nums'] ) : __( 'none', 'dadsfam-seo' )
 			),
+			(int) $best['id'],
 		);
 	}
 
@@ -2391,6 +3486,7 @@ class DFSEO_Brain {
 				implode( ', ', array_keys( $words ) ),
 				$list
 			),
+			(int) $best['id'],
 		);
 	}
 
@@ -2492,10 +3588,26 @@ class DFSEO_Brain {
 					break;
 				}
 			}
+			// Never your own name on its own or with a menu word ("about dial
+			// sa", "dial sa contact"): a site is not about itself (2.17.4).
+			$own_name = array();
+			foreach ( array( $name, class_exists( 'DFSEO_AI_Writer' ) ? (string) DFSEO_AI_Writer::site_style()['brand'] : '' ) as $nm ) {
+				$nm = DFSEO_Analysis::normalise_text( $nm );
+				if ( '' !== $nm ) {
+					$own_name[] = $nm;
+				}
+			}
 			foreach ( $topics ? array() : array_keys( $by_rank ) as $rank_pid ) {
 				$kw = $kw_of[ (int) $rank_pid ] ?? '';
 				if ( '' === $kw || false === strpos( $kw, ' ' ) || in_array( $kw, $topics, true ) ) {
 					continue;
+				}
+				foreach ( $own_name as $nm ) {
+					$whole = DFSEO_Analysis::normalise_text( $kw );
+					$rest  = trim( str_replace( ' ' . $nm . ' ', ' ', ' ' . $whole . ' ' ) );
+					if ( $whole !== $rest && ( '' === $rest || preg_match( '/^(?:about|about us|contact|contact us|home|shop|store|blog|news|forum|faq|faqs|help|support|team|careers|jobs|services|pricing|gallery|reviews|downloads|login|account)$/', $rest ) ) ) {
+						continue 2; // "dadsfam backups" is a topic; "about dial sa" is not.
+					}
 				}
 				$words = explode( ' ', $kw );
 				if ( count( array_filter( $words, array( 'DFSEO_Brain_Text', 'is_dateish' ) ) ) * 2 >= count( $words ) ) {
@@ -2512,6 +3624,9 @@ class DFSEO_Brain {
 			if ( 0 === strcasecmp( rtrim( $tag, '.' ), rtrim( $name, '.' ) ) || preg_match( '/^just another\b/i', $tag ) ) {
 				$tag = '';
 			}
+			// Said as a sentence says it (2.18.0): "WEB DESIGN | SEO | HOSTING"
+			// is "Web design, SEO and hosting".
+			$tag     = self::tidy_tagline( $tag, self::front_text() . ' ' . $name, $name );
 			$summary = $name . ( '' !== $tag ? ': ' . rtrim( $tag, '.' ) . '.' : '.' );
 			if ( $topics ) {
 				/* translators: %s: comma-separated topics the site covers. */
@@ -2572,6 +3687,414 @@ class DFSEO_Brain {
 	}
 
 	/**
+	 * Names everyone writes one way, for words a SHOUTED tagline gives in
+	 * capitals only (2.18.0).
+	 */
+	const KNOWN_CASE = array(
+		'wordpress'        => 'WordPress',
+		'woocommerce'      => 'WooCommerce',
+		'cpanel'           => 'cPanel',
+		'iphone'           => 'iPhone',
+		'ipad'             => 'iPad',
+		'youtube'          => 'YouTube',
+		'linkedin'         => 'LinkedIn',
+		'paypal'           => 'PayPal',
+		'whatsapp'         => 'WhatsApp',
+		'ebay'             => 'eBay',
+		'github'           => 'GitHub',
+		'javascript'       => 'JavaScript',
+		'tiktok'           => 'TikTok',
+		'facebook'         => 'Facebook',
+		'instagram'        => 'Instagram',
+		'google'           => 'Google',
+		'gmail'            => 'Gmail',
+		'shopify'          => 'Shopify',
+		'elementor'        => 'Elementor',
+		'android'          => 'Android',
+		'linux'            => 'Linux',
+		'ubuntu'           => 'Ubuntu',
+		'english'          => 'English',
+		'afrikaans'        => 'Afrikaans',
+		'isizulu'          => 'isiZulu',
+		'isixhosa'         => 'isiXhosa',
+		'zulu'             => 'Zulu',
+		'xhosa'            => 'Xhosa',
+		'sesotho'          => 'Sesotho',
+		'setswana'         => 'Setswana',
+		'french'           => 'French',
+		'german'           => 'German',
+		'dutch'            => 'Dutch',
+		'portuguese'       => 'Portuguese',
+		'spanish'          => 'Spanish',
+		'monday'           => 'Monday',
+		'tuesday'          => 'Tuesday',
+		'wednesday'        => 'Wednesday',
+		'thursday'         => 'Thursday',
+		'friday'           => 'Friday',
+		'saturday'         => 'Saturday',
+		'sunday'           => 'Sunday',
+		'january'          => 'January',
+		'february'         => 'February',
+		'april'            => 'April',
+		'june'             => 'June',
+		'july'             => 'July',
+		'september'        => 'September',
+		'october'          => 'October',
+		'november'         => 'November',
+		'december'         => 'December',
+		'no.1'             => 'No.1',
+		'samsung'          => 'Samsung',
+		'huawei'           => 'Huawei',
+		'xiaomi'           => 'Xiaomi',
+		'nokia'            => 'Nokia',
+		'microsoft'        => 'Microsoft',
+		'macbook'          => 'MacBook',
+		'netflix'          => 'Netflix',
+		'showmax'          => 'Showmax',
+		'vodacom'          => 'Vodacom',
+		'telkom'           => 'Telkom',
+		'takealot'         => 'Takealot',
+		'eskom'            => 'Eskom',
+		'centurion'        => 'Centurion',
+		'hikvision'        => 'Hikvision',
+		'toyota'           => 'Toyota',
+		'volkswagen'       => 'Volkswagen',
+		'mercedes'         => 'Mercedes',
+		// Places a South African site names (2.18.0): "BEST PIZZA IN CAPE
+		// TOWN" is "Best pizza in Cape Town" even where the front page never
+		// says it.
+		'south africa'     => 'South Africa',
+		'south african'    => 'South African',
+		'africa'           => 'Africa',
+		'african'          => 'African',
+		'cape town'        => 'Cape Town',
+		'western cape'     => 'Western Cape',
+		'eastern cape'     => 'Eastern Cape',
+		'northern cape'    => 'Northern Cape',
+		'gauteng'          => 'Gauteng',
+		'kwazulu-natal'    => 'KwaZulu-Natal',
+		'free state'       => 'Free State',
+		'limpopo'          => 'Limpopo',
+		'mpumalanga'       => 'Mpumalanga',
+		'north west'       => 'North West',
+		'garden route'     => 'Garden Route',
+		'cape winelands'   => 'Cape Winelands',
+		'west coast'       => 'West Coast',
+		'johannesburg'     => 'Johannesburg',
+		'joburg'           => 'Joburg',
+		'pretoria'         => 'Pretoria',
+		'tshwane'          => 'Tshwane',
+		'durban'           => 'Durban',
+		'gqeberha'         => 'Gqeberha',
+		'port elizabeth'   => 'Port Elizabeth',
+		'bloemfontein'     => 'Bloemfontein',
+		'east london'      => 'East London',
+		'pietermaritzburg' => 'Pietermaritzburg',
+		'polokwane'        => 'Polokwane',
+		'mbombela'         => 'Mbombela',
+		'nelspruit'        => 'Nelspruit',
+		'kimberley'        => 'Kimberley',
+		'stellenbosch'     => 'Stellenbosch',
+		'paarl'            => 'Paarl',
+		'franschhoek'      => 'Franschhoek',
+		'wellington'       => 'Wellington',
+		'worcester'        => 'Worcester',
+		'somerset west'    => 'Somerset West',
+		'durbanville'      => 'Durbanville',
+		'bellville'        => 'Bellville',
+		'brackenfell'      => 'Brackenfell',
+		'kuils river'      => 'Kuils River',
+		'milnerton'        => 'Milnerton',
+		'table view'       => 'Table View',
+		'blouberg'         => 'Blouberg',
+		'parow'            => 'Parow',
+		'goodwood'         => 'Goodwood',
+		'claremont'        => 'Claremont',
+		'constantia'       => 'Constantia',
+		'plumstead'        => 'Plumstead',
+		'hout bay'         => 'Hout Bay',
+		'fish hoek'        => 'Fish Hoek',
+		'hermanus'         => 'Hermanus',
+		'george'           => 'George',
+		'knysna'           => 'Knysna',
+		'mossel bay'       => 'Mossel Bay',
+		'plettenberg bay'  => 'Plettenberg Bay',
+		'sandton'          => 'Sandton',
+		'soweto'           => 'Soweto',
+		'midrand'          => 'Midrand',
+		'randburg'         => 'Randburg',
+		'roodepoort'       => 'Roodepoort',
+		'benoni'           => 'Benoni',
+		'boksburg'         => 'Boksburg',
+		'kempton park'     => 'Kempton Park',
+		'umhlanga'         => 'Umhlanga',
+		'ballito'          => 'Ballito',
+		'rustenburg'       => 'Rustenburg',
+		'potchefstroom'    => 'Potchefstroom',
+		'vereeniging'      => 'Vereeniging',
+		'richards bay'     => 'Richards Bay',
+	);
+
+	/**
+	 * Towns, suburbs and days a tagline names (2.18.0), for taglines only:
+	 * "PLUMBER IN STRAND & SOMERSET WEST" is "Plumber in Strand & Somerset
+	 * West", "WOMEN'S DAY SPECIALS" is "Women's Day specials", even where the
+	 * front page never says them. Not in KNOWN_CASE, where "strand" may be a
+	 * beach ("op die strand") or a strand of hair.
+	 */
+	const TAGLINE_CASE = array(
+		'strand'           => 'Strand',
+		'somerset west'    => 'Somerset West',
+		'gordon\'s bay'    => 'Gordon\'s Bay',
+		'stellenbosch'     => 'Stellenbosch',
+		'paarl'            => 'Paarl',
+		'wellington'       => 'Wellington',
+		'franschhoek'      => 'Franschhoek',
+		'durbanville'      => 'Durbanville',
+		'bellville'        => 'Bellville',
+		'parow'            => 'Parow',
+		'goodwood'         => 'Goodwood',
+		'brackenfell'      => 'Brackenfell',
+		'kraaifontein'     => 'Kraaifontein',
+		'kuils river'      => 'Kuils River',
+		'milnerton'        => 'Milnerton',
+		'table view'       => 'Table View',
+		'blouberg'         => 'Blouberg',
+		'bloubergstrand'   => 'Bloubergstrand',
+		'melkbosstrand'    => 'Melkbosstrand',
+		'sea point'        => 'Sea Point',
+		'camps bay'        => 'Camps Bay',
+		'hout bay'         => 'Hout Bay',
+		'constantia'       => 'Constantia',
+		'claremont'        => 'Claremont',
+		'rondebosch'       => 'Rondebosch',
+		'newlands'         => 'Newlands',
+		'kenilworth'       => 'Kenilworth',
+		'wynberg'          => 'Wynberg',
+		'plumstead'        => 'Plumstead',
+		'tokai'            => 'Tokai',
+		'muizenberg'       => 'Muizenberg',
+		'fish hoek'        => 'Fish Hoek',
+		'noordhoek'        => 'Noordhoek',
+		'simon\'s town'    => 'Simon\'s Town',
+		'pinelands'        => 'Pinelands',
+		'edgemead'         => 'Edgemead',
+		'tygervalley'      => 'Tygervalley',
+		'welgemoed'        => 'Welgemoed',
+		'century city'     => 'Century City',
+		'langebaan'        => 'Langebaan',
+		'saldanha'         => 'Saldanha',
+		'malmesbury'       => 'Malmesbury',
+		'worcester'        => 'Worcester',
+		'hermanus'         => 'Hermanus',
+		'swellendam'       => 'Swellendam',
+		'mossel bay'       => 'Mossel Bay',
+		'george'           => 'George',
+		'knysna'           => 'Knysna',
+		'plettenberg bay'  => 'Plettenberg Bay',
+		'oudtshoorn'       => 'Oudtshoorn',
+		'jeffreys bay'     => 'Jeffreys Bay',
+		'makhanda'         => 'Makhanda',
+		'kimberley'        => 'Kimberley',
+		'upington'         => 'Upington',
+		'polokwane'        => 'Polokwane',
+		'mbombela'         => 'Mbombela',
+		'nelspruit'        => 'Nelspruit',
+		'witbank'          => 'Witbank',
+		'klerksdorp'       => 'Klerksdorp',
+		'welkom'           => 'Welkom',
+		'pinetown'         => 'Pinetown',
+		'westville'        => 'Westville',
+		'amanzimtoti'      => 'Amanzimtoti',
+		'fourways'         => 'Fourways',
+		'rosebank'         => 'Rosebank',
+		'bryanston'        => 'Bryanston',
+		'edenvale'         => 'Edenvale',
+		'germiston'        => 'Germiston',
+		'alberton'         => 'Alberton',
+		'krugersdorp'      => 'Krugersdorp',
+		'women\'s day'     => 'Women\'s Day',
+		'heritage day'     => 'Heritage Day',
+		'freedom day'      => 'Freedom Day',
+		'youth day'        => 'Youth Day',
+		'workers\' day'    => 'Workers\' Day',
+		'human rights day' => 'Human Rights Day',
+		'mother\'s day'    => 'Mother\'s Day',
+		'father\'s day'    => 'Father\'s Day',
+		'valentine\'s day' => 'Valentine\'s Day',
+		'black friday'     => 'Black Friday',
+		'cyber monday'     => 'Cyber Monday',
+		'good friday'      => 'Good Friday',
+		'easter'           => 'Easter',
+		'christmas'        => 'Christmas',
+	);
+
+	/**
+	 * A tagline as a sentence says it (2.18.0): "WEB DESIGN | SEO | HOSTING"
+	 * becomes "Web design, SEO and hosting", "BEST
+	 * PIZZA IN CAPE TOWN" becomes "Best pizza in Cape Town" (names as the
+	 * site writes them), "Your trusted partner | Since 1998" becomes "Your
+	 * trusted partner, since 1998", "Cape Town | Stellenbosch | Paarl"
+	 * becomes "Cape Town, Stellenbosch and Paarl", and "DadsFam | Family
+	 * First" is "Family First" (the title already says the name). Any other
+	 * tagline is left as it is.
+	 *
+	 * @since 2.18.0
+	 * @param string $tag     Tagline.
+	 * @param string $context The site's own words, for how it writes names.
+	 * @param string $name    The site's name.
+	 * @return string
+	 */
+	public static function tidy_tagline( string $tag, string $context = '', string $name = '' ): string {
+		$tag = trim( (string) preg_replace( '/\s+/u', ' ', $tag ) );
+		if ( '' === $tag || ! class_exists( 'DFSEO_AI_Lang' ) ) {
+			return $tag;
+		}
+		$parts = array();
+		$bare  = DFSEO_Analysis::normalise_text( $name );
+		foreach ( (array) preg_split( '/\s*[|\x{2022}\x{00B7}\x{2219}]\s*|\s\/\s/u', $tag, -1, PREG_SPLIT_NO_EMPTY ) as $p ) {
+			$p = trim( (string) $p, " \t.,;:" );
+			// The site's own name as one part: the title says it already.
+			if ( '' !== $p && ( '' === $bare || DFSEO_Analysis::normalise_text( $p ) !== $bare ) ) {
+				$parts[] = $p;
+			}
+		}
+		// SHOUTED, whatever an "iPHONE" in it says.
+		$probe = (string) preg_replace( '/(?<![\p{L}\p{N}])[ie](?=\p{Lu}{3,})/u', 'I', $tag );
+		$shout = ! preg_match( '/\p{Ll}/u', $probe ) && preg_match( '/\p{Lu}{3,}/u', $probe );
+		if ( ! $parts ) {
+			return $tag;
+		}
+		if ( count( $parts ) < 2 && ! $shout ) {
+			return $parts[0];
+		}
+		$listy = true;
+		$short = array( 'SEO', 'AI', 'IT', 'API', 'ATM', 'DIY', 'FAQ', 'FAQS', 'USA', 'UK', 'EU', 'SA', 'ZA', 'LED', 'USB', 'UPS', 'ERP', 'IOT', 'NGO', 'CEO', 'SME', 'SMME', 'VOIP', 'AWS', 'ISP', 'ICT', 'HOA', 'UI', 'UX', 'SAPS', 'SABS', 'SARS', 'SANS', 'CIPC', 'PSIRA', 'NHBRC', 'BEE', 'VAT', 'PTY', 'LTD', 'NPO', 'NPC', 'CCTV', 'GPS', 'DSTV', 'LTE', 'FTTH', 'FTTB', 'ADSL', 'HD', 'TV', 'PC', 'SSL', 'DNS', 'VPS', 'CRM', 'POS', 'HVAC', 'MOT', 'RWC', 'COC' );
+		foreach ( $parts as $i => $p ) {
+			if ( ! $shout ) {
+				// Written with care already: as it is, but a later part that
+				// starts with a small joining word, or is written as a
+				// sentence, goes on in small letters ("…, since 1998", "…,
+				// family owned"). Names keep their capitals ("Cape Town,
+				// Stellenbosch and Paarl"), and so does a part written in
+				// capitals like the others ("Est. 1998, Family Owned, Fully
+				// Insured").
+				// A word that may be a name ("Strand and surrounds") keeps its
+				// capital: only an everyday word is lowered (2.18.0).
+				if ( $i > 0 && preg_match( '/^(\p{Lu}\p{Ll}*)(?![\p{L}\p{N}])/u', $p, $fm )
+					&& ( preg_match( '/^(?:since|from|for|with|by|at|in|on|of|to|and|or|but|the|a|an|your|our|we|us|near|serving)$/i', $fm[1] ) || ( preg_match( '/\s\p{Ll}/u', $p ) && ! DFSEO_AI_Lang::is_name( $fm[1], $context ) && ! isset( self::KNOWN_CASE[ strtolower( $fm[1] ) ] ) && ! isset( self::TAGLINE_CASE[ strtolower( $fm[1] ) ] ) && self::everyday_word( $fm[1], $context ) ) ) ) {
+					$p = strtolower( $fm[1] ) . substr( $p, strlen( $fm[1] ) );
+				}
+				$parts[ $i ] = $p;
+				$words       = preg_split( '/\s+/u', $p );
+				$listy       = $listy && count( $words ) <= 3 && ! DFSEO_AI_Lang::is_small_word( strtolower( (string) $words[0] ) ) && ! preg_match( '/^(?:since|est|established|from|for|with|by|at|in|on|your|our|we|the|a|an)\b/i', $p );
+				continue;
+			}
+			if ( $shout ) {
+				// SHOUTED: each word as the site writes it ("WordPress", "Cape
+				// Town"), short forms kept ("SEO", "SSL"), the rest in small
+				// letters.
+				$words = array();
+				$all   = preg_split( '/\s+/u', $p );
+				foreach ( $all as $k => $w ) {
+					$bare = trim( (string) $w, '.,;:!?()' );
+					$keep = strlen( $bare ) <= 4 && ( in_array( $bare, $short, true ) || ! preg_match( '/[AEIOUY]/', $bare ) ) && preg_match( '/^[A-Z0-9&]{2,}$/', $bare );
+					// "IT SUPPORT" is IT; "WE FIX IT" and "DO IT YOURSELF" say it.
+					if ( 'IT' === $bare && ( count( $all ) - 1 === $k || ( $k > 0 && '' !== DFSEO_AI_Lang::verb_form( strtolower( (string) $all[ $k - 1 ] ) )[0] ) ) ) {
+						$keep = false;
+					}
+					$words[] = $keep ? (string) $w : DFSEO_Brain_Text::title_case_from( function_exists( 'mb_strtolower' ) ? mb_strtolower( (string) $w, 'UTF-8' ) : strtolower( (string) $w ), $context );
+				}
+				$p = implode( ' ', $words );
+			}
+			$p = DFSEO_AI_Lang::sentence_case( $p, $context, 0 === $i );
+			// Names everyone writes one way ("WordPress", "cPanel"), even
+			// where the site's own pages never say them.
+			static $known = null;
+			if ( null === $known ) {
+				$keys = array_keys( array_merge( self::KNOWN_CASE, self::TAGLINE_CASE ) );
+				usort(
+					$keys,
+					static function ( $a, $b ) {
+						return strlen( $b ) <=> strlen( $a );
+					}
+				);
+				$known = '/(?<![\p{L}\p{N}])(' . implode(
+					'|',
+					array_map(
+						static function ( $k ) {
+							return str_replace( array( ' ', "'" ), array( '\s+', "['\x{2019}]" ), preg_quote( $k, '/' ) );
+						},
+						$keys
+					)
+				) . ')(?![\p{L}\p{N}])/iu';
+			}
+			$p = (string) preg_replace_callback(
+				$known,
+				static function ( $m ) {
+					$k = strtolower( str_replace( "\u{2019}", "'", (string) preg_replace( '/\s+/u', ' ', $m[1] ) ) );
+					return self::KNOWN_CASE[ $k ] ?? self::TAGLINE_CASE[ $k ] ?? $m[1];
+				},
+				$p
+			);
+			// A date's month: "9 August", "August 2026".
+			$p           = (string) preg_replace_callback(
+				'/(?<=\d |\dst |\dnd |\drd |\dth )(january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(january|february|march|april|june|july|august|september|october|november|december)(?= \d)/iu',
+				static function ( $m ) {
+					return ucfirst( strtolower( (string) $m[0] ) );
+				},
+				$p
+			);
+			$parts[ $i ] = $p;
+			$words       = preg_split( '/\s+/u', $p );
+			// An acronym first ("IT support") is no small word.
+			$listy = $listy && count( $words ) <= 3 && ( preg_match( '/^\p{Lu}{2,}$/u', (string) $words[0] ) || ! DFSEO_AI_Lang::is_small_word( strtolower( (string) $words[0] ) ) ) && ! preg_match( '/^(?:since|est|established|from|for|with|by|at|in|on|your|our|we|the|a|an)\b/i', $p );
+		}
+		if ( 1 === count( $parts ) ) {
+			return $parts[0];
+		}
+		// A part that has its own "and" or "&", or a date: commas, never
+		// "Windows & doors and supply & fit" (2.18.0).
+		foreach ( $parts as $p ) {
+			$listy = $listy && ! preg_match( '/&|\band\b|^\d/u', (string) $p );
+		}
+		if ( ! $listy ) {
+			return implode( ', ', $parts );
+		}
+		$last = array_pop( $parts );
+		/* translators: joins the last item of a list: "Shared, WordPress and website hosting". */
+		return implode( ', ', $parts ) . ' ' . __( 'and', 'dadsfam-seo' ) . ' ' . $last;
+	}
+
+	/**
+	 * Is a word an everyday one, written in small letters in a sentence
+	 * ("Family owned", "Quality work"), not a name ("Strand") (2.18.0)? One
+	 * the site writes in small letters, or a common word.
+	 *
+	 * @since 2.18.0
+	 * @param string $word    Word, as written.
+	 * @param string $context The site's own words.
+	 * @return bool
+	 */
+	private static function everyday_word( string $word, string $context ): bool {
+		$low = strtolower( $word );
+		return DFSEO_AI_Lang::is_describing( $low ) || '' !== DFSEO_AI_Lang::verb_form( $low )[0]
+			|| in_array( $low, array( 'family', 'proudly', 'locally', 'fully', 'quality', 'trusted', 'professional', 'reliable', 'affordable', 'friendly', 'expert', 'experts', 'service', 'services', 'solutions', 'owned', 'operated', 'established', 'serving', 'leading', 'specialists', 'specialist', 'always', 'simply', 'just', 'your', 'our', 'everything', 'everyone', 'all', 'made', 'handmade', 'home', 'homemade', 'family-owned' ), true )
+			|| ( '' !== $context && preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $low, '/' ) . '(?![\p{L}\p{N}])/u', $context ) );
+	}
+
+	/**
+	 * The front page's own words, for how the site writes names (2.18.0).
+	 *
+	 * @return string
+	 */
+	private static function front_text(): string {
+		$front = class_exists( 'DFSEO_Content' ) ? DFSEO_Content::front_page_id() : 0;
+		$post  = $front ? get_post( $front ) : null;
+		return $post instanceof WP_Post ? (string) self::readable_post( $post )->post_content . ' ' . (string) $post->post_title : '';
+	}
+
+	/**
 	 * A homepage title: what the homepage is about first, the name last.
 	 *
 	 * Built from the front page's focus keyword (or the keyword the Brain is
@@ -2589,21 +4112,36 @@ class DFSEO_Brain {
 			$found = array_search( $front, $taken, true );
 			$kw    = false !== $found ? (string) $found : '';
 		}
-		$sep = ' | ';
-		if ( '' !== $kw && ! DFSEO_Meta::says_only_site_name( $kw, $name ) ) {
-			$post = $front ? get_post( $front ) : null;
-			$text = $post instanceof WP_Post ? self::readable_post( $post )->post_content . ' ' . $post->post_title : '';
-			$lead = DFSEO_Brain_Text::title_case_from( $kw, $text );
-			$full = $lead . $sep . $name;
+		// What the homepage is about first, the name last, and the name only
+		// once (2.17.4): "DadsFam Forum Forum | DadsFam Forum" says nothing
+		// the name alone does not.
+		$named = array_flip( DFSEO_AI_Lang::stems_of( $name ) );
+		$join  = static function ( string $lead ) use ( $name, $named ): string {
+			$lead = trim( $lead );
+			if ( '' === $lead || ! array_diff_key( array_flip( DFSEO_AI_Lang::stems_of( $lead ) ), $named ) || preg_match( '/\b(\p{L}+)\s+\1\b/iu', $lead ) ) {
+				return '';
+			}
+			$has  = (bool) preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $name, '/' ) . '(?![\p{L}\p{N}])/iu', $lead );
+			$full = $has ? $lead : $lead . ' | ' . $name;
 			if ( mb_strlen( $full ) <= 60 ) {
 				return $full;
 			}
 			return mb_strlen( $lead ) <= 60 ? $lead : '';
+		};
+		if ( '' !== $kw && ! DFSEO_Meta::says_only_site_name( $kw, $name ) ) {
+			$post = $front ? get_post( $front ) : null;
+			$text = $post instanceof WP_Post ? self::readable_post( $post )->post_content . ' ' . $post->post_title : '';
+			$full = $join( DFSEO_Brain_Text::title_case_from( $kw, $text ) );
+			if ( '' !== $full ) {
+				return $full;
+			}
 		}
 		$tag = trim( html_entity_decode( wp_strip_all_tags( (string) get_bloginfo( 'description' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 		if ( '' !== $tag && false === stripos( $tag, 'Just another WordPress site' ) && ! DFSEO_Meta::says_only_site_name( $tag, $name ) ) {
-			$full = rtrim( $tag, '. ' ) . $sep . $name;
-			return mb_strlen( $full ) <= 60 ? $full : '';
+			// From the tagline, only a title that names you, in words, not
+			// SHOUTED or split by bars (2.18.0).
+			$full = $join( rtrim( self::tidy_tagline( $tag, self::front_text() . ' ' . $name, $name ), '. ' ) );
+			return preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $name, '/' ) . '(?![\p{L}\p{N}])/iu', $full ) ? $full : '';
 		}
 		return '';
 	}
@@ -2654,6 +4192,12 @@ class DFSEO_Brain {
 		$hidden = array_flip( array_merge( DFSEO_Content::hidden_ids(), array_keys( DFSEO_Content::app_pages() ), DFSEO_Content::site_page_ids() ) );
 		foreach ( $pages as $id => $p ) {
 			if ( $id === $front || $id === $blog || '1' === ( $seo[ $id ]['_dfseo_noindex'] ?? '' ) || isset( $hidden[ (int) $id ] ) ) {
+				continue;
+			}
+			// A shop's products are linked from its shop and category pages, so
+			// none is an orphan: 80 of Happy Hive's 89 pages were counted as
+			// orphans (2.18.0).
+			if ( 'product' === (string) ( $p['type'] ?? '' ) && class_exists( 'WooCommerce' ) ) {
 				continue;
 			}
 			if ( 0 === (int) ( $graph[ $id ][1] ?? 0 ) ) {
@@ -2922,8 +4466,18 @@ class DFSEO_Brain {
 				$alerts[] = $alert;
 			}
 		}
+		// Pages still showing a theme's placeholder text (2.17.4): the Brain
+		// leaves them alone, so say why.
+		$filler = self::placeholder_pages( array_map( 'intval', array_keys( $pages ) ) );
+		if ( $filler ) {
+			$alerts[] = self::placeholder_alert( $filler, count( $filler ) );
+		}
+		// A log-in, portal, sign-up, "coming soon" or thank-you page is kept out
+		// of Google on purpose, however many pages link to it (2.18.0): SACBR's
+		// weekly report warned its owner about "Create Your Login".
+		$meant = array_flip( array_merge( DFSEO_Content::hidden_ids(), array_keys( DFSEO_Content::app_pages() ), $filler ) );
 		foreach ( $pages as $id => $p ) {
-			if ( '1' === ( $seo[ $id ]['_dfseo_noindex'] ?? '' ) && (int) ( $graph[ $id ][0] ?? 0 ) >= 60 ) {
+			if ( '1' === ( $seo[ $id ]['_dfseo_noindex'] ?? '' ) && (int) ( $graph[ $id ][0] ?? 0 ) >= 60 && ! isset( $meant[ (int) $id ] ) && ! self::is_private_purpose( (string) $p['title'], (string) ( $p['slug'] ?? '' ) ) ) {
 				$alerts[] = array(
 					'id'     => 'noindex_' . $id,
 					'level'  => 'warning',
@@ -2968,10 +4522,31 @@ class DFSEO_Brain {
 		if ( ! is_array( $rows ) ) {
 			return array();
 		}
+		// Matching a long list on a big site takes seconds: never past the
+		// request's time limit (2.17.4). An address not reached this time
+		// keeps the suggestion it had.
+		$limit = (int) ini_get( 'max_execution_time' );
+		$begun = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : microtime( true );
+		$stop  = $limit > 0 ? $begun + $limit - 6.0 : 0.0;
+		$had   = array();
+		foreach ( self::queue() as $q ) {
+			if ( 'redirect' === ( $q['type'] ?? '' ) ) {
+				$had[ (string) ( $q['key'] ?? '' ) ] = $q;
+			}
+		}
 		$out = array();
 		foreach ( array_slice( $rows, 0, 200 ) as $r ) {
 			$path = '/' . ltrim( (string) ( $r['url'] ?? '' ), '/' );
 			$hits = (int) ( $r['hits'] ?? 0 );
+			if ( $stop > 0 && microtime( true ) > $stop ) {
+				// Out of time: the suggestion this address had stays, while the
+				// address still leads nowhere and its page is still there. A
+				// product put at that address since is never sent away.
+				if ( isset( $had[ $path ] ) && self::still_dead( $path, (string) ( $had[ $path ]['after'] ?? '' ) ) ) {
+					$out[] = $had[ $path ];
+				}
+				continue;
+			}
 			if ( $hits < 2 || strlen( $path ) > 200 || ! self::looks_broken( home_url( $path ) ) ) {
 				continue; // Not a page address (files, admin, feeds, probes), or one that exists.
 			}
@@ -3001,12 +4576,33 @@ class DFSEO_Brain {
 				array(
 					'target'      => 'redirect',
 					'hits'        => $hits,
+					// The page it sends people to, so the review judges that
+					// page, not what its address looks like (2.18.0).
+					'to_page'     => (int) ( $fix[4] ?? 0 ),
 					'show_before' => __( 'Page not found', 'dadsfam-seo' ),
 					'show_after'  => html_entity_decode( wp_strip_all_tags( (string) $fix[2] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
 				)
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * Does an address still lead nowhere, and the page a redirect would send
+	 * it to still exist (2.17.4)? For a suggestion kept from an earlier run.
+	 *
+	 * @since 2.17.4
+	 * @param string $path   Dead address.
+	 * @param string $target The page it would go to.
+	 * @return bool
+	 */
+	private static function still_dead( string $path, string $target ): bool {
+		$url = home_url( $path );
+		if ( '' === $target || ! self::looks_broken( $url ) || url_to_postid( $url ) ) {
+			return false;
+		}
+		$to = url_to_postid( $target );
+		return $to > 0 && 'publish' === get_post_status( $to );
 	}
 
 	/**
@@ -3228,7 +4824,7 @@ class DFSEO_Brain {
 	 * slugs when it is renamed.
 	 *
 	 * @param string $path Dead address.
-	 * @return array|null [ url, confidence, title ]
+	 * @return array|null [ url, confidence, title, why, page ID ]
 	 */
 	private static function old_slug_target( string $path ): ?array {
 		global $wpdb;
@@ -3240,7 +4836,7 @@ class DFSEO_Brain {
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_old_slug' AND meta_value = %s", $slug ) );
 		foreach ( array_map( 'intval', (array) $ids ) as $id ) {
 			if ( 'publish' === get_post_status( $id ) && in_array( get_post_type( $id ), self::post_types(), true ) ) {
-				return array( (string) get_permalink( $id ), 0.97, (string) get_the_title( $id ) );
+				return array( (string) get_permalink( $id ), 0.97, (string) get_the_title( $id ), '', $id );
 			}
 		}
 		return null;
@@ -3366,8 +4962,10 @@ class DFSEO_Brain {
 		$held    = (array) ( self::feedback()['held'] ?? array() );
 		$s       = self::settings();
 		$applied = 0;
+		$tried   = 0;
 		foreach ( self::queue() as $p ) {
-			if ( $applied >= 50 ) {
+			// At least one a run, however short of memory or time it is.
+			if ( $applied >= 50 || ( $tried && DFSEO_Brain_Health::over() ) ) {
 				break;
 			}
 			$type = (string) $p['type'];
@@ -3386,11 +4984,33 @@ class DFSEO_Brain {
 			if ( in_array( (string) $p['id'], $held, true ) ) {
 				continue; // Tried before and it would have lowered the score.
 			}
-			$r = $this->apply( (string) $p['id'], 'autopilot' );
+			$page = (int) ( $p['page'] ?? $p['post'] ?? 0 );
+			// A run died on this page, or applying this fix: it sits out a
+			// week, and the others go ahead (2.18.0).
+			if ( ( $page > 0 && DFSEO_Brain_Health::left_out( $page ) ) || DFSEO_Brain_Health::fix_held( (string) $p['id'] ) ) {
+				continue;
+			}
+			DFSEO_Brain_Health::at( $page, (string) $p['id'] );
+			if ( DFSEO_Brain_Health::lost() ) {
+				break; // Another run took over: it applies them.
+			}
+			++$tried;
+			try {
+				$r = $this->apply( (string) $p['id'], 'autopilot' );
+			} catch ( Throwable $t ) {
+				// One fix's error leaves that fix out, and the others go ahead
+				// (2.18.0).
+				DFSEO_Brain_Health::failed( $t );
+				if ( ! DFSEO_Brain_Health::allowed( 'act' ) ) {
+					break;
+				}
+				continue;
+			}
 			if ( ! empty( $r['ok'] ) ) {
 				++$applied;
 			}
 		}
+		DFSEO_Brain_Health::at( 0 );
 		return $applied;
 	}
 
@@ -3403,7 +5023,7 @@ class DFSEO_Brain {
 	 * @return array{ok:bool,message:string,entry?:array}
 	 */
 	public function apply( string $proposal_id, string $by = 'you', string $override = '' ): array {
-		$queue = self::queue();
+		$queue = self::queue( true );
 		$found = null;
 		foreach ( $queue as $i => $p ) {
 			if ( $p['id'] === $proposal_id ) {
@@ -3416,6 +5036,35 @@ class DFSEO_Brain {
 			return array(
 				'ok'      => false,
 				'message' => __( 'That fix is no longer waiting — it may already be done.', 'dadsfam-seo' ),
+			);
+		}
+		// Taking back one of the Brain's own earlier changes (2.18.0): the
+		// undo of that change, not a fix of its own.
+		if ( 'review' === (string) ( $found['source'] ?? '' ) && '' !== (string) ( $found['undo'] ?? '' ) ) {
+			update_option( self::OPT_QUEUE, array_values( $queue ), false );
+			$r = $this->undo( (string) $found['undo'], false );
+			if ( class_exists( 'DFSEO_Brain_Review' ) ) {
+				DFSEO_Brain_Review::offer_done( $found, ! empty( $r['ok'] ) ? 'applied' : 'gone' );
+			}
+			if ( ! empty( $r['ok'] ) ) {
+				$page = (int) ( $found['page'] ?? $found['post'] ?? 0 );
+				$post = $page > 0 ? get_post( $page ) : null;
+				if ( $post instanceof WP_Post ) {
+					$this->mark_dirty( $page, $post ); // Think about the page again soon.
+				}
+				$r['message'] = __( 'Taken back. The Brain looks at the page again soon.', 'dadsfam-seo' );
+			}
+			return $r;
+		}
+		// A page deleted or taken down since the Brain thought about it, or a
+		// picture deleted since: nothing to fix there (2.18.0).
+		$on_page = (int) ( $found['page'] ?? $found['post'] ?? 0 );
+		$on_obj  = (int) ( $found['post'] ?? 0 );
+		if ( ( $on_page > 0 && 'publish' !== get_post_status( $on_page ) ) || ( $on_obj > 0 && $on_obj !== $on_page && ! get_post( $on_obj ) ) ) {
+			update_option( self::OPT_QUEUE, array_values( $queue ), false );
+			return array(
+				'ok'      => false,
+				'message' => __( 'Left alone: that page is no longer published.', 'dadsfam-seo' ),
 			);
 		}
 		$typed = in_array( $found['type'], array( 'keyword', 'description', 'title', 'alt', 'schema', 'setting' ), true );
@@ -3439,8 +5088,23 @@ class DFSEO_Brain {
 			);
 		}
 		$before_score = $found['post'] ? (int) get_post_meta( (int) ( $found['page'] ?? $found['post'] ), '_dfseo_score', true ) : 0;
-		$this->write_value( $found, (string) $found['before'], $after );
-		$delta = $this->rescore( $found, $before_score );
+		$late         = null;
+		if ( ! $this->save_fix( $found, (string) $found['before'], $after, self::is_field( $found ) ? (string) $cur : null, $late ) && ( self::is_field( $found ) || 'interlink' === (string) $found['type'] ) ) {
+			update_option( self::OPT_QUEUE, array_values( $queue ), false );
+			return array(
+				'ok'      => false,
+				'message' => __( 'Left alone: this was changed since the Brain looked at it, and it never overwrites your own work.', 'dadsfam-seo' ),
+			);
+		}
+		// From here on the change is made: an error in what follows (another
+		// plugin's code on a save, most often) never keeps it out of the
+		// journal (2.18.0).
+		try {
+			$delta = $this->rescore( $found, $before_score );
+		} catch ( Throwable $t ) {
+			$delta = 0;
+			$late  = $late ?? $t;
+		}
 
 		// Autopilot never leaves a page worse off. If this change lowered the
 		// page's score, the old value goes straight back and the fix waits
@@ -3448,14 +5112,37 @@ class DFSEO_Brain {
 		// back" offer is exempt: real search results already showed the
 		// change did harm, and they outrank the score (2.14.0).
 		$from_results = 'results' === (string) ( $found['source'] ?? '' );
+		$back         = false;
 		if ( in_array( $by, array( 'autopilot', 'all' ), true ) && $delta < 0 && 'link' !== $found['type'] && ! $from_results ) {
-			$this->write_value( $found, $after, (string) $found['before'] );
-			$this->rescore( $found, $before_score );
-			$fb         = self::feedback();
+			try {
+				// Only while the field still holds what it just wrote: what you
+				// saved meanwhile stays (2.18.0).
+				$back = $this->save_fix( $found, $after, (string) $found['before'], self::is_field( $found ) ? $after : null, $late );
+				$this->rescore( $found, $before_score );
+			} catch ( Throwable $t ) {
+				$late = $late ?? $t;
+			}
+		}
+		// Put back as it was (where it could not be, the change stays, in the
+		// journal like any other).
+		if ( $back ) {
+			$fb         = self::feedback( true );
 			$fb['held'] = array_slice( array_values( array_unique( array_merge( (array) ( $fb['held'] ?? array() ), array( (string) $proposal_id ) ) ) ), -500 );
 			update_option( self::OPT_FEEDBACK, $fb, false );
+			// The list as it is now: the fix moves to the end, waiting for you.
+			$queue   = array_values(
+				array_filter(
+					self::queue( true ),
+					static function ( $p ) use ( $proposal_id ) {
+						return (string) ( $p['id'] ?? '' ) !== $proposal_id;
+					}
+				)
+			);
 			$queue[] = $found;
-			update_option( self::OPT_QUEUE, array_values( $queue ), false );
+			update_option( self::OPT_QUEUE, $queue, false );
+			if ( $late ) {
+				DFSEO_Brain_Health::late( $late );
+			}
 			return array(
 				'ok'      => false,
 				'message' => __( 'Kept for you: this would have lowered the page\'s score.', 'dadsfam-seo' ),
@@ -3480,45 +5167,66 @@ class DFSEO_Brain {
 			'origin' => $from_results ? 'results' : ( 'ai' === (string) ( $found['origin'] ?? '' ) ? 'ai' : '' ),
 		);
 		// What a person reads in the list, where the raw value is code (2.15.0).
-		foreach ( array( 'to', 'show_before', 'show_after' ) as $extra ) {
-			if ( isset( $found[ $extra ] ) ) {
+		// Where the value came from ('search': real searches), and the page a
+		// redirect sends people to, for the Brain's review of its own work
+		// (2.18.0).
+		foreach ( array( 'to', 'show_before', 'show_after', 'from', 'to_page' ) as $extra ) {
+			if ( isset( $found[ $extra ] ) && is_scalar( $found[ $extra ] ) ) {
 				$entry[ $extra ] = $found[ $extra ];
 			}
 		}
-		$journal   = self::journal();
+		$journal   = self::journal( true );
 		$journal[] = $entry;
 		update_option( self::OPT_JOURNAL, array_slice( $journal, -self::MAX_JOURNAL ), false );
-		update_option( self::OPT_QUEUE, array_values( $queue ), false );
-		if ( 'interlink' === $found['type'] ) {
-			self::never_again( (string) $found['id'] ); // One try per pair of pages.
-		}
-		if ( in_array( $found['target'], array( 'interlink', 'post' ), true ) && 'post_content' === $found['key'] ) {
-			$this->learn_post( (int) $found['post'] ); // Its links changed: the graph should know.
-		}
-		self::purge( $found );
-
-		if ( class_exists( 'DFSEO_Brain_Results' ) ) {
-			if ( $from_results ) {
-				DFSEO_Brain_Results::offer_done( $found, 'applied' );
-			} else {
-				DFSEO_Brain_Results::track( $entry );
+		// The list as it is now, less this fix: one you answered meanwhile
+		// stays answered.
+		$queue = array_values(
+			array_filter(
+				self::queue( true ),
+				static function ( $p ) use ( $proposal_id ) {
+					return (string) ( $p['id'] ?? '' ) !== $proposal_id;
+				}
+			)
+		);
+		update_option( self::OPT_QUEUE, $queue, false );
+		try {
+			if ( 'interlink' === $found['type'] ) {
+				self::never_again( (string) $found['id'] ); // One try per pair of pages.
 			}
+			if ( in_array( $found['target'], array( 'interlink', 'post' ), true ) && 'post_content' === $found['key'] ) {
+				$this->learn_post( (int) $found['post'] ); // Its links changed: the graph should know.
+			}
+			self::purge( $found );
+
+			if ( class_exists( 'DFSEO_Brain_Results' ) ) {
+				if ( $from_results ) {
+					DFSEO_Brain_Results::offer_done( $found, 'applied' );
+				} else {
+					DFSEO_Brain_Results::track( $entry );
+				}
+			}
+			if ( ! $from_results ) {
+				// Changing back is not a vote on this kind of fix: the results
+				// already counted against it.
+				$this->learn_from( 'applied', $found, 'all' === $by ? 'you' : $by, $after );
+				$state                           = self::state();
+				$state['made'][ $found['type'] ] = (int) ( $state['made'][ $found['type'] ] ?? 0 ) + 1;
+				$state['points']                 = (int) ( $state['points'] ?? 0 ) + max( 0, $delta );
+				update_option( self::OPT_STATE, $state, false );
+			}
+		} catch ( Throwable $t ) {
+			$late = $late ?? $t;
+		}
+		if ( $late ) {
+			DFSEO_Brain_Health::late( $late );
 		}
 		if ( $from_results ) {
-			// Changing back is not a vote on this kind of fix: the results
-			// already counted against it.
 			return array(
 				'ok'      => true,
 				'message' => __( 'Changed back.', 'dadsfam-seo' ),
 				'entry'   => $entry,
 			);
 		}
-
-		$this->learn_from( 'applied', $found, 'all' === $by ? 'you' : $by, $after );
-		$state                           = self::state();
-		$state['made'][ $found['type'] ] = (int) ( $state['made'][ $found['type'] ] ?? 0 ) + 1;
-		$state['points']                 = (int) ( $state['points'] ?? 0 ) + max( 0, $delta );
-		update_option( self::OPT_STATE, $state, false );
 
 		return array(
 			'ok'      => true,
@@ -3548,7 +5256,8 @@ class DFSEO_Brain {
 			'post'   => 0,
 		);
 		$before = $this->read_value( $p );
-		$this->write_value( $p, $before, $value );
+		$late   = null;
+		$this->save_fix( $p, $before, $value, null, $late ); // Made, even where a hook threw after the save (2.18.0).
 		self::purge( $p );
 		$value     = $this->read_value( $p ); // As stored, so undo compares like with like.
 		$entry     = array(
@@ -3567,7 +5276,7 @@ class DFSEO_Brain {
 			'pre'    => 0,
 			'undone' => false,
 		);
-		$journal   = self::journal();
+		$journal   = self::journal( true );
 		$journal[] = $entry;
 		update_option( self::OPT_JOURNAL, array_slice( $journal, -self::MAX_JOURNAL ), false );
 		if ( class_exists( 'DFSEO_Brain_Results' ) ) {
@@ -3629,8 +5338,13 @@ class DFSEO_Brain {
 			);
 		}
 		$before_score = $page > 0 ? (int) get_post_meta( $page, '_dfseo_score', true ) : 0;
-		$this->write_value( $p, $before, $value );
-		$delta     = $page > 0 ? $this->rescore( $p, $before_score ) : 0;
+		$late         = null;
+		$this->save_fix( $p, $before, $value, null, $late ); // Made, even where a hook threw after the save (2.18.0).
+		try {
+			$delta = $page > 0 ? $this->rescore( $p, $before_score ) : 0;
+		} catch ( Throwable $t ) {
+			$delta = 0;
+		}
 		$entry     = array(
 			'id'     => 'j' . substr( md5( $type . $post_id . $value . microtime() ), 0, 10 ),
 			'time'   => time(),
@@ -3648,7 +5362,7 @@ class DFSEO_Brain {
 			'undone' => false,
 			'origin' => 'ai',
 		);
-		$journal   = self::journal();
+		$journal   = self::journal( true );
 		$journal[] = $entry;
 		update_option( self::OPT_JOURNAL, array_slice( $journal, -self::MAX_JOURNAL ), false );
 		self::purge( $p );
@@ -3712,7 +5426,7 @@ class DFSEO_Brain {
 	 * @return bool
 	 */
 	public function dismiss( string $proposal_id ): bool {
-		$queue = self::queue();
+		$queue = self::queue( true );
 		foreach ( $queue as $i => $p ) {
 			if ( $p['id'] === $proposal_id ) {
 				unset( $queue[ $i ] );
@@ -3721,6 +5435,14 @@ class DFSEO_Brain {
 					// You chose to keep the Brain's change: not a fix turned down.
 					if ( class_exists( 'DFSEO_Brain_Results' ) ) {
 						DFSEO_Brain_Results::offer_done( $p, 'dismissed' );
+					}
+					return true;
+				}
+				if ( 'review' === (string) ( $p['source'] ?? '' ) ) {
+					// You keep what the Brain wrote earlier (2.18.0): it is never
+					// offered back again.
+					if ( class_exists( 'DFSEO_Brain_Review' ) ) {
+						DFSEO_Brain_Review::offer_done( $p, 'dismissed' );
 					}
 					return true;
 				}
@@ -3739,12 +5461,12 @@ class DFSEO_Brain {
 	 * @return void
 	 */
 	public static function never_again( string $proposal_id ): void {
-		$fb              = self::feedback();
+		$fb              = self::feedback( true );
 		$fb['dismissed'] = array_slice( array_values( array_unique( array_merge( (array) ( $fb['dismissed'] ?? array() ), array( $proposal_id ) ) ) ), -2000 );
 		update_option( self::OPT_FEEDBACK, $fb, false );
 		$queue = array_values(
 			array_filter(
-				self::queue(),
+				self::queue( true ),
 				static function ( $p ) use ( $proposal_id ) {
 					return (string) $p['id'] !== $proposal_id;
 				}
@@ -3761,7 +5483,7 @@ class DFSEO_Brain {
 	 * @return void
 	 */
 	public static function enqueue( array $p ): void {
-		$queue = self::queue();
+		$queue = self::queue( true );
 		foreach ( $queue as $q ) {
 			if ( (string) $q['id'] === (string) $p['id'] ) {
 				return;
@@ -3781,7 +5503,7 @@ class DFSEO_Brain {
 	 * @return array{ok:bool,message:string}
 	 */
 	public function undo( string $entry_id, bool $learn = true ): array {
-		$journal = self::journal();
+		$journal = self::journal( true );
 		foreach ( $journal as $i => $e ) {
 			if ( $e['id'] !== $entry_id || ! empty( $e['undone'] ) ) {
 				continue;
@@ -3809,7 +5531,10 @@ class DFSEO_Brain {
 			} elseif ( 'link' === $e['type'] ) {
 				$ok = self::href_count( $cur, (string) $e['after'] ) > 0;
 			} else {
-				$ok = (string) $cur === (string) $e['after'];
+				// As stored: WordPress may have tidied the spaces or an "<"
+				// (2.18.0), which is no change of yours. Nor is a redirect Pro
+				// sent on to its page's new address.
+				$ok = self::same_value( (string) $cur, (string) $e['after'] ) || ( 'redirect' === (string) $e['type'] && class_exists( 'DFSEO_Brain_Review' ) && DFSEO_Brain_Review::sent_on( $e, (string) $cur ) );
 			}
 			if ( ! $ok ) {
 				return array(
@@ -3817,24 +5542,38 @@ class DFSEO_Brain {
 					'message' => __( 'Not undone: it has been changed again since, and your later change wins.', 'dadsfam-seo' ),
 				);
 			}
-			$this->write_value( $p, (string) $e['after'], (string) $e['before'] );
-			$this->rescore( $p, 0 );
-			if ( 'post_content' === $p['key'] && in_array( $p['target'], array( 'interlink', 'post' ), true ) ) {
-				$this->learn_post( (int) $p['post'] );
+			$late = null;
+			if ( ! $this->save_fix( $p, (string) $e['after'], (string) $e['before'], self::is_field( $p ) ? (string) $cur : null, $late ) && ( self::is_field( $p ) || 'interlink' === (string) $e['type'] ) ) {
+				return array(
+					'ok'      => false,
+					'message' => __( 'Not undone: it has been changed again since, and your later change wins.', 'dadsfam-seo' ),
+				);
 			}
-			self::purge( $p );
-			$journal[ $i ]['undone'] = true;
-			update_option( self::OPT_JOURNAL, $journal, false );
-			if ( class_exists( 'DFSEO_Brain_Results' ) ) {
-				DFSEO_Brain_Results::forget( $entry_id );
+			// Undone: the journal says so before anything else can go wrong
+			// (2.18.0).
+			self::mark_entry( $entry_id, array( 'undone' => true ) );
+			try {
+				$this->rescore( $p, 0 );
+				if ( 'post_content' === $p['key'] && in_array( $p['target'], array( 'interlink', 'post' ), true ) ) {
+					$this->learn_post( (int) $p['post'] );
+				}
+				self::purge( $p );
+				if ( class_exists( 'DFSEO_Brain_Results' ) ) {
+					DFSEO_Brain_Results::forget( $entry_id );
+				}
+				if ( $learn ) {
+					$this->learn_from( 'undone', $p, (string) $e['by'], (string) $e['after'] );
+				}
+				$state                       = self::state();
+				$state['made'][ $e['type'] ] = max( 0, (int) ( $state['made'][ $e['type'] ] ?? 0 ) - 1 );
+				$state['points']             = max( 0, (int) ( $state['points'] ?? 0 ) - max( 0, (int) $e['delta'] ) );
+				update_option( self::OPT_STATE, $state, false );
+			} catch ( Throwable $t ) {
+				$late = $late ?? $t;
 			}
-			if ( $learn ) {
-				$this->learn_from( 'undone', $p, (string) $e['by'], (string) $e['after'] );
+			if ( $late ) {
+				DFSEO_Brain_Health::late( $late );
 			}
-			$state                       = self::state();
-			$state['made'][ $e['type'] ] = max( 0, (int) ( $state['made'][ $e['type'] ] ?? 0 ) - 1 );
-			$state['points']             = max( 0, (int) ( $state['points'] ?? 0 ) - max( 0, (int) $e['delta'] ) );
-			update_option( self::OPT_STATE, $state, false );
 			return array(
 				'ok'      => true,
 				'message' => __( 'Undone — put back exactly as it was.', 'dadsfam-seo' ),
@@ -3843,6 +5582,93 @@ class DFSEO_Brain {
 		return array(
 			'ok'      => false,
 			'message' => __( 'Nothing to undo there.', 'dadsfam-seo' ),
+		);
+	}
+
+	/**
+	 * Put a change back that was undone (2.18.0: one the Brain's review took
+	 * back and you want after all). Only while the field is still as the
+	 * undo left it: anything you changed since stays.
+	 *
+	 * @since 2.18.0
+	 * @param string $entry_id Journal entry ID.
+	 * @return array{ok:bool,message:string}
+	 */
+	public function redo( string $entry_id ): array {
+		$journal = self::journal( true );
+		foreach ( $journal as $i => $e ) {
+			if ( (string) $e['id'] !== $entry_id || empty( $e['undone'] ) ) {
+				continue;
+			}
+			if ( 'link' === (string) $e['type'] ) {
+				break;
+			}
+			$p   = array(
+				'type'   => $e['type'],
+				'target' => $e['target'],
+				'post'   => $e['object'],
+				'page'   => $e['page'],
+				'key'    => $e['key'],
+				'before' => $e['before'],
+				'after'  => $e['after'],
+			);
+			$cur = $this->read_value( $p );
+			$ok  = 'interlink' === (string) $e['type'] ? 1 === substr_count( $cur, (string) $e['before'] ) : self::same_value( (string) $cur, (string) $e['before'] );
+			if ( ! $ok ) {
+				return array(
+					'ok'      => false,
+					'message' => __( 'Not put back: it has been changed since, and your later change wins.', 'dadsfam-seo' ),
+				);
+			}
+			$late = null;
+			if ( ! $this->save_fix( $p, (string) $e['before'], (string) $e['after'], self::is_field( $p ) ? (string) $cur : null, $late ) && ( self::is_field( $p ) || 'interlink' === (string) $e['type'] ) ) {
+				return array(
+					'ok'      => false,
+					'message' => __( 'Not put back: it has been changed since, and your later change wins.', 'dadsfam-seo' ),
+				);
+			}
+			// Only what really took (2.18.0): a redirect needs the plugin that
+			// keeps redirects, and a page another plugin guards may refuse.
+			$now  = $this->read_value( $p );
+			$took = 'interlink' === (string) $e['type'] ? 1 === substr_count( $now, (string) $e['after'] ) : self::same_value( (string) $now, (string) $e['after'] );
+			if ( ! $took ) {
+				return array(
+					'ok'      => false,
+					'message' => 'redirect' === (string) $e['type']
+						? __( 'Not put back: redirects need DadsFam SEO Pro switched on.', 'dadsfam-seo' )
+						: __( 'Not put back: WordPress did not keep the change. Another plugin may guard this field.', 'dadsfam-seo' ),
+				);
+			}
+			self::mark_entry(
+				$entry_id,
+				array(
+					'undone'   => false,
+					'restored' => time(),
+				)
+			);
+			try {
+				$this->rescore( $p, 0 );
+				if ( 'post_content' === $p['key'] && in_array( $p['target'], array( 'interlink', 'post' ), true ) ) {
+					$this->learn_post( (int) $p['post'] );
+				}
+				self::purge( $p );
+				$state                       = self::state();
+				$state['made'][ $e['type'] ] = (int) ( $state['made'][ $e['type'] ] ?? 0 ) + 1;
+				update_option( self::OPT_STATE, $state, false );
+			} catch ( Throwable $t ) {
+				$late = $late ?? $t;
+			}
+			if ( $late ) {
+				DFSEO_Brain_Health::late( $late );
+			}
+			return array(
+				'ok'      => true,
+				'message' => __( 'Put back.', 'dadsfam-seo' ),
+			);
+		}
+		return array(
+			'ok'      => false,
+			'message' => __( 'Nothing to put back there.', 'dadsfam-seo' ),
 		);
 	}
 
@@ -3872,6 +5698,311 @@ class DFSEO_Brain {
 	}
 
 	/**
+	 * Are two values the same once WordPress has stored them (2.18.0)? Its
+	 * sanitising tidies spaces and turns a lone "<" into "&lt;": the same
+	 * words, not a change.
+	 *
+	 * @since 2.18.0
+	 * @param string $a One value.
+	 * @param string $b The other.
+	 * @return bool
+	 */
+	public static function same_value( string $a, string $b ): bool {
+		if ( $a === $b ) {
+			return true;
+		}
+		$norm = static function ( string $v ): string {
+			return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $v ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		};
+		return $norm( $a ) === $norm( $b );
+	}
+
+	/**
+	 * What a field the journal records holds now (2.18.0, for the Brain's
+	 * review of its own work).
+	 *
+	 * @since 2.18.0
+	 * @param array $e Journal entry.
+	 * @return string
+	 */
+	public function value_now( array $e ): string {
+		return $this->read_value(
+			array(
+				'type'   => (string) ( $e['type'] ?? '' ),
+				'target' => (string) ( $e['target'] ?? '' ),
+				'post'   => (int) ( $e['object'] ?? 0 ),
+				'page'   => (int) ( $e['page'] ?? 0 ),
+				'key'    => (string) ( $e['key'] ?? '' ),
+			)
+		);
+	}
+
+	/**
+	 * You changed a value the Brain wrote (2.18.0): learn from it. Your words
+	 * replaced its words, so its kind of fix earns a little less trust (half
+	 * an undo); a keyword of yours teaches the length you like, and the
+	 * Brain's own keyword is not offered for that page again. Your
+	 * descriptions teach the length you like them. A value you cleared is an
+	 * undo.
+	 *
+	 * @since 2.18.0
+	 * @param array  $e   Journal entry of the Brain's change.
+	 * @param string $now What the field holds now.
+	 * @return void
+	 */
+	public static function learn_edit( array $e, string $now ): void {
+		$fb   = self::feedback( true );
+		$type = (string) $e['type'];
+		if ( ! isset( $fb['types'][ $type ] ) ) {
+			$fb['types'][ $type ] = array(
+				'applied'   => 0,
+				'dismissed' => 0,
+				'undone'    => 0,
+			);
+		}
+		$now = trim( $now );
+		if ( '' === $now ) {
+			// Cleared: the same as an undo (one of Autopilot's counts double).
+			$fb['types'][ $type ]['undone'] += 'autopilot' === (string) ( $e['by'] ?? '' ) ? 2 : 1;
+		} elseif ( ! in_array( $type, array( 'keyword', 'description', 'title', 'alt' ), true ) ) {
+			// A link you took out while rewriting the words around it.
+			$fb['types'][ $type ]['edited'] = (int) ( $fb['types'][ $type ]['edited'] ?? 0 ) + 1;
+		} else {
+			$fb['types'][ $type ]['edited'] = (int) ( $fb['types'][ $type ]['edited'] ?? 0 ) + 1;
+			$fb['edits']                    = array_slice(
+				array_merge(
+					(array) ( $fb['edits'] ?? array() ),
+					array(
+						array(
+							'type'   => $type,
+							'page'   => (int) ( $e['page'] ?? $e['object'] ?? 0 ),
+							'ours'   => function_exists( 'mb_substr' ) ? mb_substr( (string) $e['after'], 0, 300 ) : substr( (string) $e['after'], 0, 300 ),
+							'theirs' => function_exists( 'mb_substr' ) ? mb_substr( $now, 0, 300 ) : substr( $now, 0, 300 ),
+							't'      => time(),
+						),
+					)
+				),
+				-40
+			);
+			if ( 'keyword' === $type ) {
+				$len                    = min( 4, substr_count( $now, ' ' ) + 1 );
+				$fb['len_pref'][ $len ] = min( 1.3, (float) ( $fb['len_pref'][ $len ] ?? 1.0 ) + 0.05 );
+			}
+			// How you write, from what you changed: a trait your version has and
+			// the Brain's did not ("a question", "your name at the end") counts
+			// for it; one you took out counts against it.
+			if ( in_array( $type, array( 'description', 'title' ), true ) && class_exists( 'DFSEO_AI_Learn' ) ) {
+				$page   = (int) ( $e['page'] ?? $e['object'] ?? 0 );
+				$kw     = DFSEO_Analysis::normalise_text( (string) get_post_meta( $page, '_dfseo_focus_keyword', true ) );
+				$brand  = html_entity_decode( wp_strip_all_tags( (string) get_bloginfo( 'name' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				$post   = get_post( $page );
+				$trait  = static function ( string $text ) use ( $type, $kw, $brand, $post ): array {
+					if ( 'title' !== $type ) {
+						return DFSEO_AI_Learn::description_traits( $text, $kw );
+					}
+					// As Google shows it: "%sitename%" is your name.
+					$shown = $post instanceof WP_Post && class_exists( 'DFSEO_AI_Writer' ) ? DFSEO_AI_Writer::expand( $text, $post ) : $text;
+					return DFSEO_AI_Learn::title_traits( $shown, $kw, $brand );
+				};
+				$ours   = array_unique( $trait( (string) ( $e['show_after'] ?? $e['after'] ) ) );
+				$theirs = array_unique( $trait( $now ) );
+				foreach ( array_diff( $theirs, $ours ) as $t ) {
+					$fb['you_style'][ $type ][ $t ] = min( 5, (int) ( $fb['you_style'][ $type ][ $t ] ?? 0 ) + 1 );
+				}
+				foreach ( array_diff( $ours, $theirs ) as $t ) {
+					$fb['you_style'][ $type ][ $t ] = max( -5, (int) ( $fb['you_style'][ $type ][ $t ] ?? 0 ) - 1 );
+				}
+			}
+		}
+		if ( 'keyword' === $type ) {
+			$pid                    = (int) $e['object'];
+			$fb['rejected'][ $pid ] = array_slice( array_unique( array_merge( (array) ( $fb['rejected'][ $pid ] ?? array() ), array( strtolower( trim( (string) $e['after'] ) ) ) ) ), -10 );
+		}
+		update_option( self::OPT_FEEDBACK, $fb, false );
+		self::$owner_style = null;
+	}
+
+	/**
+	 * Forget what this request read of the lessons (they changed).
+	 *
+	 * @since 2.18.0
+	 * @return void
+	 */
+	public static function forget_style(): void {
+		self::$owner_style = null;
+		if ( class_exists( 'DFSEO_Brain_Review' ) ) {
+			DFSEO_Brain_Review::forget_counts();
+		}
+	}
+
+	/**
+	 * How you like titles or descriptions written, learned from the ones of
+	 * the Brain's that you rewrote (2.18.0): a small bonus or penalty per
+	 * trait, 0.03 for each time you added it or took it out, at most 0.15.
+	 *
+	 * @since 2.18.0
+	 * @param string $kind 'title' or 'description'.
+	 * @return array<string,float>
+	 */
+	public static function owner_style( string $kind ): array {
+		if ( null === self::$owner_style ) {
+			self::$owner_style = array();
+			$fb                = self::feedback();
+			foreach ( (array) ( $fb['you_style'] ?? array() ) as $k => $traits ) {
+				foreach ( (array) $traits as $t => $n ) {
+					if ( 0 !== (int) $n ) {
+						self::$owner_style[ (string) $k ][ (string) $t ] = round( 0.03 * max( -5, min( 5, (int) $n ) ), 3 );
+					}
+				}
+			}
+			$len = self::preferred_description_length();
+			if ( $len > 0 ) {
+				self::$owner_style['description_len'] = array( 'chars' => (float) $len );
+			}
+		}
+		return (array) ( self::$owner_style[ $kind ] ?? array() );
+	}
+
+	/**
+	 * Never offer this keyword for this page again (2.18.0: one the Brain
+	 * took back itself).
+	 *
+	 * @since 2.18.0
+	 * @param int    $pid Page.
+	 * @param string $kw  Keyword.
+	 * @return void
+	 */
+	public static function never_keyword( int $pid, string $kw ): void {
+		$fb                     = self::feedback( true );
+		$fb['rejected'][ $pid ] = array_slice( array_unique( array_merge( (array) ( $fb['rejected'][ $pid ] ?? array() ), array( strtolower( trim( $kw ) ) ) ) ), -10 );
+		update_option( self::OPT_FEEDBACK, $fb, false );
+	}
+
+	/**
+	 * A keyword may be offered for this page again: you put it back after
+	 * the Brain's review took it back (2.18.0).
+	 *
+	 * @since 2.18.0
+	 * @param int    $pid Page.
+	 * @param string $kw  Keyword.
+	 * @return void
+	 */
+	public static function unreject_keyword( int $pid, string $kw ): void {
+		$fb = self::feedback( true );
+		if ( empty( $fb['rejected'][ $pid ] ) ) {
+			return;
+		}
+		$kw                     = strtolower( trim( $kw ) );
+		$fb['rejected'][ $pid ] = array_values(
+			array_filter(
+				(array) $fb['rejected'][ $pid ],
+				static function ( $k ) use ( $kw ) {
+					return strtolower( trim( (string) $k ) ) !== $kw;
+				}
+			)
+		);
+		update_option( self::OPT_FEEDBACK, $fb, false );
+	}
+
+	/**
+	 * What is wrong with a focus keyword, or '' (2.18.0). One test for every
+	 * keyword the Brain offers, wherever it found it (the page's words or
+	 * real searches), and for its review of the keywords it set before, so
+	 * it never sets one it would take back:
+	 *
+	 *  - fragment: half a name ("acorn kids surf's"), or one that starts or
+	 *    ends on a small word ("in cape town");
+	 *  - no_type: a product line without what the product is;
+	 *  - pronoun: about you and me ("post your business", "reset my
+	 *    router"): people search the thing ("router reset");
+	 *  - half: half a sentence from the title ("board works");
+	 *  - generic: only words like "free", "pro" and "best" ("free and pro").
+	 *
+	 * A phrase people really searched for, that Google showed the page for,
+	 * is what people type, whatever its words: none of these apply to it.
+	 *
+	 * @since 2.18.0
+	 * @param string       $phrase   Keyword.
+	 * @param WP_Post|null $post     The page.
+	 * @param bool         $searched It came from real searches.
+	 * @return string
+	 */
+	public static function keyword_problem( string $phrase, ?WP_Post $post = null, bool $searched = false ): string {
+		if ( ! class_exists( 'DFSEO_AI_Writer' ) ) {
+			return '';
+		}
+		$k = DFSEO_AI_Writer::clean_keyword( $phrase );
+		if ( '' === $k ) {
+			return 'cut_off';
+		}
+		if ( $searched ) {
+			return '';
+		}
+		$flaw = DFSEO_AI_Writer::keyword_flaw( $k, $post );
+		if ( '' !== $flaw ) {
+			return $flaw;
+		}
+		$w = DFSEO_AI_Lang::words( $k );
+		// "us" is also the United States, and "i" a model ("i5"). A question
+		// or a task is said to someone: "how to clean your braai grid".
+		// Not a song's or a book's name the page gives ("Stand By Me by Ben E.
+		// King", "All of Me") (2.18.0).
+		if ( array_intersect( $w, array( 'you', 'your', 'yours', 'we', 'our', 'ours', 'my', 'me', 'mine' ) ) && ! in_array( $w[0], array( 'how', 'what', 'why', 'when', 'where', 'which', 'who', 'can', 'should', 'do', 'does', 'is', 'are', 'will', 'near' ), true ) && ! array_intersect( array( 'near', 'naby' ), $w ) && ! DFSEO_AI_Writer::is_named( $k, $post ) ) {
+			return 'pronoun';
+		}
+		// Half a sentence from the title; never a name the page gives whole
+		// ("Let It Be by The Beatles", "we sing And Can It Be") (2.18.0).
+		if ( $post instanceof WP_Post && class_exists( 'DFSEO_Brain_Links' ) && DFSEO_Brain_Links::half_sentence( $k, (string) $post->post_title ) && ! DFSEO_AI_Writer::is_named( $k, $post ) ) {
+			return 'half';
+		}
+		$qualifiers = array( 'free', 'pro', 'premium', 'paid', 'new', 'best', 'top', 'cheap', 'cheapest', 'good', 'great', 'easy', 'simple', 'quick', 'fast', 'latest', 'official', 'online', 'more', 'other', 'plus', 'lite', 'affordable', 'reliable', 'professional', 'quality', 'trusted', 'friendly', 'secure', 'safe', 'modern', 'amazing', 'awesome', 'excellent', 'perfect', 'ultimate', 'unique', 'better', 'improved', 'updated', 'exclusive' );
+		$plain      = 0;
+		$praise     = 0;
+		foreach ( $w as $x ) {
+			$q       = in_array( $x, $qualifiers, true );
+			$praise += $q ? 1 : 0;
+			$plain  += $q || DFSEO_AI_Lang::is_small_word( $x ) ? 1 : 0;
+		}
+		// A thing named by a word and its particle: "top up", "check in"
+		// (2.18.0).
+		if ( 2 === count( $w ) && in_array( $w[1], array( 'up', 'down', 'in', 'out', 'on', 'off', 'over', 'back', 'away' ), true ) && ! DFSEO_AI_Lang::is_small_word( $w[0] ) ) {
+			return '';
+		}
+		// Only words like "free", "pro" and "best", with small words or none
+		// ("free and pro", "best of the best"). Small words alone are often a
+		// name: a hymn ("And Can It Be", "Above All"), a song ("Now and
+		// Then", "Who Are You"); and so is a page's whole title (2.18.0).
+		if ( count( $w ) < 2 || count( $w ) !== $plain || 0 === $praise ) {
+			return '';
+		}
+		if ( $post instanceof WP_Post && DFSEO_AI_Writer::clean_keyword( wp_strip_all_tags( (string) $post->post_title ) ) === $k ) {
+			return '';
+		}
+		return 'generic';
+	}
+
+	/**
+	 * The description length you like, from the descriptions you rewrote
+	 * (2.18.0): the middle of the last ones, once there are three. 0 before.
+	 *
+	 * @since 2.18.0
+	 * @return int Characters.
+	 */
+	public static function preferred_description_length(): int {
+		$lens = array();
+		foreach ( (array) ( self::feedback()['edits'] ?? array() ) as $ed ) {
+			if ( 'description' === ( $ed['type'] ?? '' ) && '' !== (string) ( $ed['theirs'] ?? '' ) ) {
+				$lens[] = function_exists( 'mb_strlen' ) ? mb_strlen( (string) $ed['theirs'] ) : strlen( (string) $ed['theirs'] );
+			}
+		}
+		if ( count( $lens ) < 3 ) {
+			return 0;
+		}
+		sort( $lens );
+		return (int) $lens[ (int) floor( count( $lens ) / 2 ) ];
+	}
+
+	/**
 	 * Current value a fix would change.
 	 *
 	 * @param array $p Fix.
@@ -3890,6 +6021,7 @@ class DFSEO_Brain {
 				 */
 				return (string) apply_filters( 'dfseo_redirect_target', '', (string) $p['key'] );
 			case 'interlink':
+				self::uncache_post( (int) $p['post'], 'posts' );
 				return (string) get_post_field( 'post_content', (int) $p['post'], 'raw' );
 			case 'option':
 				return (string) get_option( $p['key'], '' );
@@ -3900,11 +6032,43 @@ class DFSEO_Brain {
 			case 'attachment':
 			case 'post':
 				if ( 'post_content' === $p['key'] ) {
+					self::uncache_post( (int) $p['post'], 'posts' );
 					return (string) get_post_field( 'post_content', (int) $p['post'], 'raw' );
 				}
+				self::uncache_post( (int) $p['post'], 'post_meta' );
 				return (string) get_post_meta( (int) $p['post'], (string) $p['key'], true );
 		}
 		return '';
+	}
+
+	/**
+	 * Is a fix's value one field of a page or picture (a keyword, a
+	 * description, an alt text), written whole (2.18.0)?
+	 *
+	 * @since 2.18.0
+	 * @param array $p Fix or journal entry, as a fix.
+	 * @return bool
+	 */
+	private static function is_field( array $p ): bool {
+		return in_array( (string) ( $p['target'] ?? '' ), array( 'post', 'attachment' ), true ) && 'post_content' !== (string) ( $p['key'] ?? '' );
+	}
+
+	/**
+	 * Forget what this request remembers of a page and its fields, so the
+	 * next read is what the database holds now (2.18.0): you may save the
+	 * page from another tab while a long run goes on, and that run must
+	 * never write over it with what it read before.
+	 *
+	 * @since 2.18.0
+	 * @param int    $post  Page.
+	 * @param string $group What to read afresh: its fields ('post_meta') or
+	 *                      the page itself ('posts').
+	 * @return void
+	 */
+	private static function uncache_post( int $post, string $group ): void {
+		if ( $post > 0 ) {
+			wp_cache_delete( $post, $group );
+		}
 	}
 
 	/**
@@ -3914,14 +6078,23 @@ class DFSEO_Brain {
 	 * the HTML filter for users without unfiltered_html and could strip
 	 * embeds the owner put there.
 	 *
-	 * @param array  $p    Fix.
-	 * @param string $from Value now.
-	 * @param string $to   Value to write.
+	 * A page's field or words are written only if they still hold what was
+	 * read just before ($expect, or the words being swapped): what you saved
+	 * meanwhile always stays (2.18.0).
+	 *
+	 * @param array       $p      Fix.
+	 * @param string      $from   Value now.
+	 * @param string      $to     Value to write.
+	 * @param string|null $expect A page's field as just read, to write only
+	 *                            while it still holds it (null: write).
+	 * @return bool Written.
 	 */
-	private function write_value( array $p, string $from, string $to ): void {
+	private function write_value( array $p, string $from, string $to, ?string $expect = null ): bool {
 		global $wpdb;
+		$this->wrote = null;
 		switch ( $p['target'] ) {
 			case 'redirect':
+				$this->wrote = $to;
 				if ( '' === $to ) {
 					/**
 					 * Remove the redirect the SEO Brain made for an address.
@@ -3946,41 +6119,180 @@ class DFSEO_Brain {
 				}
 				break;
 			case 'interlink':
-				// The few words around the link, swapped exactly once.
+				// The few words around the link, swapped exactly once, in the
+				// page as it is now.
+				self::uncache_post( (int) $p['post'], 'posts' );
 				$content = (string) get_post_field( 'post_content', (int) $p['post'], 'raw' );
-				if ( '' !== $from && 1 === substr_count( $content, $from ) ) {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- exact replacement; see the method comment for why not wp_update_post().
-					$wpdb->update( $wpdb->posts, array( 'post_content' => str_replace( $from, $to, $content ) ), array( 'ID' => (int) $p['post'] ) );
-					clean_post_cache( (int) $p['post'] );
+				if ( '' === $from || 1 !== substr_count( $content, $from ) ) {
+					return false;
 				}
-				break;
+				$this->wrote = str_replace( $from, $to, $content );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- exact replacement, only while the page is as just read; see the method comment for why not wp_update_post().
+				$done = $wpdb->update(
+					$wpdb->posts,
+					array( 'post_content' => $this->wrote ),
+					array(
+						'ID'           => (int) $p['post'],
+						'post_content' => $content,
+					)
+				);
+				if ( 1 !== $done ) {
+					$this->wrote = null;
+				}
+				clean_post_cache( (int) $p['post'] );
+				return 1 === $done;
 			case 'option':
+				$this->wrote = $to;
 				update_option( (string) $p['key'], $to );
 				break;
 			case 'option_json':
-				$list = json_decode( $to, true );
-				update_option( (string) $p['key'], is_array( $list ) ? array_values( array_map( 'strval', $list ) ) : array() );
+				$list        = json_decode( $to, true );
+				$list        = is_array( $list ) ? array_values( array_map( 'strval', $list ) ) : array();
+				$this->wrote = (string) wp_json_encode( $list );
+				update_option( (string) $p['key'], $list );
 				break;
 			case 'attachment':
 			case 'post':
 				if ( 'post_content' === $p['key'] ) {
+					self::uncache_post( (int) $p['post'], 'posts' );
 					$content = (string) get_post_field( 'post_content', (int) $p['post'], 'raw' );
 					$new     = str_replace(
 						array( 'href="' . $from . '"', "href='" . $from . "'" ),
 						array( 'href="' . $to . '"', "href='" . $to . "'" ),
 						$content
 					);
-					if ( $new !== $content ) {
-						// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- exact link replacement; see the method comment for why not wp_update_post().
-						$wpdb->update( $wpdb->posts, array( 'post_content' => $new ), array( 'ID' => (int) $p['post'] ) );
-						clean_post_cache( (int) $p['post'] );
+					if ( $new === $content ) {
+						return false;
 					}
-				} elseif ( '' === $to ) {
-					delete_post_meta( (int) $p['post'], (string) $p['key'] );
-				} else {
-					update_post_meta( (int) $p['post'], (string) $p['key'], $to );
+					$this->wrote = $new;
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- exact link replacement, only while the page is as just read; see the method comment for why not wp_update_post().
+					$done = $wpdb->update(
+						$wpdb->posts,
+						array( 'post_content' => $new ),
+						array(
+							'ID'           => (int) $p['post'],
+							'post_content' => $content,
+						)
+					);
+					if ( 1 !== $done ) {
+						$this->wrote = null;
+					}
+					clean_post_cache( (int) $p['post'] );
+					return 1 === $done;
 				}
-				break;
+				$id  = (int) $p['post'];
+				$key = (string) $p['key'];
+				if ( null !== $expect ) {
+					// Only while the field still holds what was just read.
+					self::uncache_post( $id, 'post_meta' );
+					if ( (string) get_post_meta( $id, $key, true ) !== $expect ) {
+						return false;
+					}
+					if ( '' !== $expect ) {
+						$this->wrote = $to;
+						return '' === $to ? (bool) delete_post_meta( $id, $key, $expect ) : (bool) update_post_meta( $id, $key, $to, $expect );
+					}
+					if ( '' !== $to && ! metadata_exists( 'post', $id, $key ) ) {
+						// Empty, with no value at all: added only if none is added
+						// meanwhile.
+						$this->wrote = $to;
+						return false !== add_post_meta( $id, $key, $to, true );
+					}
+					if ( '' === $to ) {
+						// Empty, and to be left empty: nothing to write.
+						$this->wrote = '';
+						return true;
+					}
+					// Empty, saved as an empty value (the classic editor's box saves
+					// its fields so): filled only while it is still empty (2.18.0).
+					return $this->fill_empty( $id, $key, $to );
+				}
+				$this->wrote = $to;
+				if ( '' === $to ) {
+					delete_post_meta( $id, $key );
+				} else {
+					update_post_meta( $id, $key, $to );
+				}
+				return true;
+		}
+		return true;
+	}
+
+	/**
+	 * Fill a page's field that holds an empty value, only while it still
+	 * does (2.18.0): the database checks it in the same write, so a value you
+	 * save at that very moment stays. Hooked code runs as for
+	 * update_post_meta().
+	 *
+	 * @since 2.18.0
+	 * @param int    $id  Page.
+	 * @param string $key Field.
+	 * @param string $to  Value.
+	 * @return bool Written.
+	 */
+	private function fill_empty( int $id, string $key, string $to ): bool {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- the empty value's own row, read just before the write that checks it.
+		$mid = (int) $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s AND meta_value = '' ORDER BY meta_id LIMIT 1", $id, $key ) );
+		if ( $mid <= 0 ) {
+			return false;
+		}
+		$raw         = wp_unslash( $to );
+		$value       = maybe_serialize( sanitize_meta( $key, $raw, 'post', (string) get_object_subtype( 'post', $id ) ) );
+		$this->wrote = $to;
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own hook, as update_post_meta() fires it.
+		do_action( 'update_post_meta', $mid, $id, $key, $raw );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- written only while the value is still empty: what you save meanwhile stays.
+		$done = $wpdb->update(
+			$wpdb->postmeta,
+			array( 'meta_value' => $value ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			array(
+				'meta_id'    => $mid,
+				'meta_value' => '', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			)
+		);
+		wp_cache_delete( $id, 'post_meta' );
+		if ( 1 !== $done ) {
+			$this->wrote = null;
+			return false;
+		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own hook, as update_post_meta() fires it.
+		do_action( 'updated_post_meta', $mid, $id, $key, $raw );
+		return true;
+	}
+
+	/**
+	 * Write a fix or its undo, and say whether it was written, also when code
+	 * hooked to the save (another plugin's, most often) throws an error once
+	 * the value is saved (2.18.0): that change was made, and the error is
+	 * handed back in $late, for the record, so the change still goes in the
+	 * journal, can be undone, and is never made twice. An error before the
+	 * value was saved goes on as it was.
+	 *
+	 * @since 2.18.0
+	 * @param array          $p      Fix.
+	 * @param string         $from   Value now.
+	 * @param string         $to     Value to write.
+	 * @param string|null    $expect As for write_value().
+	 * @param Throwable|null $late   Set to the error, where one came after the save.
+	 * @return bool Written.
+	 * @throws Throwable The error, where the value was not saved.
+	 */
+	private function save_fix( array $p, string $from, string $to, ?string $expect, ?Throwable &$late ): bool {
+		try {
+			return $this->write_value( $p, $from, $to, $expect );
+		} catch ( Throwable $t ) {
+			$wrote = $this->wrote;
+			if ( null === $wrote ) {
+				throw $t;
+			}
+			$now   = $this->read_value( $p );
+			$exact = 'interlink' === (string) ( $p['target'] ?? '' ) || 'post_content' === (string) ( $p['key'] ?? '' );
+			if ( ! ( $exact ? $now === $wrote : self::same_value( $now, $wrote ) ) ) {
+				throw $t;
+			}
+			$late = $late ?? $t;
+			return true;
 		}
 	}
 
@@ -4090,7 +6402,7 @@ class DFSEO_Brain {
 	 * @param string $value The value involved.
 	 */
 	private function learn_from( string $what, array $p, string $by, string $value ): void {
-		$fb   = self::feedback();
+		$fb   = self::feedback( true );
 		$type = (string) $p['type'];
 		if ( ! isset( $fb['types'][ $type ] ) ) {
 			$fb['types'][ $type ] = array(
@@ -4131,11 +6443,29 @@ class DFSEO_Brain {
 	 * @param string[] $types Fix types.
 	 */
 	public static function reset_trust( array $types ): void {
-		$fb = self::feedback();
+		$fb = self::feedback( true );
 		foreach ( $types as $type ) {
 			unset( $fb['types'][ $type ] );
+			// From now on only changes made since count as ones you kept
+			// (2.18.0).
+			$fb['reset'][ $type ] = time();
 		}
 		update_option( self::OPT_FEEDBACK, $fb, false );
+		if ( class_exists( 'DFSEO_Brain_Review' ) ) {
+			DFSEO_Brain_Review::forget_counts();
+		}
+	}
+
+	/**
+	 * When the trust in a kind of fix last started afresh, 0 for never
+	 * (2.18.0).
+	 *
+	 * @since 2.18.0
+	 * @param string $type Fix type.
+	 * @return int
+	 */
+	public static function trust_since( string $type ): int {
+		return (int) ( self::feedback()['reset'][ $type ] ?? 0 );
 	}
 
 	/**
@@ -4155,11 +6485,17 @@ class DFSEO_Brain {
 		$a  = (float) ( $t['applied'] ?? 0 );
 		$d  = (float) ( $t['dismissed'] ?? 0 );
 		$u  = (float) ( $t['undone'] ?? 0 );
-		$o  = class_exists( 'DFSEO_Brain_Results' ) ? DFSEO_Brain_Results::outcomes( $type ) : array(
+		// Since 2.18.0: a value you rewrote counts half an undo, and a change
+		// Autopilot made that passed the Brain's own review and that you left
+		// as it was for two weeks counts a quarter of one you applied (at most
+		// five).
+		$e = (float) ( $t['edited'] ?? 0 );
+		$k = class_exists( 'DFSEO_Brain_Review' ) ? min( 5.0, 0.25 * DFSEO_Brain_Review::kept( $type ) ) : 0.0;
+		$o = class_exists( 'DFSEO_Brain_Results' ) ? DFSEO_Brain_Results::outcomes( $type ) : array(
 			'helped' => 0.0,
 			'hurt'   => 0.0,
 		);
-		return round( ( $a + $o['helped'] + 1 ) / ( $a + $o['helped'] + $d + 2 * $u + 2 * $o['hurt'] + 2 ), 2 );
+		return round( ( $a + $k + $o['helped'] + 1 ) / ( $a + $k + $o['helped'] + $d + 2 * $u + $e + 2 * $o['hurt'] + 2 ), 2 );
 	}
 
 	// ─── Read helpers ──────────────────────────────────────────────────────
@@ -4213,6 +6549,12 @@ class DFSEO_Brain {
 		}
 		$len = function_exists( 'mb_strlen' ) ? mb_strlen( $text ) : strlen( $text );
 		if ( '' === $text || ( 'description' === $field && ( $len < 70 || $len > 170 ) ) || ( 'alt' === $field && $len > 140 ) ) {
+			return null;
+		}
+		// The same checks as the Brain's own (2.18.0): sample text, the writer
+		// talking or words that need the sentence before are never offered,
+		// whoever wrote them.
+		if ( 'description' === $field && class_exists( 'DFSEO_AI_Writer' ) && '' !== DFSEO_AI_Writer::description_flaw( $text ) ) {
 			return null;
 		}
 		return array(
@@ -4319,9 +6661,15 @@ class DFSEO_Brain {
 	/**
 	 * Fixes waiting.
 	 *
+	 * @param bool $fresh As the database has it now (2.18.0): read before a
+	 *                    change, so what you did meanwhile in another tab, or
+	 *                    a run in the background, is never written over.
 	 * @return array[]
 	 */
-	public static function queue(): array {
+	public static function queue( bool $fresh = false ): array {
+		if ( $fresh ) {
+			self::uncache( self::OPT_QUEUE );
+		}
 		$q = get_option( self::OPT_QUEUE, array() );
 		return is_array( $q ) ? array_values( $q ) : array();
 	}
@@ -4329,21 +6677,66 @@ class DFSEO_Brain {
 	/**
 	 * Changes made, oldest first.
 	 *
+	 * @param bool $fresh As the database has it now (2.18.0), before a change.
 	 * @return array[]
 	 */
-	public static function journal(): array {
+	public static function journal( bool $fresh = false ): array {
+		if ( $fresh ) {
+			self::uncache( self::OPT_JOURNAL );
+		}
 		$j = get_option( self::OPT_JOURNAL, array() );
 		return is_array( $j ) ? array_values( $j ) : array();
 	}
 
 	/**
+	 * Change one entry of the journal, on the journal as the database has it
+	 * now: what was written meanwhile (a fix applied in another tab, a run in
+	 * the background) stays (2.18.0).
+	 *
+	 * @param string $entry_id Journal entry ID.
+	 * @param array  $changes  Fields to set.
+	 * @return void
+	 */
+	public static function mark_entry( string $entry_id, array $changes ): void {
+		$journal = self::journal( true );
+		foreach ( $journal as $i => $e ) {
+			if ( (string) ( $e['id'] ?? '' ) === $entry_id ) {
+				$journal[ $i ] = array_merge( $e, $changes );
+				update_option( self::OPT_JOURNAL, $journal, false );
+				return;
+			}
+		}
+	}
+
+	/**
 	 * What the Brain has learned from you.
 	 *
+	 * @param bool $fresh As the database has it now (2.18.0), before a change.
 	 * @return array
 	 */
-	public static function feedback(): array {
+	public static function feedback( bool $fresh = false ): array {
+		if ( $fresh ) {
+			self::uncache( self::OPT_FEEDBACK );
+		}
 		$f = get_option( self::OPT_FEEDBACK, array() );
 		return is_array( $f ) ? $f : array();
+	}
+
+	/**
+	 * Drop this request's copy of one of the Brain's own options, so the
+	 * next read gets it from the database: a long run, or a WP-CLI command,
+	 * keeps old copies of what another request changed since (2.18.0).
+	 *
+	 * @param string $option Option.
+	 * @return void
+	 */
+	private static function uncache( string $option ): void {
+		wp_cache_delete( $option, 'options' );
+		$not = wp_cache_get( 'notoptions', 'options' );
+		if ( is_array( $not ) && isset( $not[ $option ] ) ) {
+			unset( $not[ $option ] );
+			wp_cache_set( 'notoptions', $not, 'options' );
+		}
 	}
 
 	/**
@@ -4405,13 +6798,17 @@ class DFSEO_Brain {
 			'trust'      => $trust,
 			'made'       => (array) ( $state['made'] ?? array() ),
 			'points'     => (int) ( $state['points'] ?? 0 ),
-			'alerts'     => (array) ( $state['alerts'] ?? array() ),
+			// The Brain's own health first, read live: a run that keeps dying
+			// never gets as far as saving its alerts (2.18.0).
+			'alerts'     => array_merge( DFSEO_Brain_Health::alerts(), (array) ( $state['alerts'] ?? array() ) ),
 			'insights'   => (array) ( $state['insights'] ?? array() ),
 			'last_cycle' => (int) ( $state['last_cycle'] ?? 0 ),
 			'last_think' => (int) ( $state['last_think'] ?? 0 ),
 			'live_check' => self::live_summary(),
 			'results'    => class_exists( 'DFSEO_Brain_Results' ) ? DFSEO_Brain_Results::summary() : array(),
 			'demand'     => class_exists( 'DFSEO_Brain_Demand' ) ? DFSEO_Brain_Demand::summary() : array(),
+			'review'     => class_exists( 'DFSEO_Brain_Review' ) ? DFSEO_Brain_Review::summary() : array(),
+			'health'     => DFSEO_Brain_Health::snapshot(),
 		);
 	}
 
@@ -4547,6 +6944,11 @@ class DFSEO_Brain {
 	 * Forget everything learned (settings, journal and your teaching stay).
 	 */
 	public function relearn(): void {
+		// Afresh: a run still going stops at once and saves nothing over the
+		// fresh start, and pages and parts a run left out are tried again
+		// too (2.18.0).
+		DFSEO_Brain_Health::takeover();
+		DFSEO_Brain_Health::release();
 		delete_option( self::OPT_BUILD );
 		delete_option( self::OPT_MODEL );
 		delete_option( self::OPT_GRAPH );
@@ -4591,6 +6993,12 @@ class DFSEO_Brain {
 			case 'undo_all':
 				$out = $this->undo_all();
 				break;
+			case 'restore':
+				$out = class_exists( 'DFSEO_Brain_Review' ) ? DFSEO_Brain_Review::restore( $id ) : array(
+					'ok'      => false,
+					'message' => '',
+				);
+				break;
 			case 'mode':
 				$out = self::update_settings( array( 'mode' => sanitize_key( $val ) ) );
 				break;
@@ -4616,6 +7024,32 @@ class DFSEO_Brain {
 			case 'relearn':
 				$this->relearn();
 				$out = $this->cycle( 'now', 4.0 );
+				break;
+			case 'real_page':
+				// A page the Brain took for sample or test text is a real one: it
+				// works on it again (2.18.0).
+				$pid  = absint( $id );
+				$post = $pid > 0 ? get_post( $pid ) : null;
+				if ( ! $post instanceof WP_Post || ! current_user_can( 'edit_post', $pid ) || ! class_exists( 'DFSEO_Brain_Review' ) ) {
+					$out = array(
+						'ok'      => false,
+						'message' => __( 'That page could not be found.', 'dadsfam-seo' ),
+					);
+					break;
+				}
+				DFSEO_Brain_Review::mark_real( $pid );
+				self::unlist_placeholder( $pid );
+				$this->mark_dirty( $pid, $post );
+				$out = array(
+					'ok'      => true,
+					/* translators: %s: page title. */
+					'message' => sprintf( __( 'Done: the Brain works on "%s" again within a few minutes.', 'dadsfam-seo' ), get_the_title( $pid ) ),
+				);
+				break;
+			case 'health_retry':
+				// What a run that stopped left out is tried again now (2.18.0).
+				DFSEO_Brain_Health::release();
+				$out = array( 'message' => __( 'Everything it left out is back in, from its next run.', 'dadsfam-seo' ) );
 				break;
 			case 'report':
 				$email          = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';

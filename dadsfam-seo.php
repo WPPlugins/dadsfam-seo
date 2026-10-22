@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam SEO
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Enterprise-grade SEO + GEO plugin for WordPress. On-page analysis, XML sitemaps, structured data, OpenGraph, breadcrumbs, robots.txt, llms.txt, AI-crawler controls and IndexNow instant indexing. Extend with the DadsFam SEO Pro add-on for AI tools, redirects, analytics and more.
- * Version:           2.17.3
+ * Version:           2.18.0
  * Author:            DadsFam
  * Author URI:        https://www.dadsfam.co.za
  * License:           GPL v2 or later
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // ─── Constants ──────────────────────────────────────────────────────────────
-define( 'DFSEO_VERSION',      '2.17.3' );
+define( 'DFSEO_VERSION',      '2.18.0' );
 define( 'DFSEO_FILE',         __FILE__ );
 define( 'DFSEO_PATH',         plugin_dir_path( __FILE__ ) );
 define( 'DFSEO_URL',          plugin_dir_url( __FILE__ ) );
@@ -92,3 +92,20 @@ register_deactivation_hook( DFSEO_FILE, [ 'DFSEO_Core', 'deactivate' ] );
 add_action( 'plugins_loaded', static function(): void {
 	DFSEO_Core::instance();
 }, 8 );
+
+// 2.18.0: a page a page cache kept from while DadsFam SEO Pro 1.13 was on
+// still sends its one-line visit count to the front door. Pro answers it
+// first when it is there to count it; when it is not (switched off, or an
+// older Pro), it is answered with nothing at once, not with the home page.
+add_action(
+	'plugins_loaded',
+	static function (): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only answers with nothing; nothing is read or stored.
+		if ( isset( $_GET['dfseo_v'] ) && ! isset( $_GET['rest_route'] ) && isset( $_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI'] ) && 'POST' === strtoupper( sanitize_key( wp_unslash( (string) $_SERVER['REQUEST_METHOD'] ) ) ) && ! is_admin()
+			&& trailingslashit( (string) wp_parse_url( esc_url_raw( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH ) ) === trailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) ) ) {
+			status_header( 204 );
+			exit;
+		}
+	},
+	20
+);

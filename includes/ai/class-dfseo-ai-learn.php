@@ -114,6 +114,10 @@ final class DFSEO_AI_Learn {
 			$out['traits'] = self::compare( $out['pages'] );
 			$out['corr']   = self::correlations( $pages, $out['pages'], $graph );
 		}
+		// Never over a fresh start a newer run made (2.18.0).
+		if ( class_exists( 'DFSEO_Brain_Health' ) && ! DFSEO_Brain_Health::owns() ) {
+			return $out;
+		}
 		update_option( self::OPT, $out, false );
 		return $out;
 	}
@@ -754,6 +758,13 @@ final class DFSEO_AI_Learn {
 		$px     = DFSEO_AI_Lang::px( $title );
 		$score += $px > DFSEO_AI_Lang::TITLE_PX ? -0.4 : ( $px < 250 ? -0.12 : 0.0 );
 		$score += in_array( 'keyword_first', $traits, true ) ? 0.06 : 0.0;
+		// How you write them, from the ones you rewrote (2.18.0).
+		if ( class_exists( 'DFSEO_Brain' ) ) {
+			$you = DFSEO_Brain::owner_style( 'title' );
+			foreach ( $you ? array_unique( $traits ) : array() as $t ) {
+				$score += (float) ( $you[ $t ] ?? 0 );
+			}
+		}
 		return round( $score, 4 );
 	}
 
@@ -784,6 +795,20 @@ final class DFSEO_AI_Learn {
 			$score -= 0.06;
 		}
 		$score += ( '' !== $keyword && false !== strpos( DFSEO_Analysis::normalise_text( $text ), $keyword ) ) ? 0.08 : 0.0;
+		// How you write them, from the ones you rewrote (2.18.0): the traits
+		// you add or take out, and the length you like.
+		if ( class_exists( 'DFSEO_Brain' ) ) {
+			$you = DFSEO_Brain::owner_style( 'description' );
+			if ( $you ) {
+				foreach ( array_unique( self::description_traits( $text, $keyword ) ) as $t ) {
+					$score += (float) ( $you[ $t ] ?? 0 );
+				}
+			}
+			$pref = (float) ( DFSEO_Brain::owner_style( 'description_len' )['chars'] ?? 0 );
+			if ( $pref > 0 && $len <= 160 ) {
+				$score += 0.08 * max( 0.0, 1.0 - abs( $len - $pref ) / 40.0 );
+			}
+		}
 		return round( $score, 4 );
 	}
 

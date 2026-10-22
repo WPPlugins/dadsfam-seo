@@ -315,6 +315,16 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 					<div>
 						<strong><?php echo esc_html( $dfseo_b_a['title'] ); ?></strong>
 						<p><?php echo esc_html( $dfseo_b_a['detail'] ); ?></p>
+						<?php if ( 'real_pages' === $dfseo_b_a['action'] && ! empty( $dfseo_b_a['pages'] ) ) : ?>
+							<ul class="dfb-alert-pages">
+								<?php foreach ( (array) $dfseo_b_a['pages'] as $dfseo_b_ap ) : ?>
+									<li>
+										<a href="<?php echo esc_url( (string) get_edit_post_link( (int) $dfseo_b_ap['id'] ) ); ?>"><?php echo esc_html( '' !== (string) $dfseo_b_ap['title'] ? (string) $dfseo_b_ap['title'] : __( '(no title)', 'dadsfam-seo' ) ); ?></a>
+										<button type="button" class="dfb-btn dfb-btn-ghost dfb-btn-sm" data-op="real_page" data-id="<?php echo esc_attr( (string) (int) $dfseo_b_ap['id'] ); ?>" data-confirm="<?php esc_attr_e( 'This page shows your own words, not sample or test text? The Brain will work on it again.', 'dadsfam-seo' ); ?>"><?php esc_html_e( 'It is a real page', 'dadsfam-seo' ); ?></button>
+									</li>
+								<?php endforeach; ?>
+							</ul>
+						<?php endif; ?>
 					</div>
 					<?php if ( 'unblock_search' === $dfseo_b_a['action'] ) : ?>
 						<button type="button" class="dfb-btn dfb-btn-glow dfb-btn-sm" data-op="unblock_search" data-confirm="<?php esc_attr_e( 'Let Google and other search engines list this site?', 'dadsfam-seo' ); ?>"><?php esc_html_e( 'Let search engines in', 'dadsfam-seo' ); ?></button>
@@ -370,6 +380,8 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 								<span class="dfb-item-type"><?php echo esc_html( $dfseo_b_t[0] ); ?></span>
 								<?php if ( 'results' === (string) ( $dfseo_b_p['source'] ?? '' ) ) : ?>
 									<span class="dfb-badge dfb-badge-back"><?php dfseo_icon( 'refresh' ); ?><?php esc_html_e( 'Change back', 'dadsfam-seo' ); ?></span>
+								<?php elseif ( 'review' === (string) ( $dfseo_b_p['source'] ?? '' ) ) : ?>
+									<span class="dfb-badge dfb-badge-back"><?php dfseo_icon( 'shield' ); ?><?php esc_html_e( 'Take back my earlier change', 'dadsfam-seo' ); ?></span>
 								<?php elseif ( 'search' === (string) ( $dfseo_b_p['from'] ?? '' ) ) : ?>
 									<span class="dfb-badge dfb-badge-search"><?php dfseo_icon( 'search' ); ?><?php esc_html_e( 'Real Google searches', 'dadsfam-seo' ); ?></span>
 								<?php endif; ?>
@@ -508,6 +520,107 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 	</section>
 
 	<?php
+	// ── The Brain checks its own work (2.18.0) ────────────────────────────
+	$dfseo_b_rev   = (array) ( $dfseo_b_snap['review'] ?? array() );
+	$dfseo_b_hlth  = (array) ( $dfseo_b_snap['health'] ?? array() );
+	$dfseo_b_fb    = DFSEO_Brain::feedback();
+	$dfseo_b_edits = count( (array) ( $dfseo_b_fb['edits'] ?? array() ) );
+	$dfseo_b_kept  = 0;
+	foreach ( array( 'keyword', 'description', 'title', 'alt', 'interlink' ) as $dfseo_b_kt ) {
+		$dfseo_b_kept += class_exists( 'DFSEO_Brain_Review' ) ? DFSEO_Brain_Review::kept( $dfseo_b_kt ) : 0;
+	}
+	$dfseo_b_dlen = DFSEO_Brain::preferred_description_length();
+	?>
+	<section class="dfb-card dfb-self" aria-labelledby="dfb-self-h">
+		<div class="dfb-card-head">
+			<h2 id="dfb-self-h"><?php dfseo_icon( 'shield' ); ?><?php esc_html_e( 'I check my own work', 'dadsfam-seo' ); ?></h2>
+			<?php if ( ! empty( $dfseo_b_hlth['last_ok'] ) ) : ?>
+				<span class="dfb-res-source">
+					<?php
+					/* translators: %s: time since, e.g. "5 mins". */
+					echo esc_html( sprintf( __( 'Last full run %s ago', 'dadsfam-seo' ), human_time_diff( (int) $dfseo_b_hlth['last_ok'] ) ) );
+					?>
+				</span>
+			<?php endif; ?>
+		</div>
+		<p class="dfb-muted"><?php esc_html_e( 'I read everything I wrote by myself again with my checks of today. What I am sure is wrong (sample text, split words, the wrong link) I take back on Autopilot; anything else I offer to take back, above, for you to decide. Your own words are never touched: when you rewrite something of mine, I learn how you like it from your version instead. Put back anything I took back by mistake, below, and I learn from that too.', 'dadsfam-seo' ); ?></p>
+		<div class="dfb-res-tiles">
+			<div class="dfb-res-tile"><b><?php echo esc_html( number_format_i18n( (int) ( $dfseo_b_rev['taken_back'] ?? 0 ) ) ); ?></b><span><?php esc_html_e( 'taken back', 'dadsfam-seo' ); ?></span></div>
+			<div class="dfb-res-tile is-wait"><b><?php echo esc_html( number_format_i18n( (int) ( $dfseo_b_rev['waiting'] ?? 0 ) ) ); ?></b><span><?php esc_html_e( 'waiting for you above', 'dadsfam-seo' ); ?></span></div>
+			<div class="dfb-res-tile is-good"><b><?php echo esc_html( number_format_i18n( $dfseo_b_kept ) ); ?></b><span><?php esc_html_e( 'kept by you for two weeks', 'dadsfam-seo' ); ?></span></div>
+			<div class="dfb-res-tile"><b><?php echo esc_html( number_format_i18n( $dfseo_b_edits ) ); ?></b><span><?php esc_html_e( 'of your rewrites learned from', 'dadsfam-seo' ); ?></span></div>
+		</div>
+		<?php if ( $dfseo_b_dlen > 0 ) : ?>
+			<p class="dfb-small dfb-muted">
+				<?php
+				/* translators: %d: number of characters. */
+				echo esc_html( sprintf( __( 'From your rewrites: you like descriptions of about %d characters, so I lean towards that length.', 'dadsfam-seo' ), $dfseo_b_dlen ) );
+				?>
+			</p>
+		<?php endif; ?>
+		<?php if ( ! empty( $dfseo_b_rev['recent'] ) ) : ?>
+			<ul class="dfb-list dfb-res-list">
+				<?php foreach ( array_slice( (array) $dfseo_b_rev['recent'], 0, 5 ) as $dfseo_b_r ) : ?>
+					<?php $dfseo_b_t = $dfseo_b_types[ (string) $dfseo_b_r['type'] ] ?? array( (string) $dfseo_b_r['type'], 'spark' ); ?>
+					<li class="dfb-item">
+						<span class="dfb-item-ico dfb-t-<?php echo esc_attr( (string) $dfseo_b_r['type'] ); ?>"><?php dfseo_icon( $dfseo_b_t[1] ); ?></span>
+						<div class="dfb-item-body">
+							<div class="dfb-item-top">
+								<span class="dfb-item-type"><?php echo esc_html( $dfseo_b_t[0] ); ?></span>
+								<?php if ( (int) $dfseo_b_r['page'] > 0 ) : ?>
+									<a class="dfb-item-page" href="<?php echo esc_url( (string) get_edit_post_link( (int) $dfseo_b_r['page'] ) ); ?>"><?php echo esc_html( (string) $dfseo_b_r['label'] ); ?></a>
+								<?php else : ?>
+									<span class="dfb-item-page"><?php echo esc_html( (string) $dfseo_b_r['label'] ); ?></span>
+								<?php endif; ?>
+								<span class="dfb-muted dfb-small">
+									<?php
+									/* translators: %s: time since, e.g. "5 mins". */
+									echo esc_html( sprintf( __( '%s ago', 'dadsfam-seo' ), human_time_diff( (int) $dfseo_b_r['time'] ) ) );
+									?>
+								</span>
+							</div>
+							<div class="dfb-item-change"><span class="dfb-before"><?php echo esc_html( (string) $dfseo_b_r['value'] ); ?></span></div>
+							<p class="dfb-item-why"><?php echo esc_html( (string) $dfseo_b_r['why'] ); ?></p>
+						</div>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+		<?php elseif ( ! empty( $dfseo_b_rev['last'] ) && empty( $dfseo_b_rev['waiting'] ) ) : ?>
+			<p class="dfb-small dfb-muted"><?php esc_html_e( 'Everything I wrote by myself still passes my checks.', 'dadsfam-seo' ); ?></p>
+		<?php endif; ?>
+		<?php if ( ! empty( $dfseo_b_hlth['left_out'] ) || ! empty( $dfseo_b_hlth['skipping'] ) || ! empty( $dfseo_b_hlth['fixes_held'] ) || ! empty( $dfseo_b_hlth['lean'] ) ) : ?>
+			<p class="dfb-small dfb-muted">
+				<?php
+				$dfseo_b_held = array();
+				foreach ( (array) $dfseo_b_hlth['skipping'] as $dfseo_b_step ) {
+					$dfseo_b_held[] = DFSEO_Brain_Health::step_name( (string) $dfseo_b_step );
+				}
+				$dfseo_b_lo = count( (array) $dfseo_b_hlth['left_out'] );
+				if ( $dfseo_b_lo ) {
+					/* translators: %d: number of pages. */
+					$dfseo_b_held[] = sprintf( _n( '%d page', '%d pages', $dfseo_b_lo, 'dadsfam-seo' ), $dfseo_b_lo );
+				}
+				$dfseo_b_fh = (int) ( $dfseo_b_hlth['fixes_held'] ?? 0 );
+				if ( $dfseo_b_fh ) {
+					/* translators: %d: number of fixes. */
+					$dfseo_b_held[] = sprintf( _n( '%d fix', '%d fixes', $dfseo_b_fh, 'dadsfam-seo' ), $dfseo_b_fh );
+				}
+				if ( $dfseo_b_held ) {
+					/* translators: %s: what is left out, separated by commas. */
+					echo esc_html( sprintf( __( 'Left out for now, after an error or a run that stopped part-way: %s. I try again by myself later.', 'dadsfam-seo' ), implode( ', ', $dfseo_b_held ) ) ) . ' ';
+				}
+				if ( ! empty( $dfseo_b_hlth['lean'] ) && (int) ( $dfseo_b_hlth['late'] ?? 0 ) >= 3 ) {
+					esc_html_e( 'Runs are smaller for now, so they finish within your host\'s time limit. Other scheduled tasks often run first and leave them little time, so reading your whole site takes longer than usual.', 'dadsfam-seo' );
+				} elseif ( ! empty( $dfseo_b_hlth['lean'] ) ) {
+					echo esc_html( 'time' === $dfseo_b_hlth['lean'] ? __( 'Runs are smaller for now, so they finish within your host\'s time limit: every page still gets its turn.', 'dadsfam-seo' ) : __( 'Runs are smaller for now, so they fit in your host\'s memory limit: every page still gets its turn.', 'dadsfam-seo' ) );
+				}
+				?>
+				<button type="button" class="dfb-btn dfb-btn-text dfb-btn-sm" data-op="health_retry"><?php esc_html_e( 'Try everything again now', 'dadsfam-seo' ); ?></button>
+			</p>
+		<?php endif; ?>
+	</section>
+
+	<?php
 	// ── What people search for (2.14.0) ──────────────────────────────────
 	$dfseo_b_dem = (array) ( $dfseo_b_snap['demand'] ?? array() );
 	?>
@@ -597,18 +710,41 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 		$dfseo_b_dsa  = (int) ( $dfseo_b_ds['after'] ?? 0 );
 		$dfseo_b_dsu  = 'visits' === ( $dfseo_b_ds['unit'] ?? 'clicks' ) ? __( 'visits from search', 'dadsfam-seo' ) : __( 'clicks from Google', 'dadsfam-seo' );
 		$dfseo_b_dsch = $dfseo_b_dsb > 0 ? (int) round( 100 * ( $dfseo_b_dsa - $dfseo_b_dsb ) / $dfseo_b_dsb ) : 0;
+		$dfseo_b_dsx  = ! empty( $dfseo_b_ds['blind'] );
 		?>
 		<section class="dfb-card dfb-decay" aria-labelledby="dfb-decay-h">
 			<div class="dfb-card-head">
 				<h2 id="dfb-decay-h"><?php dfseo_icon( 'trend-down' ); ?><?php esc_html_e( 'Pages losing search traffic', 'dadsfam-seo' ); ?></h2>
+				<?php if ( ! $dfseo_b_dsx ) : ?>
 				<span class="dfb-res-source">
 					<?php
 					/* translators: 1: total before, 2: total now, 3: what is counted, 4: change in percent. */
 					echo esc_html( sprintf( __( 'Whole site: %1$s → %2$s %3$s (%4$s%%), last four weeks against the four before', 'dadsfam-seo' ), number_format_i18n( $dfseo_b_dsb ), number_format_i18n( $dfseo_b_dsa ), $dfseo_b_dsu, ( $dfseo_b_dsch > 0 ? '+' : '' ) . number_format_i18n( $dfseo_b_dsch ) ) );
 					?>
 				</span>
+				<?php endif; ?>
 			</div>
-			<?php if ( empty( $dfseo_b_dem['decay'] ) ) : ?>
+			<?php if ( $dfseo_b_dsx ) : ?>
+				<?php
+				$dfseo_b_rsrc  = DFSEO_Brain_Results::source();
+				$dfseo_b_since = (int) ( $dfseo_b_rsrc['since'] ?? 0 );
+				$dfseo_b_bcn   = (string) ( $dfseo_b_rsrc['beacon'] ?? '' );
+				?>
+				<?php if ( $dfseo_b_since > 0 ) : ?>
+					<p class="dfb-muted">
+						<?php
+						/* translators: 1: date counting started, 2: date the comparison starts. */
+						echo esc_html( sprintf( __( 'Cached visits are counted since %1$s. Pages are compared eight weeks against eight weeks, so this starts around %2$s; until then the Brain judges nothing by visits.', 'dadsfam-seo' ), date_i18n( get_option( 'date_format' ), $dfseo_b_since ), date_i18n( get_option( 'date_format' ), $dfseo_b_since + 60 * DAY_IN_SECONDS ) ) );
+						?>
+					</p>
+				<?php elseif ( 'on' === $dfseo_b_bcn ) : ?>
+					<p class="dfb-muted"><?php esc_html_e( 'Cached visits are counted from the next visit on. Pages are compared eight weeks against eight weeks, so until then the Brain judges nothing by visits.', 'dadsfam-seo' ); ?></p>
+				<?php elseif ( 'off' === $dfseo_b_bcn ) : ?>
+					<p class="dfb-muted"><?php esc_html_e( 'Not measured for now: a page cache answers most visitors before WordPress can count them, and the small script that counts cached visits never arrived on this site (a strict security setting or a script blocker can stop it). DadsFam SEO Pro tries again by itself every three weeks; until then the Brain judges nothing by visits.', 'dadsfam-seo' ); ?></p>
+				<?php else : ?>
+					<p class="dfb-muted"><?php esc_html_e( 'Not measured for now: a page cache answers most visitors before WordPress can count them, so the visit counts would show every page falling at once. DadsFam SEO Pro 1.13.0 and later count cached visits too; until then the Brain judges nothing by them.', 'dadsfam-seo' ); ?></p>
+				<?php endif; ?>
+			<?php elseif ( empty( $dfseo_b_dem['decay'] ) ) : ?>
 				<p class="dfb-muted"><?php esc_html_e( 'No page is losing search traffic faster than the rest of your site. I compare the last four weeks with the four before, twice a day.', 'dadsfam-seo' ); ?></p>
 			<?php else : ?>
 				<p class="dfb-muted"><?php esc_html_e( 'These pages lost more than the rest of your site and more than chance explains. Pages fade when others publish fresher answers: a refresh usually brings them back. Here is why each one fell and what to do.', 'dadsfam-seo' ); ?></p>
@@ -897,7 +1033,7 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 
 	<section class="dfb-card dfb-teach" aria-labelledby="dfb-teach-h">
 		<h2 id="dfb-teach-h"><?php dfseo_icon( 'heart' ); ?><?php esc_html_e( 'What you have taught me', 'dadsfam-seo' ); ?></h2>
-		<p class="dfb-muted"><?php esc_html_e( 'Every Apply, "Not this one" and Undo teaches me. If you keep undoing one kind of fix, Autopilot stops doing it and asks you instead. Switch any kind off completely here.', 'dadsfam-seo' ); ?></p>
+		<p class="dfb-muted"><?php esc_html_e( 'Every Apply, "Not this one" and Undo teaches me, and so does every value of mine you rewrite. If you keep undoing or rewriting one kind of fix, Autopilot stops doing it and asks you instead. Switch any kind off completely here.', 'dadsfam-seo' ); ?></p>
 		<div class="dfb-teach-grid">
 			<?php foreach ( $dfseo_b_types as $dfseo_b_k => $dfseo_b_t ) : ?>
 				<?php
@@ -990,10 +1126,20 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 								?>
 								<span class="dfb-before<?php echo 'interlink' === $dfseo_b_e['type'] ? ' dfb-context' : ''; ?>"><?php echo '' === $dfseo_b_show_b ? esc_html__( '(empty)', 'dadsfam-seo' ) : esc_html( $dfseo_b_show_b ); ?></span><span class="dfb-arrow" aria-hidden="true">→</span><span class="dfb-after"><?php echo esc_html( $dfseo_b_show_a ); ?></span>
 							</div>
+							<?php if ( ! empty( $dfseo_b_e['undone'] ) && ! empty( $dfseo_b_e['review_why'] ) ) : ?>
+								<p class="dfb-item-why">
+									<?php
+									/* translators: %s: why the Brain took its own change back. */
+									echo esc_html( sprintf( __( 'Taken back when I checked my own work: %s', 'dadsfam-seo' ), (string) $dfseo_b_e['review_why'] ) );
+									?>
+								</p>
+							<?php endif; ?>
 						</div>
 						<div class="dfb-item-side">
 							<?php if ( empty( $dfseo_b_e['undone'] ) ) : ?>
 								<button type="button" class="dfb-btn dfb-btn-ghost dfb-btn-sm" data-op="undo"><?php esc_html_e( 'Undo', 'dadsfam-seo' ); ?></button>
+							<?php elseif ( ! empty( $dfseo_b_e['review'] ) ) : ?>
+								<button type="button" class="dfb-btn dfb-btn-ghost dfb-btn-sm" data-op="restore" title="<?php esc_attr_e( 'The Brain took this back when it checked its own work. Put it back if it was right: it stays, and the Brain learns from it.', 'dadsfam-seo' ); ?>"><?php esc_html_e( 'Put it back', 'dadsfam-seo' ); ?></button>
 							<?php else : ?>
 								<span class="dfb-muted dfb-small"><?php esc_html_e( 'Undone', 'dadsfam-seo' ); ?></span>
 							<?php endif; ?>

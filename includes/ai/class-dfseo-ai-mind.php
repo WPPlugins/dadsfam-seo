@@ -329,6 +329,12 @@ final class DFSEO_AI_Mind {
 				's' => $similar[ $pid ] ?? array(),
 			);
 		}
+		// A Brain run that lost its place (you asked it to start afresh while
+		// it built this map) leaves the map to the run that took over
+		// (2.18.0).
+		if ( class_exists( 'DFSEO_Brain_Health' ) && ! DFSEO_Brain_Health::owns() ) {
+			return self::stats();
+		}
 		$chunks = array_chunk( $page_store, self::CHUNK, true );
 		$old    = (int) ( self::part( 'meta' )['chunks'] ?? 0 );
 		foreach ( $chunks as $n => $chunk ) {
@@ -592,7 +598,7 @@ final class DFSEO_AI_Mind {
 				$central /= max( 1, count( $members ) - 1 );
 				$words    = count( DFSEO_AI_Lang::words( (string) ( $pages[ $m ]['title'] ?? '' ) ) );
 				$seen     = class_exists( 'DFSEO_Brain_Demand' ) ? DFSEO_Brain_Demand::impressions_for( (int) $m ) : 0;
-				$says = 0.0;
+				$says     = 0.0;
 				if ( $want ) {
 					$own  = array_flip( array_merge( DFSEO_AI_Lang::stems_of( (string) ( $pages[ $m ]['title'] ?? '' ) ), DFSEO_AI_Lang::stems_of( (string) ( $pages[ $m ]['kw'] ?? '' ) ) ) );
 					$hits = 0;

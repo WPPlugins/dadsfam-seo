@@ -111,6 +111,15 @@ final class DFSEO_Brain_Demand {
 			return false;
 		}
 		$d['decay_r'] = $now;
+		// Visit counts a page cache hides fall for every page at once: no page
+		// is losing visitors, the counter is (2.18.0).
+		if ( ! empty( DFSEO_Brain_Results::source()['blind'] ) ) {
+			$d['decay']   = array();
+			$d['decay_s'] = array( 'blind' => true );
+			$d['decay_t'] = $now;
+			update_option( self::OPT, $d, false );
+			return false;
+		}
 		// Search Console's numbers settle after about three days.
 		$after  = self::page_totals( gmdate( 'Y-m-d', $now - 30 * DAY_IN_SECONDS ), gmdate( 'Y-m-d', $now - 3 * DAY_IN_SECONDS ) );
 		$before = null === $after ? null : self::page_totals( gmdate( 'Y-m-d', $now - 58 * DAY_IN_SECONDS ), gmdate( 'Y-m-d', $now - 31 * DAY_IN_SECONDS ) );

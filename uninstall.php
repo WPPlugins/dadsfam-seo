@@ -161,6 +161,9 @@ $dfseo_options = [
 	'dfseo_brain_results', // 2.14.0: results of the Brain's changes.
 	'dfseo_brain_demand',  // 2.14.0: what people search for, per page.
 	'dfseo_brain_report',  // 2.15.0: the weekly email.
+	'dfseo_brain_review',  // 2.18.0: the Brain's review of its own changes.
+	'dfseo_brain_health',  // 2.18.0: runs that died, steps left out.
+	'dfseo_brain_run',     // 2.18.0: the note a run in progress leaves.
 	// Local SEO (safety-net sweep — normally removed by Pro's uninstaller)
 	'dfseo_local_opening_hours',
 	// 2.13.0: Google HTML-file verification and regional editions (hreflang)
@@ -197,6 +200,7 @@ delete_transient( 'dfseo_license_status' );
 delete_transient( 'dfseo_llms_txt_cache' );
 delete_transient( 'dfseo_llms_full_txt_cache' );
 delete_transient( 'dfseo_brain_lock' );
+delete_transient( 'dfseo_brain_fallback' );
 delete_transient( 'dfseo_front_render' );
 delete_transient( 'dfseo_hreflang_twins' );
 delete_transient( 'dfseo_app_pages' );
@@ -254,6 +258,7 @@ foreach ( $dfseo_meta_keys as $dfseo_key ) {
 // The SEO Brain's runs and its weekly email (2.15.0), every copy.
 wp_clear_scheduled_hook( 'dfseo_brain_cycle' );
 wp_clear_scheduled_hook( 'dfseo_brain_cycle', array( 'soon' ) );
+wp_clear_scheduled_hook( 'dfseo_brain_cycle', array( 'continue' ) );
 wp_clear_scheduled_hook( 'dfseo_brain_report' );
 foreach ( [ 'dfseo_license_cron', 'dfseo_daily_cron', 'dfseo_cleanup_404_log', 'dfseo_analytics_prune' ] as $dfseo_event ) {
 	$dfseo_timestamp = wp_next_scheduled( $dfseo_event );

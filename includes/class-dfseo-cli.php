@@ -398,11 +398,53 @@ class DFSEO_CLI {
 				return;
 			case 'learn':
 				$rounds = 0;
+				$waits  = 0;
+				$still  = 0;
+				$was    = -1;
+				$began  = time();
 				do {
 					$p = $brain->cycle( 'cli', 10.0 );
+					if ( ! empty( $p['busy'] ) ) {
+						// Another run is going (from cron, or wp-admin): wait for
+						// it, as long as a run that died can keep its place.
+						if ( ++$waits > 60 ) {
+							WP_CLI::error( 'The SEO Brain is still busy with a run that started elsewhere. Try again in a few minutes.' );
+						}
+						if ( 1 === $waits ) {
+							WP_CLI::line( 'Another SEO Brain run is going: waiting for it to finish…' );
+						}
+						sleep( 5 );
+						continue;
+					}
 					WP_CLI::line( sprintf( 'Read %d of %d pages…', $p['learned'], $p['total'] ) );
 					++$rounds;
-				} while ( ! $p['complete'] && $rounds < 200 );
+					if ( ! empty( $p['paused'] ) && ! $p['complete'] ) {
+						WP_CLI::warning( 'Reading your pages sits out for now, after errors on them: the SEO Brain screen says what happened. It reads the rest by itself when it tries again.' );
+						return;
+					}
+					// Ten rounds in a row without one more page read: the rest are
+					// left to the background runs (2.18.0).
+					$still = (int) $p['learned'] === $was ? $still + 1 : 0;
+					$was   = (int) $p['learned'];
+					if ( $still >= 10 && ! $p['complete'] ) {
+						break;
+					}
+				} while ( ( ! empty( $p['busy'] ) || ! $p['complete'] ) && $rounds < 200 );
+				if ( ! $p['complete'] ) {
+					if ( (int) $p['learned'] >= (int) $p['total'] ) {
+						WP_CLI::warning( sprintf( 'All %d pages are read: the SEO Brain saves what it learned at a background run with time enough for it.', $p['total'] ) );
+						return;
+					}
+					WP_CLI::warning( sprintf( 'Stopped after %d rounds with %d of %d pages read: the rest are read in the background.', $rounds, $p['learned'], $p['total'] ) );
+					return;
+				}
+				// A pass that read too little to replace what was learned before
+				// (2.18.0).
+				$dropped = (array) ( DFSEO_Brain::state()['dropped'] ?? array() );
+				if ( (int) ( $dropped['t'] ?? 0 ) >= $began ) {
+					WP_CLI::warning( sprintf( 'Read %1$d pages; %2$d failed or were left out, so the SEO Brain keeps what it learned before. The SEO Brain screen says what happened.', (int) ( $dropped['read'] ?? 0 ), (int) ( $dropped['lost'] ?? 0 ) ) );
+					return;
+				}
 				WP_CLI::success( sprintf( 'Learned. %d fixes waiting.', count( DFSEO_Brain::queue() ) ) );
 				return;
 			case 'fixes':
