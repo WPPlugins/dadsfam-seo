@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.18.0
+Stable tag: 2.18.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,14 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 
 == Changelog ==
 
+= 2.18.1 =
+
+* **Fixed: Search Console connected with DadsFam SEO Pro now counts.** The dashboard's "Connect Google Search Console" step only looked for a verification code, so it kept asking sites that had connected Search Console with DadsFam SEO Pro's key file to connect it. It now shows it as done. The SEO Brain screen stopped asking too: until Google has shown your pages 1,000 times in four weeks, it shows how many times so far.
+* **Fixed: your IndexNow key stays the same.** Pressing Save Settings on the Instant Indexing tab deleted the key, and a new one was made on the next page load, so the key changed every time you saved. It now changes only when you press Generate key. Save Settings also no longer deletes the Google key saved with DadsFam SEO Pro 1.13.0 or older.
+* **Fixed: IndexNow works on a site in a folder.** On a site installed in a folder (example.com/blog), the key file IndexNow checks was not found, so IndexNow turned every submission away. It is now found at the address each submission names, and search engines are asked not to list it.
+* Fixed: the Instant indexing status for AI assistants said automatic submission was off on a site that never saved the Instant Indexing tab, where it is on.
+* Developers: the dfseo_search_console_connected filter tells the dashboard and the SEO Brain that Search Console is connected another way.
+
 = 2.18.0 =
 
 * **New: the SEO Brain checks its own work.** Everything Autopilot wrote is read again with the Brain's checks of today. Autopilot takes back by itself only what cannot be read two ways: sample text WordPress, a theme or a page builder put there (WordPress's own "Sample Page" was the description on five sites), words a page builder split ("for a ll a ges"), a keyword that stops half-way ("acorn kids surf's"), a link on the start of a longer name ("Hand cuff" in "Hand cuff pouch"), a redirect to a page that is gone. Every judgment call it offers back with the reason, for you to decide: a line that says it is a test or will be replaced, a keyword that starts or ends on a small word ("a level tutors" may be just what people search), the writer talking ("Quick one for anyone…"), a client's praise, a sentence that leans on the one before it, your name on a link to one of your pages. Keep what it wrote on a page that reads like a test, put back what it took back from it, or say so on the SEO Brain screen, and the page counts as a real one. The page is thought about again at once, and a value taken back is never offered again. One click puts a value back, even after Autopilot has filled the field again; once you have put back two for one reason, the Brain asks before taking back anything for it again. Keywords from real searches are never taken back for their words, and your own work is never touched, not even what you save while a run is going. A redirect is judged by the page it was made for and where it sends people now, looked at again later in case that page is unpublished, kept when a new page takes the same address, made again when the page is published again, and never made and taken back in a loop. The weekly email lists what was taken back.
@@ -268,6 +276,9 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 The full history, 2.13.0 back to 1.0.0, is in the plugin under DadsFam SEO → What's new.
 
 == Upgrade Notice ==
+
+= 2.18.1 =
+The dashboard counts Search Console connected with DadsFam SEO Pro, your IndexNow key no longer changes when you save the Instant Indexing tab, and IndexNow works on sites installed in a folder.
 
 = 2.18.0 =
 The SEO Brain checks its own work, learns from your edits and heals itself when a run dies. Better descriptions, keywords and links, and no false warnings for log-in pages.

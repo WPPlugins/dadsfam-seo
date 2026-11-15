@@ -182,6 +182,10 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 	$dfseo_b_mtop  = (array) ( $dfseo_b_mind['topics'] ?? array() );
 	$dfseo_b_mgap  = (array) ( $dfseo_b_mind['gaps']['missing'] ?? array() );
 	$dfseo_b_mwork = (array) ( $dfseo_b_mind['works'] ?? array() );
+	// Connected, but Google has not shown the pages often enough yet to learn
+	// from (2.18.1): say that, instead of asking to connect it.
+	$dfseo_b_gsc  = DFSEO_Brain_Results::search_console_connected();
+	$dfseo_b_lmin = number_format_i18n( DFSEO_AI_Learn::CURVE_MIN );
 	?>
 	<section class="dfb-card dfb-mind" aria-labelledby="dfb-mind-h">
 		<div class="dfb-card-head">
@@ -198,7 +202,16 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 					array( 'book', (int) $dfseo_b_mstat['pages'], __( 'pages understood', 'dadsfam-seo' ) ),
 					array( 'bulb', (int) $dfseo_b_mstat['concepts'], __( 'ideas learned', 'dadsfam-seo' ) ),
 					array( 'sitemap', (int) $dfseo_b_mstat['topics'], __( 'topics found', 'dadsfam-seo' ) ),
-					array( 'search', ! empty( $dfseo_b_mlrn['ready'] ) ? (int) $dfseo_b_mlrn['impressions'] : 0, ! empty( $dfseo_b_mlrn['ready'] ) ? __( 'search views learned from', 'dadsfam-seo' ) : __( 'connect Search Console to learn from searches', 'dadsfam-seo' ) ),
+					array(
+						'search',
+						! empty( $dfseo_b_mlrn['ready'] ) || $dfseo_b_gsc ? (int) ( $dfseo_b_mlrn['impressions'] ?? 0 ) : 0,
+						! empty( $dfseo_b_mlrn['ready'] ) ? __( 'search views learned from', 'dadsfam-seo' ) : (
+							$dfseo_b_gsc
+								/* translators: %s: number of times Google must show the pages, e.g. "1,000". */
+								? sprintf( __( 'search views in four weeks (I learn from %s)', 'dadsfam-seo' ), $dfseo_b_lmin )
+								: __( 'connect Search Console to learn from searches', 'dadsfam-seo' )
+						),
+					),
 				);
 				foreach ( $dfseo_b_mtiles as $dfseo_b_mt ) :
 					?>
@@ -258,6 +271,13 @@ require DFSEO_PATH . 'admin/views/partials/header.php';
 						</ul>
 					<?php elseif ( ! empty( $dfseo_b_mlrn['ready'] ) ) : ?>
 						<p class="dfb-muted dfb-small"><?php esc_html_e( 'Nothing clear yet: no kind of title or description stands out from the rest on your site. I look again twice a day as more searches come in.', 'dadsfam-seo' ); ?></p>
+					<?php elseif ( $dfseo_b_gsc ) : ?>
+						<p class="dfb-muted dfb-small">
+							<?php
+							/* translators: %s: number of times Google must show the pages, e.g. "1,000". */
+							echo esc_html( sprintf( __( 'Search Console is connected. Once Google shows your pages %s times in four weeks, I learn your own click rate at every position in Google, which pages get more clicks than their position predicts, and which kinds of titles and descriptions earn clicks here — then I write that way. Until then I follow what works on most sites.', 'dadsfam-seo' ), $dfseo_b_lmin ) );
+							?>
+						</p>
 					<?php else : ?>
 						<p class="dfb-muted dfb-small"><?php esc_html_e( 'With Google Search Console connected (DadsFam SEO Pro) I learn your own click rate at every position in Google, which pages get more clicks than their position predicts, and which kinds of titles and descriptions earn clicks here — then I write that way. Until then I follow what works on most sites.', 'dadsfam-seo' ); ?></p>
 					<?php endif; ?>

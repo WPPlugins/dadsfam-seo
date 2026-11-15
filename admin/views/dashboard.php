@@ -101,7 +101,11 @@ $dfseo_home_title = trim( (string) get_option( 'dfseo_home_title', '' ) );
 // site's name (2.13.0): a new install fills the box with the name alone.
 $dfseo_home_state = DFSEO_Meta::home_title_state();
 $dfseo_home_desc  = trim( (string) get_option( 'dfseo_home_description', '' ) );
-$dfseo_verified   = '' !== (string) get_option( 'dfseo_google_verify', '' ) || '' !== (string) get_option( DFSEO_Meta::GOOGLE_FILE_OPTION, '' ) || '' !== (string) get_option( 'dfseo_bing_verify', '' );
+// Search Console is also connected when DadsFam SEO Pro reads it with a key
+// file (2.18.1). Until then this step asked those sites to connect a Search
+// Console they had already connected.
+$dfseo_gsc_other  = DFSEO_Brain_Results::search_console_connected();
+$dfseo_verified   = $dfseo_gsc_other || '' !== (string) get_option( 'dfseo_google_verify', '' ) || '' !== (string) get_option( DFSEO_Meta::GOOGLE_FILE_OPTION, '' ) || '' !== (string) get_option( 'dfseo_bing_verify', '' );
 $dfseo_llms_on    = '1' === (string) get_option( 'dfseo_geo_llms_enable', '1' );
 $dfseo_summary    = trim( (string) get_option( 'dfseo_geo_llms_summary', '' ) );
 $dfseo_ai_blocked = '1' === (string) get_option( 'dfseo_geo_ai_control', '1' ) && 'block' === (string) get_option( 'dfseo_geo_ai_mode', 'allow' );
@@ -168,7 +172,7 @@ $dfseo_steps = array(
 		'done'   => $dfseo_verified,
 		'weight' => 7,
 		'title'  => __( 'Connect Google Search Console', 'dadsfam-seo' ),
-		'detail' => $dfseo_verified ? __( 'You can see which searches bring people to you.', 'dadsfam-seo' ) : __( 'Free from Google: see which searches find you, and any problems.', 'dadsfam-seo' ),
+		'detail' => $dfseo_gsc_other ? __( 'Connected through DadsFam SEO Pro. Your searches and clicks come straight from Google.', 'dadsfam-seo' ) : ( $dfseo_verified ? __( 'You can see which searches bring people to you.', 'dadsfam-seo' ) : __( 'Free from Google: see which searches find you, and any problems.', 'dadsfam-seo' ) ),
 		'fix'    => add_query_arg( 'tab', 'general', $dfseo_set_url ),
 	),
 	array(

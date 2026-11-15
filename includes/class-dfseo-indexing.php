@@ -59,15 +59,31 @@ class DFSEO_Indexing {
 		return (string) get_option( self::OPT_INDEXNOW_KEY, '' );
 	}
 
+	/**
+	 * Serve the key file IndexNow checks before it accepts a submission, at
+	 * the address every submission names: home_url( '/<key>.txt' ).
+	 *
+	 * Until 2.18.1 the file was only found at the root of the domain, so on a
+	 * site installed in a folder (example.com/blog) the address the
+	 * submissions named answered "not found", and IndexNow refused them all.
+	 *
+	 * @return void
+	 */
 	public function serve_verification_file(): void {
-		$key         = $this->get_key();
 		$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		$path        = trim( (string) wp_parse_url( $request_uri, PHP_URL_PATH ), '/' );
-		if ( empty( $key ) || $path !== $key . '.txt' ) {
+		$path        = (string) wp_parse_url( $request_uri, PHP_URL_PATH );
+		// Cheap test first, so ordinary page views never read the key.
+		if ( '.txt' !== substr( $path, -4 ) ) {
+			return;
+		}
+		$key  = $this->get_key();
+		$home = untrailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+		if ( '' === $key || $home . '/' . $key . '.txt' !== $path ) {
 			return;
 		}
 		status_header( 200 );
 		header( 'Content-Type: text/plain; charset=UTF-8' );
+		header( 'X-Robots-Tag: noindex' );
 		echo esc_html( $key );
 		exit;
 	}

@@ -2,14 +2,14 @@
 # This file is distributed under the GPL v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DadsFam SEO 2.18.0\n"
+"Project-Id-Version: DadsFam SEO 2.18.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dadsfam-seo\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-22T13:12:00+00:00\n"
+"POT-Creation-Date: 2026-11-15T16:52:37+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dadsfam-seo\n"
@@ -120,7 +120,7 @@ msgid "Noted — I will not suggest that again."
 msgstr ""
 
 #: admin/class-dfseo-admin.php:256
-#: admin/views/brain.php:1144
+#: admin/views/brain.php:1164
 msgid "Undone"
 msgstr ""
 
@@ -355,7 +355,7 @@ msgid "Something went wrong running the check. Please try again."
 msgstr ""
 
 #: admin/class-dfseo-admin.php:336
-#: admin/views/brain.php:312
+#: admin/views/brain.php:332
 msgid "Needs you"
 msgstr ""
 
@@ -459,7 +459,7 @@ msgstr ""
 
 #: admin/class-dfseo-admin.php:418
 #: admin/class-dfseo-post-meta-box.php:413
-#: admin/views/dashboard.php:381
+#: admin/views/dashboard.php:385
 msgid "Great"
 msgstr ""
 
@@ -696,7 +696,7 @@ msgstr ""
 msgid "Schema Type"
 msgstr ""
 
-#: admin/class-dfseo-settings.php:172
+#: admin/class-dfseo-settings.php:187
 msgid "Regional editions were not saved:"
 msgstr ""
 
@@ -764,7 +764,7 @@ msgid "Hidden from search engines"
 msgstr ""
 
 #: admin/class-dfseo-term-meta.php:368
-#: admin/views/dashboard.php:485
+#: admin/views/dashboard.php:489
 msgid "Hidden"
 msgstr ""
 
@@ -812,7 +812,7 @@ msgid "Focus keyword"
 msgstr ""
 
 #: admin/views/brain.php:31
-#: admin/views/brain.php:433
+#: admin/views/brain.php:453
 #: includes/class-dfseo-brain.php:227
 #: includes/class-dfseo-brain.php:3045
 msgid "Meta description"
@@ -830,7 +830,7 @@ msgid "Image alt text"
 msgstr ""
 
 #: admin/views/brain.php:34
-#: admin/views/brain.php:434
+#: admin/views/brain.php:454
 #: includes/class-dfseo-brain.php:230
 msgid "Schema type"
 msgstr ""
@@ -953,7 +953,7 @@ msgid "Ask me first"
 msgstr ""
 
 #: admin/views/brain.php:134
-#: admin/views/brain.php:1111
+#: admin/views/brain.php:1131
 msgid "Autopilot"
 msgstr ""
 
@@ -1009,368 +1009,380 @@ msgstr ""
 msgid "on your SEO scores"
 msgstr ""
 
-#: admin/views/brain.php:188
+#: admin/views/brain.php:192
 msgid "DadsFam AI"
 msgstr ""
 
-#: admin/views/brain.php:189
+#: admin/views/brain.php:193
 msgid "Runs on your own server · no outside service · nothing sent anywhere"
 msgstr ""
 
-#: admin/views/brain.php:191
+#: admin/views/brain.php:195
 msgid "I read every page and build a map of what your site knows: the topics it covers, which pages belong together and which page should lead each topic. With Search Console connected I also learn what earns clicks on your site. Every title, description, answer and alt text I suggest is written from your own pages."
 msgstr ""
 
-#: admin/views/brain.php:193
+#: admin/views/brain.php:197
 msgid "I build the map after my first full read of your site. Tap \"Learn now\" to speed it up."
 msgstr ""
 
-#: admin/views/brain.php:198
+#: admin/views/brain.php:202
 msgid "pages understood"
 msgstr ""
 
-#: admin/views/brain.php:199
+#: admin/views/brain.php:203
 msgid "ideas learned"
 msgstr ""
 
-#: admin/views/brain.php:200
+#: admin/views/brain.php:204
 msgid "topics found"
 msgstr ""
 
-#: admin/views/brain.php:201
+#: admin/views/brain.php:208
 msgid "search views learned from"
 msgstr ""
 
-#: admin/views/brain.php:201
+#. translators: %s: number of times Google must show the pages, e.g. "1,000".
+#: admin/views/brain.php:211
+#, php-format
+msgid "search views in four weeks (I learn from %s)"
+msgstr ""
+
+#: admin/views/brain.php:212
 msgid "connect Search Console to learn from searches"
 msgstr ""
 
-#: admin/views/brain.php:213
+#: admin/views/brain.php:226
 msgid "Your topics, and whether their pages point to the main one"
 msgstr ""
 
 #. translators: 1: pages linking to the main page, 2: pages on the topic besides it.
-#: admin/views/brain.php:220
+#: admin/views/brain.php:233
 #, php-format
 msgid "%1$d of %2$d pages link to the main page"
 msgstr ""
 
 #. translators: %d: number of pages.
-#: admin/views/brain.php:231
-#: admin/views/brain.php:601
+#: admin/views/brain.php:244
+#: admin/views/brain.php:621
 #, php-format
 msgid "%d page"
 msgid_plural "%d pages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/views/brain.php:234
+#: admin/views/brain.php:247
 msgid "The main page of this topic"
 msgstr ""
 
-#: admin/views/brain.php:240
+#: admin/views/brain.php:253
 msgid "Every page on it links to the main page. Google can see which one leads."
 msgstr ""
 
-#: admin/views/brain.php:242
+#: admin/views/brain.php:255
 msgid "I suggest the missing links under Fixes ready, where the text already talks about it."
 msgstr ""
 
-#: admin/views/brain.php:252
+#: admin/views/brain.php:265
 #: includes/class-dfseo-brain-report.php:465
 msgid "What works on your site"
 msgstr ""
 
-#: admin/views/brain.php:260
+#: admin/views/brain.php:273
 msgid "Nothing clear yet: no kind of title or description stands out from the rest on your site. I look again twice a day as more searches come in."
 msgstr ""
 
-#: admin/views/brain.php:262
+#. translators: %s: number of times Google must show the pages, e.g. "1,000".
+#: admin/views/brain.php:278
+#, php-format
+msgid "Search Console is connected. Once Google shows your pages %s times in four weeks, I learn your own click rate at every position in Google, which pages get more clicks than their position predicts, and which kinds of titles and descriptions earn clicks here — then I write that way. Until then I follow what works on most sites."
+msgstr ""
+
+#: admin/views/brain.php:282
 msgid "With Google Search Console connected (DadsFam SEO Pro) I learn your own click rate at every position in Google, which pages get more clicks than their position predicts, and which kinds of titles and descriptions earn clicks here — then I write that way. Until then I follow what works on most sites."
 msgstr ""
 
-#: admin/views/brain.php:266
+#: admin/views/brain.php:286
 #: includes/class-dfseo-brain-report.php:471
 msgid "Worth a page of its own"
 msgstr ""
 
 #. translators: %d: number of headings.
-#: admin/views/brain.php:275
+#: admin/views/brain.php:295
 #, php-format
 msgid "a heading on %d page, but no page is about it"
 msgid_plural "headings on %d pages, but no page is about it"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/views/brain.php:282
+#: admin/views/brain.php:302
 msgid "Every subject your headings cover has a page of its own."
 msgstr ""
 
-#: admin/views/brain.php:293
+#: admin/views/brain.php:313
 msgid "Spelling I write in"
 msgstr ""
 
-#: admin/views/brain.php:299
+#: admin/views/brain.php:319
 msgid "As your pages spell: American now"
 msgstr ""
 
-#: admin/views/brain.php:300
+#: admin/views/brain.php:320
 msgid "As your pages spell: British now"
 msgstr ""
 
-#: admin/views/brain.php:304
+#: admin/views/brain.php:324
 msgid "British and South African (optimise, colour)"
 msgstr ""
 
-#: admin/views/brain.php:305
+#: admin/views/brain.php:325
 msgid "American (optimize, color)"
 msgstr ""
 
-#: admin/views/brain.php:322
-#: admin/views/brain.php:1027
-#: admin/views/dashboard.php:438
-#: admin/views/dashboard.php:456
+#: admin/views/brain.php:342
+#: admin/views/brain.php:1047
+#: admin/views/dashboard.php:442
+#: admin/views/dashboard.php:460
 #: includes/class-dfseo-brain.php:1483
 msgid "(no title)"
 msgstr ""
 
-#: admin/views/brain.php:323
+#: admin/views/brain.php:343
 msgid "This page shows your own words, not sample or test text? The Brain will work on it again."
 msgstr ""
 
-#: admin/views/brain.php:323
+#: admin/views/brain.php:343
 msgid "It is a real page"
 msgstr ""
 
-#: admin/views/brain.php:330
+#: admin/views/brain.php:350
 msgid "Let Google and other search engines list this site?"
 msgstr ""
 
-#: admin/views/brain.php:330
-#: admin/views/dashboard.php:135
+#: admin/views/brain.php:350
+#: admin/views/dashboard.php:139
 #: includes/class-dfseo-health.php:176
 msgid "Let search engines in"
 msgstr ""
 
-#: admin/views/brain.php:332
+#: admin/views/brain.php:352
 msgid "Open page"
 msgstr ""
 
-#: admin/views/brain.php:334
+#: admin/views/brain.php:354
 msgid "Open settings"
 msgstr ""
 
-#: admin/views/brain.php:343
+#: admin/views/brain.php:363
 msgid "Fixes ready"
 msgstr ""
 
-#: admin/views/brain.php:344
+#: admin/views/brain.php:364
 msgid "Show fixes of one kind"
 msgstr ""
 
-#: admin/views/brain.php:345
+#: admin/views/brain.php:365
 msgid "All"
 msgstr ""
 
-#: admin/views/brain.php:357
+#: admin/views/brain.php:377
 msgid "Nothing waiting."
 msgstr ""
 
-#: admin/views/brain.php:358
+#: admin/views/brain.php:378
 msgid "I will keep watching every page you publish or edit."
 msgstr ""
 
 #. translators: %d: total number of fixes waiting.
-#: admin/views/brain.php:365
+#: admin/views/brain.php:385
 #, php-format
 msgid "Showing the 150 that matter most of %d. \"Fix all for me\" applies every one."
 msgstr ""
 
-#: admin/views/brain.php:382
+#: admin/views/brain.php:402
 msgid "Change back"
 msgstr ""
 
-#: admin/views/brain.php:384
+#: admin/views/brain.php:404
 msgid "Take back my earlier change"
 msgstr ""
 
-#: admin/views/brain.php:386
+#: admin/views/brain.php:406
 msgid "Real Google searches"
 msgstr ""
 
-#: admin/views/brain.php:408
+#: admin/views/brain.php:428
 msgid "Or pick:"
 msgstr ""
 
-#: admin/views/brain.php:416
+#: admin/views/brain.php:436
 msgid "How sure the Brain is"
 msgstr ""
 
-#: admin/views/brain.php:417
+#: admin/views/brain.php:437
 msgid "Apply"
 msgstr ""
 
-#: admin/views/brain.php:418
+#: admin/views/brain.php:438
 msgid "Not this one"
 msgstr ""
 
-#: admin/views/brain.php:431
-#: admin/views/brain.php:711
+#: admin/views/brain.php:451
+#: admin/views/brain.php:731
 msgid "visits from search"
 msgstr ""
 
-#: admin/views/brain.php:431
-#: admin/views/brain.php:711
-#: includes/class-dfseo-brain-results.php:958
+#: admin/views/brain.php:451
+#: admin/views/brain.php:731
+#: includes/class-dfseo-brain-results.php:978
 msgid "clicks from Google"
 msgstr ""
 
-#: admin/views/brain.php:435
+#: admin/views/brain.php:455
 msgid "Homepage title or description"
 msgstr ""
 
-#: admin/views/brain.php:436
+#: admin/views/brain.php:456
 msgid "SEO title (AI)"
 msgstr ""
 
-#: admin/views/brain.php:437
+#: admin/views/brain.php:457
 msgid "Meta description (AI)"
 msgstr ""
 
-#: admin/views/brain.php:440
+#: admin/views/brain.php:460
 #: includes/class-dfseo-brain-report.php:423
 msgid "Worked"
 msgstr ""
 
-#: admin/views/brain.php:441
+#: admin/views/brain.php:461
 #: includes/class-dfseo-brain-report.php:425
 msgid "No clear change"
 msgstr ""
 
-#: admin/views/brain.php:442
+#: admin/views/brain.php:462
 #: includes/class-dfseo-brain-report.php:424
 msgid "Cost clicks"
 msgstr ""
 
-#: admin/views/brain.php:443
+#: admin/views/brain.php:463
 msgid "Too little traffic"
 msgstr ""
 
-#: admin/views/brain.php:444
+#: admin/views/brain.php:464
 msgid "Page also edited"
 msgstr ""
 
-#: admin/views/brain.php:447
+#: admin/views/brain.php:467
 msgid "Changed back"
 msgstr ""
 
-#: admin/views/brain.php:448
+#: admin/views/brain.php:468
 msgid "Waiting for you above"
 msgstr ""
 
-#: admin/views/brain.php:449
+#: admin/views/brain.php:469
 msgid "You kept it"
 msgstr ""
 
-#: admin/views/brain.php:454
+#: admin/views/brain.php:474
 msgid "Did it work? Real search results"
 msgstr ""
 
 #. translators: %s: where the numbers come from, such as "Google Search Console".
-#: admin/views/brain.php:459
+#: admin/views/brain.php:479
 #, php-format
 msgid "Measured with %s"
 msgstr ""
 
-#: admin/views/brain.php:465
+#: admin/views/brain.php:485
 msgid "About five weeks after each change to a description, schema type or homepage title, I can check whether it earned more clicks or fewer — allowing for how your whole site moved — keep doing what works on your site, and change back what did not. That needs real search numbers: DadsFam SEO Pro supplies them from Google Search Console or its own visitor counts. Until then I judge my work by the SEO score, as before."
 msgstr ""
 
-#: admin/views/brain.php:467
+#: admin/views/brain.php:487
 msgid "About five weeks after each change, I compare the four weeks before it with four weeks after, allowing for how your whole site moved. What worked teaches me to do more of it; what cost clicks is changed back."
 msgstr ""
 
-#: admin/views/brain.php:469
+#: admin/views/brain.php:489
 msgid "worked"
 msgstr ""
 
-#: admin/views/brain.php:470
+#: admin/views/brain.php:490
 msgid "no clear change"
 msgstr ""
 
-#: admin/views/brain.php:471
+#: admin/views/brain.php:491
 msgid "cost clicks"
 msgstr ""
 
-#: admin/views/brain.php:472
+#: admin/views/brain.php:492
 msgid "still being measured"
 msgstr ""
 
 #. translators: 1: number gained, 2: what was counted, such as "clicks from Google".
-#: admin/views/brain.php:479
+#: admin/views/brain.php:499
 #, php-format
 msgid "+%1$s extra %2$s every four weeks from the changes that worked."
 msgstr ""
 
 #. translators: %s: date.
-#: admin/views/brain.php:488
+#: admin/views/brain.php:508
 #, php-format
 msgid "Nothing judged yet. The first result is due around %s."
 msgstr ""
 
-#: admin/views/brain.php:490
+#: admin/views/brain.php:510
 msgid "Nothing judged yet: the first result comes about five weeks after my first change."
 msgstr ""
 
-#: admin/views/brain.php:536
+#: admin/views/brain.php:556
 msgid "I check my own work"
 msgstr ""
 
 #. translators: %s: time since, e.g. "5 mins".
-#: admin/views/brain.php:541
+#: admin/views/brain.php:561
 #, php-format
 msgid "Last full run %s ago"
 msgstr ""
 
-#: admin/views/brain.php:546
+#: admin/views/brain.php:566
 msgid "I read everything I wrote by myself again with my checks of today. What I am sure is wrong (sample text, split words, the wrong link) I take back on Autopilot; anything else I offer to take back, above, for you to decide. Your own words are never touched: when you rewrite something of mine, I learn how you like it from your version instead. Put back anything I took back by mistake, below, and I learn from that too."
 msgstr ""
 
-#: admin/views/brain.php:548
+#: admin/views/brain.php:568
 msgid "taken back"
 msgstr ""
 
-#: admin/views/brain.php:549
+#: admin/views/brain.php:569
 msgid "waiting for you above"
 msgstr ""
 
-#: admin/views/brain.php:550
+#: admin/views/brain.php:570
 msgid "kept by you for two weeks"
 msgstr ""
 
-#: admin/views/brain.php:551
+#: admin/views/brain.php:571
 msgid "of your rewrites learned from"
 msgstr ""
 
 #. translators: %d: number of characters.
-#: admin/views/brain.php:557
+#: admin/views/brain.php:577
 #, php-format
 msgid "From your rewrites: you like descriptions of about %d characters, so I lean towards that length."
 msgstr ""
 
 #. translators: %s: time since, e.g. "5 mins".
-#: admin/views/brain.php:578
-#: admin/views/brain.php:1115
+#: admin/views/brain.php:598
+#: admin/views/brain.php:1135
 #, php-format
 msgid "%s ago"
 msgstr ""
 
-#: admin/views/brain.php:589
+#: admin/views/brain.php:609
 msgid "Everything I wrote by myself still passes my checks."
 msgstr ""
 
 #. translators: %d: number of fixes.
-#: admin/views/brain.php:606
+#: admin/views/brain.php:626
 #, php-format
 msgid "%d fix"
 msgid_plural "%d fixes"
@@ -1378,139 +1390,139 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: what is left out, separated by commas.
-#: admin/views/brain.php:610
+#: admin/views/brain.php:630
 #, php-format
 msgid "Left out for now, after an error or a run that stopped part-way: %s. I try again by myself later."
 msgstr ""
 
-#: admin/views/brain.php:613
+#: admin/views/brain.php:633
 msgid "Runs are smaller for now, so they finish within your host's time limit. Other scheduled tasks often run first and leave them little time, so reading your whole site takes longer than usual."
 msgstr ""
 
-#: admin/views/brain.php:615
+#: admin/views/brain.php:635
 msgid "Runs are smaller for now, so they finish within your host's time limit: every page still gets its turn."
 msgstr ""
 
-#: admin/views/brain.php:615
+#: admin/views/brain.php:635
 msgid "Runs are smaller for now, so they fit in your host's memory limit: every page still gets its turn."
 msgstr ""
 
-#: admin/views/brain.php:618
+#: admin/views/brain.php:638
 msgid "Try everything again now"
 msgstr ""
 
-#: admin/views/brain.php:630
+#: admin/views/brain.php:650
 #: includes/class-dfseo-brain-report.php:450
 msgid "Close to page one in Google"
 msgstr ""
 
 #. translators: 1: number of searches, 2: number of pages.
-#: admin/views/brain.php:634
+#: admin/views/brain.php:654
 #, php-format
 msgid "%1$s real searches across %2$s pages, last four weeks"
 msgstr ""
 
-#: admin/views/brain.php:639
+#: admin/views/brain.php:659
 msgid "No page is sitting just below the top three for a search worth chasing right now. I check again twice a day."
 msgstr ""
 
-#: admin/views/brain.php:641
+#: admin/views/brain.php:661
 msgid "Google already shows these pages for these searches, just not high enough to get many clicks. One or two changes on the page are usually what moves them up. The number is the extra clicks a month at position 3."
 msgstr ""
 
-#: admin/views/brain.php:645
+#: admin/views/brain.php:665
 msgid "Extra clicks a month at position 3"
 msgstr ""
 
 #. translators: 1: average position, 2: times shown, 3: clicks.
-#: admin/views/brain.php:654
+#: admin/views/brain.php:674
 #, php-format
 msgid "Position %1$s · shown %2$s times · %3$s clicks"
 msgstr ""
 
-#: admin/views/brain.php:668
+#: admin/views/brain.php:688
 msgid "Your pages competing for the same search"
 msgstr ""
 
-#: admin/views/brain.php:669
+#: admin/views/brain.php:689
 msgid "Google splits its attention between these pages, so neither ranks as well as one would. Make one the clear answer (and link to it from the other), or merge them."
 msgstr ""
 
-#: admin/views/brain.php:686
+#: admin/views/brain.php:706
 msgid "Questions people ask Google that your pages could answer"
 msgstr ""
 
-#: admin/views/brain.php:687
+#: admin/views/brain.php:707
 msgid "Google already shows these pages for these questions. Put the question on the page as a heading, with a short, direct answer of two or three sentences below it: that is what answer boxes and AI assistants quote."
 msgstr ""
 
 #. translators: %s: times shown in Google.
-#: admin/views/brain.php:696
+#: admin/views/brain.php:716
 #, php-format
 msgid "(shown %s times)"
 msgstr ""
 
-#: admin/views/brain.php:717
+#: admin/views/brain.php:737
 #: includes/class-dfseo-brain-report.php:458
 msgid "Pages losing search traffic"
 msgstr ""
 
 #. translators: 1: total before, 2: total now, 3: what is counted, 4: change in percent.
-#: admin/views/brain.php:722
+#: admin/views/brain.php:742
 #, php-format
 msgid "Whole site: %1$s → %2$s %3$s (%4$s%%), last four weeks against the four before"
 msgstr ""
 
 #. translators: 1: date counting started, 2: date the comparison starts.
-#: admin/views/brain.php:737
+#: admin/views/brain.php:757
 #, php-format
 msgid "Cached visits are counted since %1$s. Pages are compared eight weeks against eight weeks, so this starts around %2$s; until then the Brain judges nothing by visits."
 msgstr ""
 
-#: admin/views/brain.php:741
+#: admin/views/brain.php:761
 msgid "Cached visits are counted from the next visit on. Pages are compared eight weeks against eight weeks, so until then the Brain judges nothing by visits."
 msgstr ""
 
-#: admin/views/brain.php:743
+#: admin/views/brain.php:763
 msgid "Not measured for now: a page cache answers most visitors before WordPress can count them, and the small script that counts cached visits never arrived on this site (a strict security setting or a script blocker can stop it). DadsFam SEO Pro tries again by itself every three weeks; until then the Brain judges nothing by visits."
 msgstr ""
 
-#: admin/views/brain.php:745
+#: admin/views/brain.php:765
 msgid "Not measured for now: a page cache answers most visitors before WordPress can count them, so the visit counts would show every page falling at once. DadsFam SEO Pro 1.13.0 and later count cached visits too; until then the Brain judges nothing by them."
 msgstr ""
 
-#: admin/views/brain.php:748
+#: admin/views/brain.php:768
 msgid "No page is losing search traffic faster than the rest of your site. I compare the last four weeks with the four before, twice a day."
 msgstr ""
 
-#: admin/views/brain.php:750
+#: admin/views/brain.php:770
 msgid "These pages lost more than the rest of your site and more than chance explains. Pages fade when others publish fresher answers: a refresh usually brings them back. Here is why each one fell and what to do."
 msgstr ""
 
 #. translators: 1: before, 2: now, 3: what is counted.
-#: admin/views/brain.php:763
+#: admin/views/brain.php:783
 #, php-format
 msgid "%1$s → %2$s %3$s"
 msgstr ""
 
 #. translators: 1: before, 2: now, 3: what is counted.
-#: admin/views/brain.php:763
+#: admin/views/brain.php:783
 msgid "visits"
 msgstr ""
 
 #. translators: 1: before, 2: now, 3: what is counted.
-#: admin/views/brain.php:763
+#: admin/views/brain.php:783
 msgid "clicks"
 msgstr ""
 
 #. translators: 1: position before, 2: position now.
-#: admin/views/brain.php:767
+#: admin/views/brain.php:787
 #, php-format
 msgid "position %1$s → %2$s"
 msgstr ""
 
 #. translators: %d: months since the page was last edited.
-#: admin/views/brain.php:771
+#: admin/views/brain.php:791
 #, php-format
 msgid "last updated %d month ago"
 msgid_plural "last updated %d months ago"
@@ -1518,107 +1530,107 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: searches, separated by commas.
-#: admin/views/brain.php:785
+#: admin/views/brain.php:805
 #, php-format
 msgid "Searches it is shown for now: %s"
 msgstr ""
 
-#: admin/views/brain.php:802
+#: admin/views/brain.php:822
 msgid "Answer engines: ChatGPT, Perplexity, Claude and more"
 msgstr ""
 
 #. translators: %d: number of days.
-#: admin/views/brain.php:806
+#: admin/views/brain.php:826
 #, php-format
 msgid "Last %d days"
 msgstr ""
 
-#: admin/views/brain.php:811
+#: admin/views/brain.php:831
 msgid "visitors sent by AI assistants"
 msgstr ""
 
-#: admin/views/brain.php:812
+#: admin/views/brain.php:832
 msgid "page reads by AI crawlers"
 msgstr ""
 
-#: admin/views/brain.php:819
+#: admin/views/brain.php:839
 msgid "Pages AI assistants send people to"
 msgstr ""
 
-#: admin/views/brain.php:821
+#: admin/views/brain.php:841
 msgid "None yet. Pages that answer one question clearly, with facts and figures, are the ones they quote."
 msgstr ""
 
-#: admin/views/brain.php:831
+#: admin/views/brain.php:851
 msgid "Pages AI crawlers read most"
 msgstr ""
 
 #. translators: %d: GEO score.
-#: admin/views/brain.php:841
+#: admin/views/brain.php:861
 #, php-format
 msgid "GEO %d: hard for AI to quote"
 msgstr ""
 
-#: admin/views/brain.php:848
+#: admin/views/brain.php:868
 msgid "A page AI crawlers read often but score low for GEO is the best one to improve: open it and follow the GEO checks in the SEO box (a direct answer at the top, a list or table, figures, and sources)."
 msgstr ""
 
-#: admin/views/brain.php:856
+#: admin/views/brain.php:876
 msgid "What I have learned about your site"
 msgstr ""
 
-#: admin/views/brain.php:858
+#: admin/views/brain.php:878
 msgid "Give me a moment — this fills in once I have read your pages. Tap \"Learn now\" to speed it up."
 msgstr ""
 
-#: admin/views/brain.php:861
+#: admin/views/brain.php:881
 msgid "Your main topics"
 msgstr ""
 
-#: admin/views/brain.php:869
+#: admin/views/brain.php:889
 msgid "The pages your site treats as most important"
 msgstr ""
 
 #. translators: %d: number of links pointing at the page.
-#: admin/views/brain.php:878
+#: admin/views/brain.php:898
 #, php-format
 msgid "%d link in"
 msgid_plural "%d links in"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/views/brain.php:884
+#: admin/views/brain.php:904
 msgid "Worked out from how your own pages link to each other — the same idea Google started with."
 msgstr ""
 
-#: admin/views/brain.php:890
+#: admin/views/brain.php:910
 msgid "Worth a look"
 msgstr ""
 
-#: admin/views/brain.php:895
+#: admin/views/brain.php:915
 msgid "No orphan pages, no pages fighting over a keyword, no pages saying the same thing, no repeated titles or descriptions. Lovely."
 msgstr ""
 
-#: admin/views/brain.php:898
+#: admin/views/brain.php:918
 msgid "Pages that say nearly the same thing"
 msgstr ""
 
-#: admin/views/brain.php:899
+#: admin/views/brain.php:919
 msgid "Google tends to show only one page of a group like this, and it may pick the wrong one. Make each page say something of its own (its own place, product or details), or merge them into the first one and redirect the others to it."
 msgstr ""
 
 #. translators: %d: percentage of the text that is the same.
-#: admin/views/brain.php:906
+#: admin/views/brain.php:926
 #, php-format
 msgid "%d%% the same:"
 msgstr ""
 
-#: admin/views/brain.php:910
+#: admin/views/brain.php:930
 msgid "Keep this one"
 msgstr ""
 
 #. translators: %d: how many more there are.
-#: admin/views/brain.php:923
+#: admin/views/brain.php:943
 #: includes/class-dfseo-brain-report.php:404
 #: includes/class-dfseo-brain-report.php:416
 #: includes/class-dfseo-brain-report.php:440
@@ -1629,160 +1641,160 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of pages.
-#: admin/views/brain.php:935
+#: admin/views/brain.php:955
 #, php-format
 msgid "%d page nothing links to"
 msgid_plural "%d pages nothing links to"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/views/brain.php:938
+#: admin/views/brain.php:958
 msgid "Google finds pages by following links. Where another page already mentions a page's focus keyword, I add the link for you (under Fixes ready). For the rest, add a link from the pages suggested — they are your closest matches."
 msgstr ""
 
-#: admin/views/brain.php:944
+#: admin/views/brain.php:964
 msgid "link it from"
 msgstr ""
 
-#: admin/views/brain.php:954
+#: admin/views/brain.php:974
 msgid "Pages chasing the same keyword"
 msgstr ""
 
-#: admin/views/brain.php:955
+#: admin/views/brain.php:975
 msgid "When two of your pages target one keyword, they compete and both rank lower. Give each its own."
 msgstr ""
 
 #. translators: %s: page title.
-#: admin/views/brain.php:967
+#: admin/views/brain.php:987
 #, php-format
 msgid "Keep it on \"%s\"."
 msgstr ""
 
 #. translators: 1: page title, 2: a keyword.
-#: admin/views/brain.php:970
+#: admin/views/brain.php:990
 #, php-format
 msgid "Give \"%1$s\" its own: \"%2$s\"."
 msgstr ""
 
-#: admin/views/brain.php:980
+#: admin/views/brain.php:1000
 msgid "The same title in Google on several pages"
 msgstr ""
 
-#: admin/views/brain.php:981
+#: admin/views/brain.php:1001
 msgid "Two results with one title look like the same page, to people and to Google. Give each page its own SEO title that says what is different about it."
 msgstr ""
 
-#: admin/views/brain.php:994
+#: admin/views/brain.php:1014
 msgid "The same description on several pages"
 msgstr ""
 
-#: admin/views/brain.php:1009
+#: admin/views/brain.php:1029
 msgid "X-ray one page"
 msgstr ""
 
-#: admin/views/brain.php:1010
+#: admin/views/brain.php:1030
 msgid "See what DadsFam AI sees: its topic, SEO titles that fit Google and descriptions from your own words, the questions people ask and whether the page answers them, a direct answer and FAQs for answer engines, key takeaways, and the pages it should link to."
 msgstr ""
 
-#: admin/views/brain.php:1012
+#: admin/views/brain.php:1032
 msgid "Choose a page"
 msgstr ""
 
-#: admin/views/brain.php:1013
+#: admin/views/brain.php:1033
 msgid "Choose a page…"
 msgstr ""
 
-#: admin/views/brain.php:1035
+#: admin/views/brain.php:1055
 msgid "What you have taught me"
 msgstr ""
 
-#: admin/views/brain.php:1036
+#: admin/views/brain.php:1056
 msgid "Every Apply, \"Not this one\" and Undo teaches me, and so does every value of mine you rewrite. If you keep undoing or rewriting one kind of fix, Autopilot stops doing it and asks you instead. Switch any kind off completely here."
 msgstr ""
 
 #. translators: %d: percentage.
-#: admin/views/brain.php:1061
+#: admin/views/brain.php:1081
 #, php-format
 msgid "%d%% sure you like me doing this."
 msgstr ""
 
-#: admin/views/brain.php:1063
+#: admin/views/brain.php:1083
 msgid "You often undo or turn these down, so I ask first."
 msgstr ""
 
-#: admin/views/brain.php:1065
+#: admin/views/brain.php:1085
 msgid "Still learning what you like here."
 msgstr ""
 
-#: admin/views/brain.php:1076
-#: admin/views/brain.php:1082
+#: admin/views/brain.php:1096
+#: admin/views/brain.php:1102
 msgid "Weekly email"
 msgstr ""
 
-#: admin/views/brain.php:1077
+#: admin/views/brain.php:1097
 msgid "Every Monday morning: what I changed, whether it worked, what is waiting for you, pages close to page one and pages losing traffic. Sent by your own site, and off until you switch it on."
 msgstr ""
 
-#: admin/views/brain.php:1084
+#: admin/views/brain.php:1104
 msgid "Send it to"
 msgstr ""
 
-#: admin/views/brain.php:1086
+#: admin/views/brain.php:1106
 msgid "Send a test now"
 msgstr ""
 
-#: admin/views/brain.php:1092
+#: admin/views/brain.php:1112
 msgid "What I have changed"
 msgstr ""
 
-#: admin/views/brain.php:1094
+#: admin/views/brain.php:1114
 msgid "Put back everything the Brain has changed? Anything you have edited since stays as you left it."
 msgstr ""
 
-#: admin/views/brain.php:1094
+#: admin/views/brain.php:1114
 msgid "Undo everything"
 msgstr ""
 
-#: admin/views/brain.php:1098
+#: admin/views/brain.php:1118
 msgid "Nothing yet. Every change I make will be listed here with the value it replaced, and an Undo button."
 msgstr ""
 
-#: admin/views/brain.php:1111
+#: admin/views/brain.php:1131
 msgid "You"
 msgstr ""
 
-#: admin/views/brain.php:1127
-#: includes/class-dfseo-brain-results.php:935
+#: admin/views/brain.php:1147
+#: includes/class-dfseo-brain-results.php:955
 msgid "(empty)"
 msgstr ""
 
 #. translators: %s: why the Brain took its own change back.
-#: admin/views/brain.php:1133
+#: admin/views/brain.php:1153
 #, php-format
 msgid "Taken back when I checked my own work: %s"
 msgstr ""
 
-#: admin/views/brain.php:1140
+#: admin/views/brain.php:1160
 msgid "Undo"
 msgstr ""
 
-#: admin/views/brain.php:1142
+#: admin/views/brain.php:1162
 msgid "The Brain took this back when it checked its own work. Put it back if it was right: it stays, and the Brain learns from it."
 msgstr ""
 
-#: admin/views/brain.php:1142
+#: admin/views/brain.php:1162
 msgid "Put it back"
 msgstr ""
 
-#: admin/views/brain.php:1155
+#: admin/views/brain.php:1175
 msgid "The Brain and DadsFam AI run entirely on your own server and learn only from your own site. No outside AI service, no key, nothing sent anywhere — and nothing here needs PRO."
 msgstr ""
 
-#: admin/views/brain.php:1156
+#: admin/views/brain.php:1176
 msgid "Forget what the Brain has learned about your pages and read them all again? Your settings, its changes and what you taught it stay."
 msgstr ""
 
-#: admin/views/brain.php:1156
+#: admin/views/brain.php:1176
 msgid "Start learning afresh"
 msgstr ""
 
@@ -1808,539 +1820,543 @@ msgstr ""
 msgid "We read every message — free and Pro users alike. Email %s"
 msgstr ""
 
-#: admin/views/dashboard.php:116
+#: admin/views/dashboard.php:120
 msgid "Google and Bing are allowed to read your site."
 msgstr ""
 
-#: admin/views/dashboard.php:118
+#: admin/views/dashboard.php:122
 msgid "Your robots.txt file tells every search engine to stay away."
 msgstr ""
 
-#: admin/views/dashboard.php:120
+#: admin/views/dashboard.php:124
 msgid "WordPress is set to ask search engines not to show this site."
 msgstr ""
 
-#: admin/views/dashboard.php:123
+#: admin/views/dashboard.php:127
 msgid "AI assistants are blocked, so they cannot describe you."
 msgstr ""
 
-#: admin/views/dashboard.php:125
+#: admin/views/dashboard.php:129
 msgid "ChatGPT, Claude and others read your own summary."
 msgstr ""
 
-#: admin/views/dashboard.php:127
+#: admin/views/dashboard.php:131
 msgid "A short summary lets ChatGPT, Claude and others describe you correctly."
 msgstr ""
 
-#: admin/views/dashboard.php:142
+#: admin/views/dashboard.php:146
 msgid "Write your homepage title"
 msgstr ""
 
-#: admin/views/dashboard.php:143
+#: admin/views/dashboard.php:147
 msgid "This is the blue headline Google shows for your site."
 msgstr ""
 
-#: admin/views/dashboard.php:143
+#: admin/views/dashboard.php:147
 msgid "It is only your site name, so Google learns nothing about what you do from it."
 msgstr ""
 
-#: admin/views/dashboard.php:149
+#: admin/views/dashboard.php:153
 msgid "Write your homepage description"
 msgstr ""
 
-#: admin/views/dashboard.php:150
+#: admin/views/dashboard.php:154
 msgid "Google shows it under your homepage headline."
 msgstr ""
 
-#: admin/views/dashboard.php:150
+#: admin/views/dashboard.php:154
 msgid "Without one, Google picks a random bit of text from your page."
 msgstr ""
 
-#: admin/views/dashboard.php:156
+#: admin/views/dashboard.php:160
 msgid "Use a secure address (https)"
 msgstr ""
 
-#: admin/views/dashboard.php:157
+#: admin/views/dashboard.php:161
 msgid "Browsers and Google trust your site."
 msgstr ""
 
-#: admin/views/dashboard.php:157
+#: admin/views/dashboard.php:161
 msgid "Browsers mark this site \"not secure\". Ask your host to switch on SSL."
 msgstr ""
 
-#: admin/views/dashboard.php:163
+#: admin/views/dashboard.php:167
 msgid "Tell AI assistants who you are"
 msgstr ""
 
-#: admin/views/dashboard.php:170
+#: admin/views/dashboard.php:174
 msgid "Connect Google Search Console"
 msgstr ""
 
-#: admin/views/dashboard.php:171
+#: admin/views/dashboard.php:175
+msgid "Connected through DadsFam SEO Pro. Your searches and clicks come straight from Google."
+msgstr ""
+
+#: admin/views/dashboard.php:175
 msgid "You can see which searches bring people to you."
 msgstr ""
 
-#: admin/views/dashboard.php:171
+#: admin/views/dashboard.php:175
 msgid "Free from Google: see which searches find you, and any problems."
 msgstr ""
 
-#: admin/views/dashboard.php:177
+#: admin/views/dashboard.php:181
 msgid "Add your business name and logo"
 msgstr ""
 
-#: admin/views/dashboard.php:178
+#: admin/views/dashboard.php:182
 msgid "Helps Google show your name and logo beside your results."
 msgstr ""
 
-#: admin/views/dashboard.php:184
+#: admin/views/dashboard.php:188
 msgid "Choose a sharing picture"
 msgstr ""
 
-#: admin/views/dashboard.php:185
+#: admin/views/dashboard.php:189
 msgid "Links shared on WhatsApp and Facebook show your picture."
 msgstr ""
 
-#: admin/views/dashboard.php:185
+#: admin/views/dashboard.php:189
 msgid "Links shared on WhatsApp and Facebook show a blank box."
 msgstr ""
 
-#: admin/views/dashboard.php:192
+#: admin/views/dashboard.php:196
 msgid "Give your pages a focus keyword"
 msgstr ""
 
 #. translators: 1: pages with a keyword, 2: all pages
-#: admin/views/dashboard.php:194
+#: admin/views/dashboard.php:198
 #, php-format
 msgid "%1$d of %2$d pages have one. It is the search you want each page to be found for."
 msgstr ""
 
-#: admin/views/dashboard.php:220
+#: admin/views/dashboard.php:224
 msgid "Not yet. Search engines are being told to stay away."
 msgstr ""
 
-#: admin/views/dashboard.php:222
+#: admin/views/dashboard.php:226
 msgid "Yes. Google and AI assistants can find you."
 msgstr ""
 
-#: admin/views/dashboard.php:224
+#: admin/views/dashboard.php:228
 msgid "Mostly. A few things would help people find you."
 msgstr ""
 
-#: admin/views/dashboard.php:226
+#: admin/views/dashboard.php:230
 msgid "Not yet. A few important things are missing."
 msgstr ""
 
-#: admin/views/dashboard.php:244
+#: admin/views/dashboard.php:248
 msgid "Title gets cut off"
 msgstr ""
 
-#: admin/views/dashboard.php:246
+#: admin/views/dashboard.php:250
 msgid "No description yet"
 msgstr ""
 
-#: admin/views/dashboard.php:248
+#: admin/views/dashboard.php:252
 msgid "Description gets cut off"
 msgstr ""
 
-#: admin/views/dashboard.php:250
+#: admin/views/dashboard.php:254
 msgid "Looks right"
 msgstr ""
 
-#: admin/views/dashboard.php:253
-#: admin/views/dashboard.php:486
-#: admin/views/dashboard.php:489
+#: admin/views/dashboard.php:257
+#: admin/views/dashboard.php:490
+#: admin/views/dashboard.php:493
 msgid "Blocked"
 msgstr ""
 
-#: admin/views/dashboard.php:254
+#: admin/views/dashboard.php:258
 msgid "AI assistants are blocked from reading this site, so they cannot describe it or send people to it. Change this under Settings, AI / GEO."
 msgstr ""
 
-#: admin/views/dashboard.php:256
+#: admin/views/dashboard.php:260
 msgid "Your own words"
 msgstr ""
 
-#: admin/views/dashboard.php:259
+#: admin/views/dashboard.php:263
 msgid "Guessing"
 msgstr ""
 
-#: admin/views/dashboard.php:260
+#: admin/views/dashboard.php:264
 msgid "Nothing written yet, so AI assistants have to guess from your pages. Write two or three sentences about who you are and what you offer, and ChatGPT, Claude and others will describe you in your own words."
 msgstr ""
 
-#: admin/views/dashboard.php:267
+#: admin/views/dashboard.php:271
 msgid "Focus keyword first"
 msgstr ""
 
-#: admin/views/dashboard.php:267
+#: admin/views/dashboard.php:271
 msgid "Your focus keyword should appear in the first 100 words, title, H2 headings, and meta description. This is the core signal Google uses for topic relevance."
 msgstr ""
 
-#: admin/views/dashboard.php:268
+#: admin/views/dashboard.php:272
 msgid "Meta descriptions drive clicks"
 msgstr ""
 
-#: admin/views/dashboard.php:268
+#: admin/views/dashboard.php:272
 msgid "Google does not use meta descriptions for ranking but humans do. A compelling 150-160 character description is your ad copy in search results."
 msgstr ""
 
-#: admin/views/dashboard.php:269
+#: admin/views/dashboard.php:273
 msgid "Internal links spread authority"
 msgstr ""
 
-#: admin/views/dashboard.php:269
+#: admin/views/dashboard.php:273
 msgid "Whenever you publish a new post, link to it from 2-3 existing related posts. This spreads link equity and helps Google discover content faster."
 msgstr ""
 
-#: admin/views/dashboard.php:270
+#: admin/views/dashboard.php:274
 msgid "Image alt text matters"
 msgstr ""
 
-#: admin/views/dashboard.php:270
+#: admin/views/dashboard.php:274
 msgid "Every image should have descriptive alt text including your focus keyword naturally. It helps with image search and accessibility."
 msgstr ""
 
-#: admin/views/dashboard.php:271
+#: admin/views/dashboard.php:275
 msgid "Page speed is a ranking factor"
 msgstr ""
 
-#: admin/views/dashboard.php:271
+#: admin/views/dashboard.php:275
 msgid "Google confirmed Core Web Vitals affect rankings. Compress images, use caching, and minimise plugins to keep your site fast."
 msgstr ""
 
-#: admin/views/dashboard.php:272
+#: admin/views/dashboard.php:276
 msgid "Mobile-first indexing"
 msgstr ""
 
-#: admin/views/dashboard.php:272
+#: admin/views/dashboard.php:276
 msgid "Google indexes your mobile version first. Check your site on a phone regularly and fix anything hard to read or tap."
 msgstr ""
 
-#: admin/views/dashboard.php:273
+#: admin/views/dashboard.php:277
 msgid "Update old posts"
 msgstr ""
 
-#: admin/views/dashboard.php:273
+#: admin/views/dashboard.php:277
 msgid "Refreshing a post with new information and re-publishing tells Google the content is current, often leading to quick ranking improvements."
 msgstr ""
 
-#: admin/views/dashboard.php:274
+#: admin/views/dashboard.php:278
 msgid "Length vs quality"
 msgstr ""
 
-#: admin/views/dashboard.php:274
+#: admin/views/dashboard.php:278
 msgid "Longer posts often rank better but only if the extra length adds value. Aim for comprehensive coverage, not word padding."
 msgstr ""
 
-#: admin/views/dashboard.php:282
+#: admin/views/dashboard.php:286
 msgid "DadsFam SEO dashboard"
 msgstr ""
 
-#: admin/views/dashboard.php:299
+#: admin/views/dashboard.php:303
 msgid "out of 100"
 msgstr ""
 
-#: admin/views/dashboard.php:304
+#: admin/views/dashboard.php:308
 msgid "Can people find you on Google and in AI answers?"
 msgstr ""
 
 #. translators: 1: steps done, 2: all steps
-#: admin/views/dashboard.php:309
+#: admin/views/dashboard.php:313
 #, php-format
 msgid "%1$d of %2$d setup steps done."
 msgstr ""
 
 #. translators: %s: the next step
-#: admin/views/dashboard.php:313
+#: admin/views/dashboard.php:317
 #, php-format
 msgid "Next: %s."
 msgstr ""
 
-#: admin/views/dashboard.php:315
+#: admin/views/dashboard.php:319
 msgid "Everything that helps people find you is in place."
 msgstr ""
 
 #. translators: 1: health score, 2: time ago
-#: admin/views/dashboard.php:320
+#: admin/views/dashboard.php:324
 #, php-format
 msgid "Last health check: %1$d out of 100, %2$s ago."
 msgstr ""
 
-#: admin/views/dashboard.php:328
+#: admin/views/dashboard.php:332
 #: admin/views/support.php:70
 msgid "Run a health check"
 msgstr ""
 
-#: admin/views/dashboard.php:329
+#: admin/views/dashboard.php:333
 msgid "See your sitemap"
 msgstr ""
 
-#: admin/views/dashboard.php:336
+#: admin/views/dashboard.php:340
 msgid "How Google shows your homepage"
 msgstr ""
 
-#: admin/views/dashboard.php:354
+#: admin/views/dashboard.php:358
 msgid "No description yet. Google will pick some text from your page."
 msgstr ""
 
-#: admin/views/dashboard.php:359
+#: admin/views/dashboard.php:363
 msgid "What AI assistants read about you"
 msgstr ""
 
 #. translators: %s: site name
-#: admin/views/dashboard.php:368
+#: admin/views/dashboard.php:372
 #, php-format
 msgid "Who is %s?"
 msgstr ""
 
-#: admin/views/dashboard.php:381
+#: admin/views/dashboard.php:385
 msgid "Scoring 80 or more"
 msgstr ""
 
-#: admin/views/dashboard.php:382
+#: admin/views/dashboard.php:386
 msgid "Nearly there"
 msgstr ""
 
-#: admin/views/dashboard.php:382
+#: admin/views/dashboard.php:386
 msgid "Scoring 50 to 79"
 msgstr ""
 
-#: admin/views/dashboard.php:383
+#: admin/views/dashboard.php:387
 msgid "Need work"
 msgstr ""
 
-#: admin/views/dashboard.php:383
+#: admin/views/dashboard.php:387
 msgid "Scoring under 50"
 msgstr ""
 
-#: admin/views/dashboard.php:384
+#: admin/views/dashboard.php:388
 msgid "No focus keyword"
 msgstr ""
 
-#: admin/views/dashboard.php:384
+#: admin/views/dashboard.php:388
 msgid "Not scored yet"
 msgstr ""
 
-#: admin/views/dashboard.php:402
+#: admin/views/dashboard.php:406
 msgid "Your setup"
 msgstr ""
 
-#: admin/views/dashboard.php:422
+#: admin/views/dashboard.php:426
 msgid "Done"
 msgstr ""
 
-#: admin/views/dashboard.php:424
+#: admin/views/dashboard.php:428
 msgid "Do it"
 msgstr ""
 
-#: admin/views/dashboard.php:432
+#: admin/views/dashboard.php:436
 msgid "Pages to improve"
 msgstr ""
 
-#: admin/views/dashboard.php:434
+#: admin/views/dashboard.php:438
 msgid "Open a page and the checklist under the editor shows exactly what to change. Lowest scores first."
 msgstr ""
 
-#: admin/views/dashboard.php:440
+#: admin/views/dashboard.php:444
 msgid "Improve"
 msgstr ""
 
-#: admin/views/dashboard.php:445
+#: admin/views/dashboard.php:449
 msgid "Every page with a focus keyword scores 80 or more."
 msgstr ""
 
-#: admin/views/dashboard.php:450
+#: admin/views/dashboard.php:454
 msgid "Pages without a focus keyword"
 msgstr ""
 
-#: admin/views/dashboard.php:452
+#: admin/views/dashboard.php:456
 msgid "A focus keyword is the search you want a page to be found for, like \"piano lessons in Cape Town\". Add one and the page gets scored."
 msgstr ""
 
-#: admin/views/dashboard.php:457
+#: admin/views/dashboard.php:461
 msgid "Page"
 msgstr ""
 
-#: admin/views/dashboard.php:457
+#: admin/views/dashboard.php:461
 msgid "Post"
 msgstr ""
 
-#: admin/views/dashboard.php:458
+#: admin/views/dashboard.php:462
 msgid "Add keyword"
 msgstr ""
 
 #. translators: %d: number of pages
-#: admin/views/dashboard.php:466
+#: admin/views/dashboard.php:470
 #, php-format
 msgid "Showing 8 of %d."
 msgstr ""
 
-#: admin/views/dashboard.php:468
+#: admin/views/dashboard.php:472
 msgid "Add keywords to many pages at once in the Bulk Editor."
 msgstr ""
 
-#: admin/views/dashboard.php:474
+#: admin/views/dashboard.php:478
 msgid "Every published page and post has a focus keyword."
 msgstr ""
 
-#: admin/views/dashboard.php:481
+#: admin/views/dashboard.php:485
 msgid "Site checks"
 msgstr ""
 
-#: admin/views/dashboard.php:485
+#: admin/views/dashboard.php:489
 msgid "Visible to search engines"
 msgstr ""
 
-#: admin/views/dashboard.php:485
-#: admin/views/dashboard.php:486
-#: admin/views/dashboard.php:488
 #: admin/views/dashboard.php:489
+#: admin/views/dashboard.php:490
+#: admin/views/dashboard.php:492
+#: admin/views/dashboard.php:493
 #: includes/class-dfseo-site-health.php:255
 #: includes/class-dfseo-site-health.php:256
 msgid "Yes"
 msgstr ""
 
-#: admin/views/dashboard.php:486
+#: admin/views/dashboard.php:490
 msgid "robots.txt lets them in"
 msgstr ""
 
-#: admin/views/dashboard.php:487
+#: admin/views/dashboard.php:491
 msgid "XML sitemap"
 msgstr ""
 
-#: admin/views/dashboard.php:487
+#: admin/views/dashboard.php:491
 msgid "Live"
 msgstr ""
 
-#: admin/views/dashboard.php:488
+#: admin/views/dashboard.php:492
 msgid "Secure address (https)"
 msgstr ""
 
-#: admin/views/dashboard.php:488
+#: admin/views/dashboard.php:492
 msgid "Not secure"
 msgstr ""
 
-#: admin/views/dashboard.php:489
+#: admin/views/dashboard.php:493
 msgid "AI assistants can read it"
 msgstr ""
 
-#: admin/views/dashboard.php:500
+#: admin/views/dashboard.php:504
 msgid "Everyday jobs"
 msgstr ""
 
-#: admin/views/dashboard.php:504
+#: admin/views/dashboard.php:508
 msgid "Homepage in Google"
 msgstr ""
 
-#: admin/views/dashboard.php:504
+#: admin/views/dashboard.php:508
 msgid "Title and description"
 msgstr ""
 
-#: admin/views/dashboard.php:505
+#: admin/views/dashboard.php:509
 msgid "AI answers"
 msgstr ""
 
-#: admin/views/dashboard.php:505
+#: admin/views/dashboard.php:509
 msgid "Summary and AI crawlers"
 msgstr ""
 
-#: admin/views/dashboard.php:506
+#: admin/views/dashboard.php:510
 msgid "Sharing"
 msgstr ""
 
-#: admin/views/dashboard.php:506
+#: admin/views/dashboard.php:510
 msgid "Picture and social profiles"
 msgstr ""
 
-#: admin/views/dashboard.php:507
+#: admin/views/dashboard.php:511
 msgid "Instant indexing"
 msgstr ""
 
-#: admin/views/dashboard.php:507
+#: admin/views/dashboard.php:511
 msgid "Tell Bing about new pages"
 msgstr ""
 
-#: admin/views/dashboard.php:508
+#: admin/views/dashboard.php:512
 msgid "Health check"
 msgstr ""
 
-#: admin/views/dashboard.php:508
+#: admin/views/dashboard.php:512
 msgid "Reads your real pages"
 msgstr ""
 
-#: admin/views/dashboard.php:509
+#: admin/views/dashboard.php:513
 msgid "Setup wizard"
 msgstr ""
 
-#: admin/views/dashboard.php:509
+#: admin/views/dashboard.php:513
 msgid "The basics in five minutes"
 msgstr ""
 
-#: admin/views/dashboard.php:519
+#: admin/views/dashboard.php:523
 msgid "Tip of the day"
 msgstr ""
 
-#: admin/views/dashboard.php:527
+#: admin/views/dashboard.php:531
 msgid "DadsFam SEO PRO"
 msgstr ""
 
-#: admin/views/dashboard.php:528
+#: admin/views/dashboard.php:532
 msgid "Adds redirects, visitor analytics that count AI assistants, a bulk editor, AI writing help, local business details and importing from other SEO plugins. Nothing in the free plugin is held back."
 msgstr ""
 
-#: admin/views/dashboard.php:530
+#: admin/views/dashboard.php:534
 msgid "Activate your licence"
 msgstr ""
 
-#: admin/views/dashboard.php:532
+#: admin/views/dashboard.php:536
 msgid "See what PRO adds"
 msgstr ""
 
-#: admin/views/dashboard.php:540
+#: admin/views/dashboard.php:544
 msgid "If something goes wrong"
 msgstr ""
 
-#: admin/views/dashboard.php:544
+#: admin/views/dashboard.php:548
 msgid "My site does not show up on Google"
 msgstr ""
 
-#: admin/views/dashboard.php:545
+#: admin/views/dashboard.php:549
 msgid "A new site can take a few weeks to appear. Check the first step in Your setup above: if search engines are being told to stay away, nothing else matters until that is fixed. Then connect Google Search Console (Settings, General) and submit your sitemap there. It is free and tells you exactly what Google has found."
 msgstr ""
 
-#: admin/views/dashboard.php:548
+#: admin/views/dashboard.php:552
 msgid "Google shows the wrong title or description"
 msgstr ""
 
-#: admin/views/dashboard.php:549
+#: admin/views/dashboard.php:553
 msgid "Google updates what it shows each time it visits, which can take days. Make sure your homepage title and description are filled in under Settings, General, then run a health check: it reads your real homepage and warns you if a caching plugin is still serving an old copy."
 msgstr ""
 
-#: admin/views/dashboard.php:552
+#: admin/views/dashboard.php:556
 msgid "My sitemap shows an error or an old list"
 msgstr ""
 
-#: admin/views/dashboard.php:553
+#: admin/views/dashboard.php:557
 msgid "Clear your caching plugin, then open the sitemap again. If another SEO plugin is still switched on, it may be showing its own sitemap: keep only one SEO plugin active."
 msgstr ""
 
-#: admin/views/dashboard.php:556
+#: admin/views/dashboard.php:560
 msgid "AI assistants do not mention my business"
 msgstr ""
 
-#: admin/views/dashboard.php:557
+#: admin/views/dashboard.php:561
 msgid "Write your AI summary under Settings, AI / GEO and make sure AI crawlers are allowed. Pages that answer a question directly in their first paragraph are the ones AI assistants quote."
 msgstr ""
 
-#: admin/views/dashboard.php:568
+#: admin/views/dashboard.php:572
 msgid "Something else"
 msgstr ""
 
-#: admin/views/dashboard.php:571
+#: admin/views/dashboard.php:575
 msgid "The Support tab has the ways to get help and the one line to copy into your message, so we can see your setup straight away."
 msgstr ""
 
-#: admin/views/dashboard.php:572
+#: admin/views/dashboard.php:576
 msgid "Open Support"
 msgstr ""
 
@@ -5988,67 +6004,67 @@ msgstr ""
 msgid "Sent by DadsFam SEO on %s because the weekly email is switched on. Switch it off on the SEO Brain screen."
 msgstr ""
 
-#: includes/class-dfseo-brain-results.php:918
-#: includes/class-dfseo-brain-results.php:919
+#: includes/class-dfseo-brain-results.php:938
+#: includes/class-dfseo-brain-results.php:939
 msgid "(empty — Google writes its own snippet again)"
 msgstr ""
 
-#: includes/class-dfseo-brain-results.php:920
-#: includes/class-dfseo-brain-results.php:921
+#: includes/class-dfseo-brain-results.php:940
+#: includes/class-dfseo-brain-results.php:941
 msgid "(empty — the site's usual title for this page)"
 msgstr ""
 
-#: includes/class-dfseo-brain-results.php:922
+#: includes/class-dfseo-brain-results.php:942
 msgid "(empty — the usual schema for this kind of page)"
 msgstr ""
 
-#: includes/class-dfseo-brain-results.php:923
+#: includes/class-dfseo-brain-results.php:943
 msgid "(empty — the plugin works it out again)"
 msgstr ""
 
-#: includes/class-dfseo-brain-results.php:957
+#: includes/class-dfseo-brain-results.php:977
 msgid "times Google showed this page"
 msgstr ""
 
-#: includes/class-dfseo-brain-results.php:958
+#: includes/class-dfseo-brain-results.php:978
 msgid "visits from search engines"
 msgstr ""
 
 #. translators: 1: percentage, 2: what was counted, 3: count in the 4 weeks before, 4: count in the 4 weeks after.
-#: includes/class-dfseo-brain-results.php:962
+#: includes/class-dfseo-brain-results.php:982
 #, php-format
 msgid "Worked: %1$d%% more %2$s than the rest of your site would suggest (%3$s in the four weeks before, %4$s after)."
 msgstr ""
 
 #. translators: 1: percentage, 2: what was counted, 3: count in the 4 weeks before, 4: count in the 4 weeks after.
-#: includes/class-dfseo-brain-results.php:966
+#: includes/class-dfseo-brain-results.php:986
 #, php-format
 msgid "Since this change, %1$d%% fewer %2$s than the rest of your site would suggest (%3$s in the four weeks before, %4$s after)."
 msgstr ""
 
 #. translators: 1: what was counted, 2: count before, 3: count after.
-#: includes/class-dfseo-brain-results.php:970
+#: includes/class-dfseo-brain-results.php:990
 #, php-format
 msgid "No clear change in %1$s (%2$s before, %3$s after)."
 msgstr ""
 
-#: includes/class-dfseo-brain-results.php:973
+#: includes/class-dfseo-brain-results.php:993
 msgid "The page was also changed in other ways in those weeks, so this change cannot be judged on its own."
 msgstr ""
 
 #. translators: 1: count before, 2: count after.
-#: includes/class-dfseo-brain-results.php:976
+#: includes/class-dfseo-brain-results.php:996
 #, php-format
 msgid "Too little search traffic to judge (%1$s before, %2$s after)."
 msgstr ""
 
 #. translators: 1: visits before, 2: visits after.
-#: includes/class-dfseo-brain-results.php:987
+#: includes/class-dfseo-brain-results.php:1007
 #, php-format
 msgid "Visits from AI assistants: %1$s before, %2$s after."
 msgstr ""
 
-#: includes/class-dfseo-brain-results.php:1068
+#: includes/class-dfseo-brain-results.php:1088
 msgid "Homepage"
 msgstr ""
 
@@ -7626,7 +7642,7 @@ msgstr ""
 msgid "The x-default has to be one of the editions listed."
 msgstr ""
 
-#: includes/class-dfseo-indexing.php:362
+#: includes/class-dfseo-indexing.php:378
 msgid "No valid URLs provided."
 msgstr ""
 

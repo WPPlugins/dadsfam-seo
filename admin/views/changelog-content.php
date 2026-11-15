@@ -17,6 +17,32 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.18.1 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.18.1</span>
+            <span class="dfseo-cl-date">15 November 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Bug Fix</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Search Console connected with DadsFam SEO Pro now counts.</strong> The dashboard&rsquo;s &ldquo;Connect Google Search Console&rdquo; step only looked for a verification code, so it kept asking sites that had connected Search Console with DadsFam SEO Pro&rsquo;s key file to connect it. It now shows it as done. The SEO Brain screen stopped asking too: until Google has shown your pages 1,000 times in four weeks, it shows how many times so far.</li>
+                    <li><strong>Your IndexNow key stays the same.</strong> Pressing Save Settings on the Instant Indexing tab deleted the key, and a new one was made on the next page load, so the key changed every time you saved. It now changes only when you press Generate key. Save Settings also no longer deletes the Google key saved with DadsFam SEO Pro 1.13.0 or older.</li>
+                    <li><strong>IndexNow works on a site in a folder.</strong> On a site installed in a folder (example.com/blog), the key file IndexNow checks was not found, so IndexNow turned every submission away. It is now found at the address each submission names, and search engines are asked not to list it.</li>
+                    <li><strong>Instant indexing status.</strong> The status for AI assistants said automatic submission was off on a site that never saved the Instant Indexing tab, where it is on.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">For developers</span>
+                <ul>
+                    <li>The <code>dfseo_search_console_connected</code> filter tells the dashboard and the SEO Brain that Search Console is connected another way.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.18.0 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

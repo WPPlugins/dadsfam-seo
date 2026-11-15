@@ -18,8 +18,20 @@ class DFSEO_Settings {
 		'dfseo_schema'   => [ 'dfseo_schema_org_type', 'dfseo_schema_org_name', 'dfseo_schema_org_logo', 'dfseo_schema_search_box', 'dfseo_schema_enable' ],
 		'dfseo_advanced' => [ 'dfseo_noindex_archives', 'dfseo_noindex_author', 'dfseo_noindex_tags', 'dfseo_noindex_paged', 'dfseo_breadcrumbs_enable', 'dfseo_breadcrumbs_separator', 'dfseo_breadcrumbs_home_label', 'dfseo_robots_txt_custom', 'dfseo_track_404', 'dfseo_redirect_enable', 'dfseo_auto_redirect_slug', 'dfseo_hreflang_enable', 'dfseo_redirect_attachments' ],
 		'dfseo_geo'      => [ 'dfseo_geo_llms_enable', 'dfseo_geo_llms_summary', 'dfseo_geo_llms_post_count', 'dfseo_geo_ai_control', 'dfseo_geo_ai_mode', 'dfseo_geo_ai_blocked', 'dfseo_geo_speakable' ],
-		'dfseo_indexing' => [ 'dfseo_indexnow_key', 'dfseo_indexing_auto_submit' ],
+		// The IndexNow key is not here (2.18.1): the tab shows it read-only and
+		// changes it with its own button, so this form never sends it.
+		'dfseo_indexing' => [ 'dfseo_indexing_auto_submit' ],
 	];
+
+	/**
+	 * Settings a form shows but never sends (2.18.1): the IndexNow key is
+	 * changed only by its own button, and DadsFam SEO Pro's Google key only by
+	 * its Connect button. A form with no field for one leaves it alone, even
+	 * if an add-on lists it in a group. Until 2.18.1 every press of Save
+	 * Settings on the Instant Indexing tab deleted the IndexNow key, and a new
+	 * one was made on the next page load.
+	 */
+	const NEVER_CLEARED = array( 'dfseo_indexnow_key', 'dfseo_google_indexing_key', 'dfseo_google_indexing_json' );
 
 	/**
 	 * All settings groups, filterable so DadsFam SEO Pro can register its
@@ -113,6 +125,9 @@ class DFSEO_Settings {
 				continue;
 			}
 			if ( ! isset( $_POST[ $key ] ) ) {
+				if ( in_array( $key, self::NEVER_CLEARED, true ) ) {
+					continue;                       // no field for it on this form
+				}
 				if ( in_array( $key, $checkbox_keys, true ) ) {
 					update_option( $key, '0' );   // explicit "off"
 				} else {

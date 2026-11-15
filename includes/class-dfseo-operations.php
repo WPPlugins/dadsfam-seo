@@ -947,7 +947,9 @@ class DFSEO_Operations {
 		return array(
 			'indexnow_configured' => '' !== $key,
 			'key_file_url'        => '' !== $key ? home_url( '/' . $key . '.txt' ) : '',
-			'auto_submit'         => (bool) get_option( DFSEO_Indexing::OPT_AUTO_SUBMIT, false ),
+			// On unless switched off, as the Instant Indexing tab treats it: a
+			// site that never saved the tab submits, so say so (2.18.1).
+			'auto_submit'         => '1' === (string) get_option( DFSEO_Indexing::OPT_AUTO_SUBMIT, '1' ),
 			'recent_count'        => count( $log ),
 			'recent'              => array_slice( $log, 0, $limit ),
 		);

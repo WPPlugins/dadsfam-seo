@@ -191,6 +191,26 @@ final class DFSEO_Brain_Results {
 	}
 
 	/**
+	 * Is Google Search Console connected through an add-on (2.18.1)?
+	 * DadsFam SEO Pro connects it with a key file on the Instant Indexing
+	 * tab, and then supplies Search Console as the source of search results.
+	 *
+	 * @since 2.18.1
+	 * @return bool
+	 */
+	public static function search_console_connected(): bool {
+		/**
+		 * Whether Google Search Console is connected through an add-on, so
+		 * the dashboard and the SEO Brain do not ask to connect it again.
+		 *
+		 * @since 2.18.1
+		 *
+		 * @param bool $connected True when Search Console supplies the search results.
+		 */
+		return (bool) apply_filters( 'dfseo_search_console_connected', 'gsc' === ( self::source()['id'] ?? '' ) );
+	}
+
+	/**
 	 * Does a page cache answer visitors before WordPress runs (2.18.0)?
 	 *
 	 * @since 2.18.0
