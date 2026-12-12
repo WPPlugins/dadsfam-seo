@@ -313,7 +313,7 @@ final class DFSEO_Core {
 	public DFSEO_Ajax     $ajax;
 	public DFSEO_Image_Seo $image_seo;
 	public DFSEO_Hreflang $hreflang;
-	public DFSEO_Health   $health;
+	public ?DFSEO_Health  $health = null; // 2.19.0: wp-admin only.
 	public DFSEO_Term_Meta $term_meta;
 
 	// ─── Includes ───────────────────────────────────────────────────────────
@@ -322,7 +322,6 @@ final class DFSEO_Core {
 		// 2.13.0: one answer, shared by every engine below, to "which content
 		// is public, which pages are machinery, which archives are tags".
 		require_once DFSEO_PATH . 'includes/class-dfseo-content.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-live-check.php';
 		DFSEO_Content::init();
 
 		// SEO engines
@@ -336,27 +335,21 @@ final class DFSEO_Core {
 		require_once DFSEO_PATH . 'includes/class-dfseo-breadcrumbs.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-image-seo.php';
 		require_once DFSEO_PATH . 'includes/class-dfseo-hreflang.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-operations.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-abilities.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-brain-text.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-brain.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-brain-results.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-brain-demand.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-brain-links.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-brain-report.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-brain-review.php';
-		require_once DFSEO_PATH . 'includes/class-dfseo-brain-health.php';
-		// DadsFam AI (2.17.0): runs on this server, learns from this site.
-		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-lang.php';
-		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-mind.php';
-		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-learn.php';
-		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-writer.php';
-		require_once DFSEO_PATH . 'includes/ai/class-dfseo-ai-engine.php';
+		// 2.19.0: the SEO Brain, DadsFam AI and the operations behind the
+		// abilities are no longer loaded on every request. Their files come
+		// in through the autoloader the first time something uses them, so a
+		// page view or a cron run that never touches them doesn't pay for
+		// about 5 MB of code. DFSEO_Brain_Hooks keeps the Brain's hooks in
+		// place without loading the Brain itself.
 
 		// Expose the plugin to the WordPress Abilities API so AI assistants
 		// connected through an MCP plugin (e.g. WPVibe) can do real SEO work.
-		// No-op on WordPress versions without the Abilities API.
-		DFSEO_Abilities::init();
+		// No-op on WordPress versions without the Abilities API. The
+		// abilities' code loads only when WordPress asks for them (2.19.0).
+		if ( function_exists( 'wp_register_ability' ) ) {
+			add_action( 'wp_abilities_api_categories_init', array( 'DFSEO_Abilities', 'register_category' ) );
+			add_action( 'wp_abilities_api_init', array( 'DFSEO_Abilities', 'register_abilities' ) );
+		}
 
 		// Term SEO editor. Loaded unconditionally, not inside the is_admin()
 		// block below: a REST request is NOT is_admin(), and the term meta
@@ -364,8 +357,8 @@ final class DFSEO_Core {
 		// discards any `meta` payload it is sent.
 		require_once DFSEO_PATH . 'admin/class-dfseo-term-meta.php';
 
-		// Setup wizard
-		require_once DFSEO_PATH . 'includes/class-dfseo-setup.php';
+		// The setup wizard and the Site Health tests are wp-admin only; the
+		// autoloader brings them in there (2.19.0).
 
 		// Instant Indexing
 		require_once DFSEO_PATH . 'includes/class-dfseo-indexing.php';
@@ -374,17 +367,16 @@ final class DFSEO_Core {
 		require_once DFSEO_PATH . 'includes/class-dfseo-rss.php';
 
 		// Health Check — diagnoses the setup by reading real page output.
-		require_once DFSEO_PATH . 'includes/class-dfseo-health.php';
+		// Only wp-admin uses it; the autoloader brings it in there (2.19.0).
 
 		// AJAX
 		require_once DFSEO_PATH . 'includes/class-dfseo-ajax.php';
 
-		// WordPress Site Health tests (Tools -> Site Health).
-		require_once DFSEO_PATH . 'includes/class-dfseo-site-health.php';
-
-		// WP-CLI. The file returns early unless WP-CLI is actually running,
-		// so this costs a normal page load nothing.
-		require_once DFSEO_PATH . 'includes/class-dfseo-cli.php';
+		// WP-CLI commands, only when WP-CLI is running (2.19.0: PHP no longer
+		// reads the file on other requests).
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			require_once DFSEO_PATH . 'includes/class-dfseo-cli.php';
+		}
 
 		// Admin
 		if ( is_admin() ) {
@@ -408,16 +400,16 @@ final class DFSEO_Core {
 		$this->image_seo   = new DFSEO_Image_Seo();
 		$this->hreflang    = new DFSEO_Hreflang();
 		$this->ajax        = new DFSEO_Ajax();
-		$this->health      = new DFSEO_Health();
 		$this->term_meta   = new DFSEO_Term_Meta();
 		// 2.12.0: the self-learning SEO Brain (learns in the background,
 		// prepares fixes, applies them on Autopilot, keeps an undo journal).
-		DFSEO_Brain::instance();
+		DFSEO_Brain_Hooks::init();
 		new DFSEO_Indexing();
 		new DFSEO_RSS();
 
 		// Admin
 		if ( is_admin() ) {
+			$this->health = new DFSEO_Health();
 			new DFSEO_Site_Health();
 			new DFSEO_Setup();
 			new DFSEO_Admin();

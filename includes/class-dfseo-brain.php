@@ -200,21 +200,12 @@ class DFSEO_Brain {
 	/**
 	 * Hooks.
 	 */
-	private function __construct() {
-		add_action( self::CRON, array( $this, 'cycle' ) );
-		add_action( 'init', array( $this, 'ensure_schedule' ) );
-		add_action( 'save_post', array( $this, 'mark_dirty' ), 30, 2 );
-		add_action( 'wp_ajax_dfseo_brain', array( $this, 'ajax' ) );
-		add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_abilities' ) );
-		if ( class_exists( 'DFSEO_Brain_Report' ) ) {
-			DFSEO_Brain_Report::init();
-		}
-		DFSEO_Brain_Health::init();
-		// What was learned is read again whenever it changes (2.18.0).
-		foreach ( array( 'add_option_', 'update_option_', 'delete_option_' ) as $hook ) {
-			add_action( $hook . self::OPT_FEEDBACK, array( __CLASS__, 'forget_style' ) );
-		}
-	}
+	/**
+	 * 2.19.0: the Brain's hooks are added by DFSEO_Brain_Hooks on every
+	 * request, without loading this class; it is loaded the first time one
+	 * of them fires. Adding them here as well would run each one twice.
+	 */
+	private function __construct() {}
 
 	/**
 	 * What each kind of fix is called, for people.
@@ -512,12 +503,16 @@ class DFSEO_Brain {
 		// once an hour.
 		if ( DFSEO_Brain_Health::allowed( 'think' ) ) {
 			$base = DFSEO_Brain_Health::base();
-			if ( $complete || ( ! $reading && time() - (int) ( self::state()['full_think'] ?? 0 ) >= HOUR_IN_SECONDS ) ) {
+			$full = $complete || ( ! $reading && time() - (int) ( self::state()['full_think'] ?? 0 ) >= HOUR_IN_SECONDS );
+			// Thinking loads every page at once: with no room for that, it
+			// waits for a run with more memory instead of running out (2.19.0).
+			if ( ( $full || $touched ) && DFSEO_Brain_Health::room_for_site( self::site_bytes() ) ) {
 				DFSEO_Brain_Health::step( 'think' );
-				$this->think();
-			} elseif ( $touched ) {
-				DFSEO_Brain_Health::step( 'think' );
-				$this->think( $touched );
+				if ( $full ) {
+					$this->think();
+				} else {
+					$this->think( $touched );
+				}
 			}
 			DFSEO_Brain_Health::restore_base( $base );
 		}
@@ -1350,6 +1345,18 @@ class DFSEO_Brain {
 	 */
 	public function learned_pages(): array {
 		return $this->load_pages();
+	}
+
+	/**
+	 * How many bytes every learned page's fingerprint takes in the database
+	 * (2.19.0): what thinking about the whole site must load.
+	 *
+	 * @return int
+	 */
+	private static function site_bytes(): int {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one sum, read just before thinking; caching it would defeat the check.
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(LENGTH(meta_value)) FROM {$wpdb->postmeta} WHERE meta_key = %s", self::META ) );
 	}
 
 	/**

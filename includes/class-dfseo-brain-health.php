@@ -103,6 +103,13 @@ final class DFSEO_Brain_Health {
 	/** The parts that need the most memory or time: lean runs leave them out. */
 	const HEAVY = array( 'ai', 'interlinks', 'insights', 'live' );
 
+	/**
+	 * Memory thinking needs to hold the whole site, as a multiple of what the
+	 * pages' fingerprints take in the database (2.19.0; about ten measured,
+	 * with room for the fixes it works out).
+	 */
+	const SITE_FACTOR = 12;
+
 	/** Errors that end a PHP run. */
 	const FATAL = array( E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR );
 
@@ -2016,6 +2023,41 @@ final class DFSEO_Brain_Health {
 			self::$short = array( self::$step, (int) round( memory_get_usage() / 1048576 ), (int) round( $limit / 1048576 ), (int) round( self::$mem0 / 1048576 ) );
 		}
 		return true;
+	}
+
+	/**
+	 * Is there room to load the whole site for thinking (2.19.0)? Thinking
+	 * holds every learned page at once, about SITE_FACTOR times what their
+	 * fingerprints take in the database. Where that, with the margin
+	 * no_room() keeps, would pass 95% of PHP's limit, thinking is left out
+	 * of this run, which counts as cut short for memory, rather than started
+	 * to run out. Outside a Brain run, or with no limit, there is room.
+	 *
+	 * @param int $bytes What the fingerprints take in the database.
+	 * @return bool
+	 */
+	public static function room_for_site( int $bytes ): bool {
+		$limit = self::memory_limit();
+		if ( ! self::$active || $limit <= 0 || $bytes <= 0 ) {
+			return true;
+		}
+		$need = self::SITE_FACTOR * $bytes + max( 8 * 1048576, 0.05 * $limit );
+		$room = static function () use ( $limit, $need ): bool {
+			return memory_get_usage( true ) + $need <= 0.95 * $limit;
+		};
+		if ( $room() ) {
+			return true;
+		}
+		if ( function_exists( 'gc_mem_caches' ) ) {
+			gc_mem_caches();
+		}
+		if ( $room() ) {
+			return true;
+		}
+		if ( ! self::$short ) {
+			self::$short = array( 'think', (int) round( memory_get_usage() / 1048576 ), (int) round( $limit / 1048576 ), (int) round( self::$mem0 / 1048576 ) );
+		}
+		return false;
 	}
 
 	/**

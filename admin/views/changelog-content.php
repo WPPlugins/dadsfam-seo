@@ -17,6 +17,31 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.19.0 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.19.0</span>
+            <span class="dfseo-cl-date">12 December 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Bug Fix</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>Scheduled tasks no longer run out of memory.</strong> DadsFam SEO loaded DadsFam AI and the SEO Brain on every request, even a page view or a scheduled task that never used them. On a site with many plugins and a 128&nbsp;MB limit for scheduled tasks, that pushed the total over the limit, so the scheduled task stopped with a &ldquo;memory exhausted&rdquo; error and other tasks waited hours. They now load only when something uses them: every page view, wp-admin page and scheduled task uses about 4 to 6&nbsp;MB less memory (11&nbsp;MB less in the post editor) when PHP runs without a code cache.</li>
+                    <li><strong>Heavy scheduled jobs wait instead of crashing.</strong> The SEO Brain, the score refresh and the daily clean-up first ask PHP for more memory. If there still is not enough, the job is skipped, tried again 15 minutes later, and one plain line is written to the PHP error log. The SEO Brain also checks there is room for the whole site before it works out fixes, so a large site stuck at a low limit no longer stops part-way; its screen says the run was cut short for memory.</li>
+                    <li>Nothing else changes: the same scores, checks, fixes and features.</li>
+                </ul>
+            </div>
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--improved">For developers</span>
+                <ul>
+                    <li>The <code>dfseo_job_memory_need</code> filter changes how much free memory, in MB, a heavy scheduled job needs before it starts.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.18.1 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">

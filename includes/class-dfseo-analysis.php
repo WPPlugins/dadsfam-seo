@@ -297,7 +297,11 @@ class DFSEO_Analysis {
 	 * @return void
 	 */
 	public function rescore_scored_posts( $page = 1 ): void {
-		$page  = max( 1, (int) $page );
+		$page = max( 1, (int) $page );
+		// 2.19.0: a batch that would run out of memory waits and tries again.
+		if ( ! DFSEO_Memory::enough( 'score refresh', 8, 'dfseo_rescore_scored_posts', array( $page ) ) ) {
+			return;
+		}
 		$types = DFSEO_Content::scorable_post_types();
 		if ( ! $types ) {
 			return;

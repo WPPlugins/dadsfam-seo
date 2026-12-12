@@ -2,9 +2,9 @@
 Contributors: dadsfam
 Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.18.1
+Stable tag: 2.19.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,13 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 
 == Changelog ==
 
+= 2.19.0 =
+
+* **Fixed: scheduled tasks no longer run out of memory.** DadsFam SEO loaded DadsFam AI and the SEO Brain on every request, even a page view or a scheduled task that never used them. On a site with many plugins and a 128 MB limit for scheduled tasks, that pushed the total over the limit, so the scheduled task stopped with a "memory exhausted" error and other tasks waited hours. They now load only when something uses them: every page view, wp-admin page and scheduled task uses about 4 to 6 MB less memory (11 MB less in the post editor) when PHP runs without a code cache.
+* **Fixed: heavy scheduled jobs wait instead of crashing.** The SEO Brain, the score refresh and the daily clean-up first ask PHP for more memory. If there still is not enough, the job is skipped, tried again 15 minutes later, and one plain line is written to the PHP error log. The SEO Brain also checks there is room for the whole site before it works out fixes, so a large site stuck at a low limit no longer stops part-way; its screen says the run was cut short for memory.
+* Nothing else changes: the same scores, checks, fixes and features.
+* Developers: the dfseo_job_memory_need filter changes how much free memory, in MB, a heavy scheduled job needs before it starts.
+
 = 2.18.1 =
 
 * **Fixed: Search Console connected with DadsFam SEO Pro now counts.** The dashboard's "Connect Google Search Console" step only looked for a verification code, so it kept asking sites that had connected Search Console with DadsFam SEO Pro's key file to connect it. It now shows it as done. The SEO Brain screen stopped asking too: until Google has shown your pages 1,000 times in four weeks, it shows how many times so far.
@@ -276,6 +283,9 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 The full history, 2.13.0 back to 1.0.0, is in the plugin under DadsFam SEO → What's new.
 
 == Upgrade Notice ==
+
+= 2.19.0 =
+Uses less memory on every request and never runs out of memory in a scheduled task: heavy jobs wait and try again instead. Recommended for every site, and needed by DadsFam SEO Pro 1.14.0.
 
 = 2.18.1 =
 The dashboard counts Search Console connected with DadsFam SEO Pro, your IndexNow key no longer changes when you save the Instant Indexing tab, and IndexNow works on sites installed in a folder.
