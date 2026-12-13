@@ -103,19 +103,74 @@ class DFSEO_Operations {
 			return new WP_Error( 'dfseo_not_found', 'A valid post id is required.', array( 'status' => 404 ) );
 		}
 
+		// 2.18.2: a draft (or any post whose score is not stored) used to read as
+		// 0/0. Now it gets the analyser's real score, and says where it came from.
+		return array_merge(
+			array(
+				'post_id'       => $post_id,
+				'title'         => get_the_title( $post_id ),
+				'permalink'     => (string) get_permalink( $post_id ),
+				'status'        => (string) get_post_status( $post_id ),
+				'seo_title'     => (string) get_post_meta( $post_id, '_dfseo_title', true ),
+				'meta_desc'     => (string) get_post_meta( $post_id, '_dfseo_meta_desc', true ),
+				'focus_keyword' => (string) get_post_meta( $post_id, '_dfseo_focus_keyword', true ),
+				'schema_type'   => (string) get_post_meta( $post_id, '_dfseo_schema_type', true ),
+				'noindex'       => (bool) get_post_meta( $post_id, '_dfseo_noindex', true ),
+				'nofollow'      => (bool) get_post_meta( $post_id, '_dfseo_nofollow', true ),
+				'canonical'     => (string) get_post_meta( $post_id, '_dfseo_canonical', true ),
+			),
+			self::post_scores( $post_id )
+		);
+	}
+
+	/**
+	 * A post's SEO and GEO scores. Published public content keeps a stored
+	 * score (2.13.0); anything else (a draft, pending, private or scheduled post
+	 * not yet scored) gets the analyser's score right now, the same checks as
+	 * analyse-post, so it never reads as 0/0. If the analyser truly cannot run,
+	 * the answer is scored: false with one plain sentence and no numbers.
+	 *
+	 * @since 2.18.2
+	 * @param int $post_id Post ID.
+	 * @return array
+	 */
+	private static function post_scores( int $post_id ): array {
+		if ( metadata_exists( 'post', $post_id, '_dfseo_score' ) && '' !== (string) get_post_meta( $post_id, '_dfseo_score', true ) ) {
+			$out = array(
+				'scored'       => true,
+				'score_source' => 'stored',
+				'seo_score'    => (int) get_post_meta( $post_id, '_dfseo_score', true ),
+				'seo_grade'    => (string) get_post_meta( $post_id, '_dfseo_score_grade', true ),
+				'geo_score'    => (int) get_post_meta( $post_id, '_dfseo_geo_score', true ),
+				'geo_grade'    => (string) get_post_meta( $post_id, '_dfseo_geo_grade', true ),
+			);
+			return array_filter( $out, static fn( $v ) => '' !== $v );
+		}
+		$analysis = array();
+		try {
+			$analysis = ( new DFSEO_Analysis() )->analyse_post( $post_id );
+		} catch ( \Throwable $e ) {
+			$analysis = array();
+		}
+		if ( empty( $analysis['checks'] ) || ! isset( $analysis['seo_score'], $analysis['geo_score'] ) ) {
+			return array(
+				'scored' => false,
+				'note'   => 'The SEO analyser could not score this post just now, so no score is given (try analyse-post).',
+			);
+		}
+		$status = (string) get_post_status( $post_id );
+		$label  = get_post_status_object( $status );
+		$label  = $label ? strtolower( (string) $label->label ) : $status;
 		return array(
-			'post_id'       => $post_id,
-			'title'         => get_the_title( $post_id ),
-			'permalink'     => (string) get_permalink( $post_id ),
-			'seo_title'     => (string) get_post_meta( $post_id, '_dfseo_title', true ),
-			'meta_desc'     => (string) get_post_meta( $post_id, '_dfseo_meta_desc', true ),
-			'focus_keyword' => (string) get_post_meta( $post_id, '_dfseo_focus_keyword', true ),
-			'schema_type'   => (string) get_post_meta( $post_id, '_dfseo_schema_type', true ),
-			'noindex'       => (bool) get_post_meta( $post_id, '_dfseo_noindex', true ),
-			'nofollow'      => (bool) get_post_meta( $post_id, '_dfseo_nofollow', true ),
-			'canonical'     => (string) get_post_meta( $post_id, '_dfseo_canonical', true ),
-			'seo_score'     => (int) get_post_meta( $post_id, '_dfseo_score', true ),
-			'geo_score'     => (int) get_post_meta( $post_id, '_dfseo_geo_score', true ),
+			'scored'       => true,
+			'score_source' => 'live',
+			'seo_score'    => (int) $analysis['seo_score'],
+			'seo_grade'    => (string) $analysis['seo_grade'],
+			'geo_score'    => (int) $analysis['geo_score'],
+			'geo_grade'    => (string) $analysis['geo_grade'],
+			'note'         => 'publish' === $status
+				? 'This post had no stored score, so these are the analyser\'s scores right now (the same checks as analyse-post).'
+				: sprintf( 'Scores are stored once a post is published; this one is %s, so these are the analyser\'s scores right now (the same checks as analyse-post).', $label ),
 		);
 	}
 
@@ -164,15 +219,40 @@ class DFSEO_Operations {
 			return new WP_Error( 'dfseo_no_changes', 'No recognised SEO fields were supplied to update.', array( 'status' => 400 ) );
 		}
 
+		// 2.18.2: read every field back, so the caller knows it really saved. The
+		// value is compared with what WordPress's own sanitisers make of the input
+		// (update_post_meta() unslashes it and runs the registered sanitiser),
+		// and a non-empty value that ended up empty counts as not saved.
+		$saved   = array();
+		$subtype = (string) get_post_type( $post_id );
+		$keys    = array(
+			'noindex'  => array( '_dfseo_noindex', null ),
+			'nofollow' => array( '_dfseo_nofollow', null ),
+		);
+		foreach ( array_merge( $map, $keys ) as $field => $spec ) {
+			if ( ! array_key_exists( $field, $input ) ) {
+				continue;
+			}
+			$asked           = null === $spec[1] ? ( $input[ $field ] ? 1 : 0 ) : call_user_func( $spec[1], $input[ $field ] );
+			$expect          = (string) sanitize_meta( $spec[0], wp_unslash( $asked ), 'post', $subtype );
+			$stored          = (string) get_post_meta( $post_id, $spec[0], true );
+			$sent            = null !== $spec[1] && is_scalar( $input[ $field ] ) && '' !== trim( (string) $input[ $field ] );
+			$saved[ $field ] = $stored === $expect && ! ( '' === $stored && $sent );
+		}
+
 		// Re-score so the caller sees the effect of what it just wrote.
 		( new DFSEO_Analysis() )->update_post_score( $post_id );
 
-		return array(
+		$out = array(
 			'post_id'   => $post_id,
 			'updated'   => $changed,
-			'seo_score' => (int) get_post_meta( $post_id, '_dfseo_score', true ),
-			'geo_score' => (int) get_post_meta( $post_id, '_dfseo_geo_score', true ),
+			'saved'     => $saved,
+			'all_saved' => ! in_array( false, $saved, true ),
 		);
+		if ( ! $out['all_saved'] ) {
+			$out['not_saved'] = 'These fields did not keep the value sent (the plugin\'s checks refused or changed it): ' . implode( ', ', array_keys( array_filter( $saved, static fn( $ok ) => ! $ok ) ) ) . '. get-post-seo shows what is stored.';
+		}
+		return array_merge( $out, self::post_scores( $post_id ) );
 	}
 
 	/**

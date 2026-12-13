@@ -4,7 +4,7 @@ Tags: seo, sitemap, schema, ai, geo
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.19.0
+Stable tag: 2.19.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,12 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 
 == Changelog ==
 
+= 2.19.1 =
+
+* **Fixed: AI assistants see a draft's real score.** When an AI assistant (through DadsFam MCP, for example) asked for a post's SEO details, a draft always showed an SEO and GEO score of 0, because scores are only stored once a post is published. Drafts and scheduled, pending or private posts now get their score there and then, from the same checks the plugin always runs, and the answer says whether the score was stored or worked out just now. Published posts keep their stored score.
+* **Fixed: saving SEO fields confirms what was kept.** When an assistant changes a post's SEO title, description, focus keyword, schema type, canonical address, noindex or nofollow, every field is read back after saving. The answer says which fields kept the value sent and names any that the plugin's checks refused or changed, along with the post's scores after the change.
+* Nothing else changes: the same scores, checks, fixes and features.
+
 = 2.19.0 =
 
 * **Fixed: scheduled tasks no longer run out of memory.** DadsFam SEO loaded DadsFam AI and the SEO Brain on every request, even a page view or a scheduled task that never used them. On a site with many plugins and a 128 MB limit for scheduled tasks, that pushed the total over the limit, so the scheduled task stopped with a "memory exhausted" error and other tasks waited hours. They now load only when something uses them: every page view, wp-admin page and scheduled task uses about 4 to 6 MB less memory (11 MB less in the post editor) when PHP runs without a code cache.
@@ -283,6 +289,9 @@ Run only one SEO plugin at a time. DadsFam SEO can import your existing data fro
 The full history, 2.13.0 back to 1.0.0, is in the plugin under DadsFam SEO → What's new.
 
 == Upgrade Notice ==
+
+= 2.19.1 =
+AI assistants now see a draft's real SEO and GEO score instead of 0, and are told which SEO fields really saved.
 
 = 2.19.0 =
 Uses less memory on every request and never runs out of memory in a scheduled task: heavy jobs wait and try again instead. Recommended for every site, and needed by DadsFam SEO Pro 1.14.0.

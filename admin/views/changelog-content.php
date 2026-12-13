@@ -17,6 +17,25 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 <div class="dfseo-changelog">
 
+    <!-- ── v2.19.1 ───────────────────────────────── -->
+    <div class="dfseo-cl-version">
+        <div class="dfseo-cl-header">
+            <span class="dfseo-cl-num">2.19.1</span>
+            <span class="dfseo-cl-date">12 December 2026</span>
+            <span class="dfseo-cl-tag dfseo-cl-tag--fix">Bug Fix</span>
+        </div>
+        <div class="dfseo-cl-body">
+            <div class="dfseo-cl-group">
+                <span class="dfseo-cl-label dfseo-cl-label--fixed">Fixed</span>
+                <ul>
+                    <li><strong>AI assistants see a draft&rsquo;s real score.</strong> When an AI assistant (through DadsFam MCP, for example) asked for a post&rsquo;s SEO details, a draft always showed an SEO and GEO score of 0, because scores are only stored once a post is published. Drafts and scheduled, pending or private posts now get their score there and then, from the same checks the plugin always runs, and the answer says whether the score was stored or worked out just now. Published posts keep their stored score.</li>
+                    <li><strong>Saving SEO fields confirms what was kept.</strong> When an assistant changes a post&rsquo;s SEO title, description, focus keyword, schema type, canonical address, noindex or nofollow, every field is read back after saving. The answer says which fields kept the value sent and names any that the plugin&rsquo;s checks refused or changed, along with the post&rsquo;s scores after the change.</li>
+                    <li>Nothing else changes: the same scores, checks, fixes and features.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
     <!-- ── v2.19.0 ───────────────────────────────── -->
     <div class="dfseo-cl-version">
         <div class="dfseo-cl-header">
